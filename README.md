@@ -149,6 +149,14 @@ Details: [Setup](docs/setup.md). Python 3.12 or later; the check is `python3 --v
 | [Hook Reference](docs/hooks.md) | Every hook, with testing and recovery |
 | [File Structure](docs/structure.md) | Where everything lives |
 
+## Support
+
+If Tollgate is useful to you, you can buy me a coffee. It helps me keep improving it.
+
+<a href="https://buymeacoffee.com/dipenpatel">
+  <img src="https://media.giphy.com/media/TDQOtnWgsBx99cNoyH/giphy.gif" alt="Buy me a coffee" width="150">
+</a>
+
 ## License
 
 MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Dipen Patel.
