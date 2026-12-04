@@ -11,6 +11,32 @@
 
 FAKE_USER="tg_tester_$$"
 
+# Drop every inherited CLAUDE* and TOLLGATE_* variable, so no run can reach the real setup.
+# Names are read from the shell itself and no value is printed. Call it before setting TOLLGATE_DIR.
+clean_inherited_env() {
+    local _v
+    for _v in $(compgen -v | grep -E '^(CLAUDE|TOLLGATE_)' || true); do unset "$_v" 2>/dev/null || true; done
+    unset CODE_DIR SAVED_BASE BASH_ENV ZDOTDIR XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
+}
+
+# make_stubs HOME: stand-ins in HOME/bin, which goes first on PATH. Each one logs its arguments.
+# security, secret-tool and launchctl succeed and do nothing. claude only reports a version.
+# node, npm, npx and code fail, so any call to them is visible.
+make_stubs() {
+    local h="$1" t
+    mkdir -p "$h/bin"
+    printf '#!/bin/sh\necho "$@" >> "%s/security.log"\n' "$h" > "$h/bin/security"
+    for t in secret-tool launchctl; do
+        printf '#!/bin/sh\necho "$@" >> "%s/bin/%s.log"\n' "$h" "$t" > "$h/bin/$t"
+    done
+    printf '#!/bin/sh\necho "$@" >> "%s/bin/claude.log"\n[ "$1" = "--version" ] && echo "99.0.0 (Claude Code)"\nexit 0\n' "$h" > "$h/bin/claude"
+    for t in node npm npx code; do
+        printf '#!/bin/sh\necho "%s $*" >> "%s/bin/forbidden.log"\nexit 97\n' "$t" "$h" > "$h/bin/$t"
+    done
+    chmod +x "$h/bin/security" "$h/bin/secret-tool" "$h/bin/launchctl" "$h/bin/claude" \
+        "$h/bin/node" "$h/bin/npm" "$h/bin/npx" "$h/bin/code"
+}
+
 # One private copy of the repo per run. The installer writes a few files into the
 # repo it runs from (memory folder, custom commands), so tests never run in the real one.
 make_repo_copy() {
@@ -28,17 +54,17 @@ clone_repo() {
     echo "$dest"
 }
 
-# new_world NAME -> prints the home folder; also makes a stub `security` command so
-# a stray keychain call can never reach the real one.
+# new_world NAME -> prints the home folder, with the stub commands made, so a stray
+# keychain, scheduler, Claude or Node call can never reach the real one.
 new_world() {
     local h="$WORK/$1/home"
-    mkdir -p "$h/bin"
-    printf '#!/bin/sh\necho "$@" >> "%s/security.log"\n' "$h" > "$h/bin/security"
-    chmod +x "$h/bin/security"
+    make_stubs "$h"
     echo "$h"
 }
 
 # run_install HOME [installer args...]; stdin comes from $INSTALL_STDIN (default: closed).
+# RUN_CODE_DIR, when set (blank included), is passed in as TOLLGATE_CODE_DIR.
+# RUN_SHELL sets the login shell (default /bin/zsh). INSTALL_TRACE=1 runs the installer with bash -x.
 # Output goes to HOME/../last.out. Returns the installer exit code.
 run_install() {
     local h="$1"; shift
@@ -47,14 +73,15 @@ run_install() {
         unset TOLLGATE_CONFIG TOLLGATE_PATHS TOLLGATE_CONNECTORS TOLLGATE_KNOWLEDGE TOLLGATE_INITIALS \
               TOLLGATE_TICKET_PREFIX TOLLGATE_HOME TOLLGATE_NONINTERACTIVE TOLLGATE_CODE_DIR \
               TOLLGATE_SKILL_PREFIX CLAUDE_DOTFILES
-        export HOME="$h" USER="$FAKE_USER" LOGNAME="$FAKE_USER" SHELL=/bin/zsh
+        [ -z "${RUN_CODE_DIR+x}" ] || export TOLLGATE_CODE_DIR="$RUN_CODE_DIR"
+        export HOME="$h" USER="$FAKE_USER" LOGNAME="$FAKE_USER" SHELL="${RUN_SHELL:-/bin/zsh}"
         export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PYTHONDONTWRITEBYTECODE=1
         export PATH="${RUN_PATH:-$h/bin:$PATH}"
         cd "$h" || exit 99
         if [ -n "${INSTALL_STDIN:-}" ]; then
-            bash "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < "$INSTALL_STDIN"
+            bash ${INSTALL_TRACE:+-x} "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < "$INSTALL_STDIN"
         else
-            bash "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < /dev/null
+            bash ${INSTALL_TRACE:+-x} "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < /dev/null
         fi
     ) > "$out" 2>&1
 }

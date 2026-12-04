@@ -3,8 +3,9 @@ module_name: test_bootstrap.py
 description: Tests for the bootstrap scripts, run.sh, hook helpers, session_cost and memory enums.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 change_log:
+  1.1.0: TG-4. Start mode skips when the session folder is not known.
   1.0.0: Initial test.
 """
 import json
@@ -194,11 +195,42 @@ class SessionCost(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("not set up", proc.stderr)
 
-    def test_needs_sessions_dir_when_no_override(self):
+    def test_start_skips_and_writes_nothing_when_folder_unknown(self) -> None:
+        for value in (None, "", "   "):
+            with throwaway_home() as (home, env):
+                env.pop("CLAUDE_CONFIG_DIR", None)
+                if value is not None:
+                    env["CLAUDE_CONFIG_DIR"] = value
+                before = sorted(pathlib.Path(home).rglob("*"))
+                proc = run([sys.executable, "-B", str(CORE / "session_cost.py"),
+                            "--mode", "start"], env, cwd=home)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stdout.strip(), "session cost: skipped, session folder not known")
+                self.assertEqual(sorted(pathlib.Path(home).rglob("*")), before)
+
+    def test_start_with_session_file_still_writes(self) -> None:
         with throwaway_home() as (home, env):
             env.pop("CLAUDE_CONFIG_DIR", None)
             proc = run([sys.executable, "-B", str(CORE / "session_cost.py"),
-                        "--mode", "start"], env)
+                        "--mode", "start", "--session-file", str(self._session(home))], env)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            ledger = pathlib.Path(env["TOLLGATE_KNOWLEDGE"]) / "output" / "session-costs.jsonl"
+            self.assertEqual(json.loads(ledger.read_text())["status"], "open")
+
+    def test_start_with_sessions_dir_is_not_skipped(self) -> None:
+        with throwaway_home() as (home, env):
+            env.pop("CLAUDE_CONFIG_DIR", None)
+            proc = run([sys.executable, "-B", str(CORE / "session_cost.py"),
+                        "--mode", "start", "--sessions-dir", str(pathlib.Path(home) / "none")],
+                       env, cwd=home)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("No Claude sessions directory", proc.stderr)
+
+    def test_close_needs_sessions_dir_when_no_override(self) -> None:
+        with throwaway_home() as (home, env):
+            env.pop("CLAUDE_CONFIG_DIR", None)
+            proc = run([sys.executable, "-B", str(CORE / "session_cost.py"),
+                        "--mode", "close", "--tasks", "x"], env)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("not set up", proc.stderr)
 

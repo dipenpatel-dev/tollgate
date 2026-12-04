@@ -25,11 +25,11 @@
 | [CLOUD] | Cloud infrastructure, storage |
 | [CATALOG] | Metadata, governance, schema registry |
 | [CHAT TOOL] | Primary company communication |
-| Obsidian (your vault) | Personal documentation vault, local and git backed |
+| Obsidian (optional) | An app for reading your vault, the personal documentation folder |
 | [TICKET TRACKER] | Process tracking |
 | [WIKI] | Company documentation (read only) |
 | [GIT HOST] | Version control |
-| VSCode + Claude Code | Primary development environment |
+| Claude Code (VS Code optional) | Primary development environment |
 
 **Env vars required.** install.sh adds these to your shell profile automatically.
 ```
@@ -356,9 +356,9 @@ Before writing or changing code, read `$CLAUDE_DOTFILES/standards/coding-standar
 
 ---
 
-## VS Code Workspace
+## VS Code Workspace (optional)
 
-Open VS Code using the workspace file at `{WORKSPACE_FILE}`. This loads the vault, dotfiles, and scripts as named folders in one window. Always open this workspace file, not a bare folder, so all three roots are available to Claude Code.
+VS Code is optional. If you use it, open it using the workspace file at `{WORKSPACE_FILE}`. This loads the vault, dotfiles, and scripts as named folders in one window. In VS Code, open this workspace file, not a bare folder, so all three roots are available to Claude Code.
 
 ## Knowledge Vault
 

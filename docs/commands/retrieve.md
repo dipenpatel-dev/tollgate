@@ -12,7 +12,7 @@ When a keyword search of the vault would miss and you want meaning-based lookup.
 
 1. Runs `$TOLLGATE_HOME/scripts/search/tg-search query --stdin --top 8`, with the query passed on standard input and never as an argument, so any character in it is safe {src:commands/tg-retrieve.md:18} {src:commands/tg-retrieve.md:25}. It adds `--intent teach|verify|build|decide|draft` only when you say what the answer is for {src:commands/tg-retrieve.md:30}.
 2. Handles the outcomes {src:commands/tg-retrieve.md:32-35}:
-   - `not set up` (exit 2): it prints how to build the index and stops.
+   - `not set up` (exit 2): it tells you to run `install.sh --with-venv` in a terminal and stops.
    - A JSON object with an `error` key: it says the search failed in one line, without the error text, and stops.
    - `[]`: it says no results were found, and suggests rebuilding the index if it is out of date.
 3. Returns the passages as session context, each with its file, heading and tier label. A passage is an excerpt, not the full file {src:commands/tg-retrieve.md:37}.
@@ -31,4 +31,4 @@ No gate line applies. It is not part of the spec, arch, dev, qa chain, so the ga
 
 ## Example
 
-`/tg-retrieve how did we handle the T-001 retry bug` returns the best matching passages. If the index was never built it tells you to run `./install.sh` with the search step, or `bash $TOLLGATE_HOME/scripts/search/rebuild.sh`, to build it {src:commands/tg-retrieve.md:33}.
+`/tg-retrieve how did we handle the T-001 retry bug` returns the best matching passages. If search is not set up it tells you to run `$TOLLGATE_HOME/install.sh --with-venv` in a terminal {src:commands/tg-retrieve.md:33}.

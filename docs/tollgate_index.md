@@ -30,6 +30,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [commands/tg-reference-import.md](commands/reference-import.md) - Copies reference material into your library, writes its README and index, maps it to situations, and adds it to the search with your tags.
 - [commands/tg-retrieve.md](commands/retrieve.md) - Looks up passages from the search index and hands them to the conversation as context .
 - [commands/tg-save.md](commands/save.md) - It writes a quick checkpoint of the session to the session log so any AI, or the next session, can pick the work up if things crash or context runs
+- [commands/tg-setup.md](commands/setup.md) - Shows which optional parts are set up and prints the command that adds a missing one. It changes nothing.
 - [commands/tg-spec.md](commands/spec.md) - It turns a ticket into a written, owner-approved spec: what to build and how to prove it works. Use it first, before any design. It does not desig
 - [commands/tg-sre.md](commands/sre.md) - Helps you define what reliable means for a pipeline: targets, error budgets, alerts, runbooks and postmortems .
 - [commands/tg-start.md](commands/start.md) - It opens a work session: it checks the date, the vault and the open blockers, then shows a short agenda. Use it at the start of a session. It chan
@@ -173,6 +174,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [scripts/search/routing.yaml](scripts/search/routing.md) - The tuning file for the search router.
 - [scripts/search/tg-search](scripts/search/tg-search.md) - `tg-search` is one fixed command that fronts five Python search tools (query, ground, reference, add, health).
 - [scripts/search/vault_health.py](scripts/search/vault_health.md) - A health check for the notes vault and its search index.
+- [scripts/setup/status.py](scripts/setup/status.md) - A read only status of Jira, vault search and the nightly job.
 - [scripts/state/backfill_session_logs.py](scripts/state/backfill_session_logs.md) - A one-time clean-up tool.
 - [scripts/state/backfill_vault_frontmatter.py](scripts/state/backfill_vault_frontmatter.md) - A one-shot maintenance tool that labels vault markdown files with four retrieval fields (`catalog_type`, `doc_role`, `indexable`, `indexed`) by insert
 - [scripts/state/backup_index.sh](scripts/state/backup_index.md) - Takes a dated snapshot of the search index so a bad rebuild can be undone.
@@ -235,6 +237,10 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [tests/hooks/test_vault_hooks.py](tests/hooks/test_vault_hooks.md) - Tests for the three hooks that guard writes to markdown notes: one that refuses a bad frontmatter block before a write, one that refuses a note carryi
 - [tests/installer/helpers.sh](tests/installer/helpers.md) - Shared helper functions for the installer tests.
 - [tests/installer/run.sh](tests/installer/run.md) - The runner for the installer safety tests.
+- [tests/installer/test_add_jira.sh](tests/installer/test_add_jira.md) - Tests of the Jira add step with a stub claude.
+- [tests/installer/test_docs.sh](tests/installer/test_docs.md) - Checks the install pages against the installer.
+- [tests/installer/test_parity.sh](tests/installer/test_parity.md) - Compares merged settings between main and this tree.
+- [tests/installer/test_short_install.sh](tests/installer/test_short_install.md) - Tests of the short install and safe reruns.
 - [tests/installer/test_ins.sh](tests/installer/test_ins.md) - Installer tests INS-00 to INS-08.
 - [tests/installer/test_lifecycle.sh](tests/installer/test_lifecycle.md) - This script holds the installer lifecycle tests (LIF-01 to LIF-15): what the installer does on a second run, how it handles dropped or renamed files
 - [tests/installer/test_manifest.py](tests/installer/test_manifest.md) - Eleven unit tests for the list of things Tollgate has installed into the user's Claude folder (the "manifest") and for the settings merge rules that d
@@ -307,6 +313,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [tests/scripts/search/test_review_fixes.py](tests/scripts/search/test_review_fixes.md) - This file holds the regression tests for the search review fixes: how a file's confidence tier is chosen, how scores are combined, which vault folders
 - [tests/scripts/search/test_tg_search.py](tests/scripts/search/test_tg_search.md) - This file tests the `tg-search` wrapper without running any real search tool.
 - [tests/scripts/search/test_ticket_flags.py](tests/scripts/search/test_ticket_flags.md) - This file tests the two search scripts that the ticket command calls: the query script (`query_index.py`) and the vault health script (`vault_health.p
+- [tests/scripts/setup/test_status.py](tests/scripts/setup/test_status.md) - Tests of the setup status script.
 - [tests/scripts/state/minipytest.py](tests/scripts/state/minipytest.md) - This module is a small stand-in for the parts of `pytest` that the state script tests use, so those tests can run with the standard library alone.
 - [tests/scripts/state/run.sh](tests/scripts/state/run.md) - This is the runner for the state script test folder.
 - [tests/scripts/state/test_backfill_nonticket_policy.py](tests/scripts/state/test_backfill_nonticket_policy.md) - This file tests "Run 4" of the vault frontmatter backfill tool: the run that labels notes outside the ticket folders by the folder they sit in.

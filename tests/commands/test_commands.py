@@ -9,6 +9,7 @@ Other command files are checked too, but a failure there is only an error if
 the file is not listed in KNOWN_GAPS (commands with a known gap).
 """
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -30,7 +31,7 @@ WAVE2 = [
 ALL_COMMANDS = [
     "tg-arch", "tg-close", "tg-dev", "tg-devops", "tg-doc-gen", "tg-draft", "tg-explain",
     "tg-explore", "tg-handoff", "tg-influence", "tg-learn", "tg-pr-review", "tg-pull-notes",
-    "tg-qa", "tg-reference-import", "tg-retrieve", "tg-save", "tg-spec", "tg-sre", "tg-start",
+    "tg-qa", "tg-reference-import", "tg-retrieve", "tg-save", "tg-setup", "tg-spec", "tg-sre", "tg-start",
     "tg-status", "tg-support", "tg-sweep", "tg-sync", "tg-terraform", "tg-think-calibrate",
     "tg-ticket", "tg-weekly", "tg-whiteboard",
 ]
@@ -366,7 +367,7 @@ class TestFixedPrefix(unittest.TestCase):
     """Every command carries the fixed `tg-` prefix. No per-install placeholder is left."""
 
     def test_exactly_the_shipped_commands(self):
-        self.assertEqual(len(ALL_COMMANDS), 29)
+        self.assertEqual(len(ALL_COMMANDS), 30)
         self.assertEqual(command_files(), sorted(ALL_COMMANDS))
 
     def test_no_prefix_placeholder_left(self):
@@ -508,6 +509,71 @@ class TestCmdCleanText(unittest.TestCase):
         for name in ("tg-spec", "tg-arch"):
             self.assertIn("$TOLLGATE_HOME/scripts/core/tg_vault_git", self.read(name), name)
             self.assertNotIn("The owner commits.", self.read(name), name)
+
+
+JIRA_PARAGRAPH = (
+    'Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are '
+    "available, use them to read only; never create, edit, comment on or move a ticket. If they are not "
+    "available, use the tracker connector if it is on. Otherwise work from the vault. Only when the "
+    "tracker is Jira and this command needs to read from it, say Jira is not connected and tell the "
+    "user to run /tg-setup.")
+JIRA_COMMANDS = ("tg-ticket", "tg-support", "tg-spec", "tg-arch", "tg-dev", "tg-qa", "tg-pr-review",
+                 "tg-start", "tg-whiteboard", "tg-weekly", "tg-status", "tg-explore")
+CONNECTOR_ONLY = re.compile(
+    r"(?i)tracker[^.]*(reached only through|only through the tracker connector|is a connector)")
+
+
+class TestJiraUse(unittest.TestCase):
+    """TG-4: twelve commands may read Jira through the Atlassian tools, read only."""
+
+    def test_exact_paragraph_once_in_all_twelve(self):
+        self.assertEqual(len(JIRA_COMMANDS), 12)
+        for name in JIRA_COMMANDS:
+            self.assertEqual(text_of(name).splitlines().count(JIRA_PARAGRAPH), 1, name)
+
+    def test_no_sentence_says_the_tracker_is_connector_only(self):
+        for name in JIRA_COMMANDS:
+            self.assertIsNone(CONNECTOR_ONLY.search(text_of(name)), name)
+
+    def test_slack_fallback_names_the_advanced_flag(self):
+        self.assertIn("To connect Slack: re-run install.sh --advanced", text_of("tg-explore"))
+
+
+class TestSetupCommand(unittest.TestCase):
+    def test_token_refusal_and_revoke_text(self):
+        text = text_of("tg-setup")
+        self.assertIn("Never ask for a token, an API key or a password. If the user pastes one, do not use "
+                      "it, do not repeat it, and tell the user to revoke it.", text)
+
+    def test_prints_the_commands_and_runs_only_the_status_script(self):
+        text = text_of("tg-setup")
+        for flag in ("--add jira", "--with-venv", "--advanced"):
+            self.assertIn("```text\n$TOLLGATE_HOME/install.sh %s\n```" % flag, text)
+        self.assertEqual(re.findall(r"```bash\n(.*?)\n```", text, re.S),
+                         ["python3 $TOLLGATE_HOME/scripts/setup/status.py"])
+        self.assertIn("Never run `install.sh`", text)
+
+
+class TestResultScanOnJira(unittest.TestCase):
+    """The PHI result scan treats an Atlassian tool result like any other. Synthetic text only."""
+
+    def scan(self, tool, text):
+        hook = os.path.join(ROOT, "hooks", "post-tool-result-scan-phi.py")
+        payload = {"tool_name": tool, "tool_response": {"content": [{"type": "text", "text": text}]}}
+        r = subprocess.run([sys.executable, "-B", hook], input=json.dumps(payload),
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.replace(tool, "TOOL")
+
+    def test_same_result_as_for_another_tool(self):
+        spec = importlib.util.spec_from_file_location(
+            "fake_phi_for_cmd_test", os.path.join(ROOT, "tests", "hooks", "fake_phi.py"))
+        fake = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fake)
+        text = "Ticket text, test only. %s %s" % (fake.fake_ssn(), fake.fake_mrn())
+        jira = self.scan("mcp__atlassian__getJiraIssue", text)
+        self.assertIn("PHI", jira)
+        self.assertEqual(jira, self.scan("Bash", text))
 
 
 if __name__ == "__main__":

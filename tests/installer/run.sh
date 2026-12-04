@@ -5,10 +5,19 @@
 
 set -uo pipefail
 
+# shellcheck source=/dev/null
+source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
+clean_inherited_env
+
 TOLLGATE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INSTALL="$TOLLGATE_DIR/install.sh"
 WORK="$(mktemp -d)"
 trap 'chmod -R u+rwx "$WORK" 2>/dev/null; rm -rf "$WORK"' EXIT
+
+# Anything that does not set its own HOME gets a throwaway one, never the real one.
+mkdir -p "$WORK/suite-home"
+export HOME="$WORK/suite-home" PYTHONDONTWRITEBYTECODE=1
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 PASS=0
 FAIL=0
@@ -27,8 +36,7 @@ new_home() {
     mkdir -p "$h/.claude/commands" "$h/bin"
     echo "rule one" > "$h/.claude/CLAUDE.md"
     echo "skill" > "$h/.claude/commands/x-ticket.md"
-    printf '#!/bin/sh\necho "$@" >> "%s/security.log"\n' "$h" > "$h/bin/security"
-    chmod +x "$h/bin/security"
+    make_stubs "$h"
     echo "$h"
 }
 
@@ -67,11 +75,11 @@ check "t2 ~/.claude was emptied" "$([ -d "$H/.claude" ] && [ -z "$(ls -A "$H/.cl
 check "t2b install.sh aborts when clean has no backup" \
     "$(grep -q 'Clean mode needs a backup' "$INSTALL" && echo true || echo false)"
 
-# 3. Dry run changes nothing (whole script, answers: Enter, simple, start fresh)
+# 3. Dry run changes nothing (whole script, --advanced, answer: clean)
 H=$(new_home t3)
-before=$(find "$H" -type f | sort | xargs cksum | cksum)
-printf '\n\nf\n' | HOME="$H" PYTHONDONTWRITEBYTECODE=1 PATH="$H/bin:$PATH" bash "$INSTALL" --dry-run >"$WORK/t3.out" 2>&1; rc=$?
-after=$(find "$H" -type f | sort | xargs cksum | cksum)
+before=$(find "$H" -type f -not -path "$H/bin/*" | sort | xargs cksum | cksum)
+printf 'c\n' | HOME="$H" PYTHONDONTWRITEBYTECODE=1 PATH="$H/bin:$PATH" bash "$INSTALL" --advanced --dry-run >"$WORK/t3.out" 2>&1; rc=$?
+after=$(find "$H" -type f -not -path "$H/bin/*" | sort | xargs cksum | cksum)
 check "t3 dry-run: exit 0" "$([ $rc -eq 0 ] && echo true || echo false)"
 check "t3 dry-run: no file added, removed or changed" "$([ "$before" = "$after" ] && echo true || echo false)"
 check "t3 dry-run: no backup folder created" "$([ -z "$(ls -d "$H"/.claude.backup.* 2>/dev/null)" ] && echo true || echo false)"
@@ -100,9 +108,24 @@ source "$TOLLGATE_DIR/tests/installer/test_ins.sh"
 # shellcheck source=/dev/null
 source "$TOLLGATE_DIR/tests/installer/test_lifecycle.sh"
 
+# TG4: short install, whose CLAUDE.md, saved folders and Cursor rules on reruns
+# shellcheck source=/dev/null
+source "$TOLLGATE_DIR/tests/installer/test_short_install.sh"
+# shellcheck source=/dev/null
+source "$TOLLGATE_DIR/tests/installer/test_add_jira.sh"
+
 # VGT: vault git setting (flag, env, default, saved value, git init)
 # shellcheck source=/dev/null
 source "$TOLLGATE_DIR/tests/installer/test_vault_git.sh"
+
+# Docs agree with install.sh and commands/
+echo ""
+echo "── docs agree with the installer ───────────────────────────────"
+if bash "$TOLLGATE_DIR/tests/installer/test_docs.sh" >"$WORK/docs.out" 2>&1; then
+    check "DOC docs checks (test_docs.sh)" "true"
+else
+    cat "$WORK/docs.out"; check "DOC docs checks (test_docs.sh)" "false"
+fi
 
 # Settings merge unit tests (standard library unittest)
 echo ""
@@ -112,6 +135,10 @@ if python3 -I -m unittest discover -s "$TOLLGATE_DIR/tests/installer" -p 'test_*
 else
     cat "$WORK/unit.err"; check "MRG settings merge unit tests" "false"
 fi
+
+# Across every run above: node, npm, npx and code are failing stubs and none was called.
+check "TG4 no installer run called node, npm, npx or code" \
+    "$([ -z "$(find "$WORK" -name forbidden.log 2>/dev/null)" ] && echo true || echo false)"
 
 echo ""
 echo "───────────────────────────────────────────────────────────────"

@@ -11,7 +11,9 @@
 Raw idea -> /tg-whiteboard -> [Build / Park / Drop] -> backlog -> /tg-spec -> build
 ```
 
-The vault is read first. A ticket tracker is a connector that is off until first use; a connector with no setup prints `not set up`.
+The vault is read first. A ticket tracker connector is off until first use; a connector with no setup prints `not set up`.
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 ---
 

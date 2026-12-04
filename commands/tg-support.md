@@ -29,7 +29,9 @@ Date:
 
 Called by `/tg-ticket` or directly. The argument is the ticket key. No mode flag. The skill triages routing in Step 3.
 
-Ticket tracker lookups go to the vault first, always. The tracker is reached only through a connector. A connector is off until first use, and a connector with no setup prints `not set up`. If it prints that, work from the vault and tell the owner what is missing.
+Ticket tracker lookups go to the vault first, always. A tracker connector is off until first use, and a connector with no setup prints `not set up`. If it prints that and no other source below is available, work from the vault and tell the owner what is missing.
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 ---
 

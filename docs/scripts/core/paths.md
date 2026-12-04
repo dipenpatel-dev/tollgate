@@ -14,7 +14,7 @@ scores: []         # list of: {model, system, score, scored_on}
                    # score: 0.0-1.0, scored_on: YYYY-MM-DD
 language: "python"       # e.g., python
 imports: [os, pathlib, re, subprocess]        # modules this file imports, as written in the import statement
-exports: [NotSetUp, LAYOUT, LAYOUT_SUBDIRS, NAMES, VAULT_GIT_MODES, get_path, file_value, detect_vault_git, vault_git_mode, get_all, folder_name, ticket_prefix_depth, ticket_folder, iter_ticket_folders, subdir_prefixes, layout_dirs]        # public functions and classes; constants per the doc-gen exports rule
+exports: [claude_config_file, install_manifest_file, NotSetUp, LAYOUT, LAYOUT_SUBDIRS, NAMES, VAULT_GIT_MODES, get_path, file_value, detect_vault_git, vault_git_mode, get_all, folder_name, ticket_prefix_depth, ticket_folder, iter_ticket_folders, subdir_prefixes, layout_dirs]        # public functions and classes; constants per the doc-gen exports rule
 tags: []
 links: []
 # classifier:        # machine-authored by post-write hooks; never fill manually
@@ -126,3 +126,7 @@ flowchart TD
 **Shared files.** The module only reads files and runs `git remote`. It writes nothing, so there is no write to guard.
 
 **Other.** The `date:` header field is empty {src:scripts/core/paths.py:5}.
+
+## Setup status paths
+
+`claude_config_file()` returns `~/.claude.json` and `install_manifest_file()` returns `~/.claude/tollgate/manifest.json`. [status.py](../setup/status.md) reads both and writes neither.

@@ -19,7 +19,9 @@ Date:
 
 If no key is given, ask which ticket.
 
-Vault first, always. The ticket tracker and the chat tool are reached only through connectors. A connector is off until first use, and a connector with no setup prints `not set up`. If a connector prints that, work from the vault and say which source is missing. Never post to the tracker or the chat tool.
+Vault first, always. The chat tool is reached only through a connector. A connector, for the tracker or the chat tool, is off until first use, and a connector with no setup prints `not set up`. If a connector prints that and no other source below is available, work from the vault and say which source is missing. Never post to the tracker or the chat tool.
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 ---
 
@@ -62,7 +64,7 @@ Gather everything before saying anything. No opinion before reading.
 - `{system_map}/pipelines/` - if pipeline-related
 
 **1b - Ticket tracker**
-Only if the vault file is missing or a stub, and only through the tracker connector. Pull: title, description, acceptance criteria, all comments, status, priority, parent, subtasks, issue type.
+Only if the vault file is missing or a stub, and only by the Jira rule above: the Atlassian tools for Jira, else the tracker connector. Pull: title, description, acceptance criteria, all comments, status, priority, parent, subtasks, issue type.
 
 **1c - Vector search**
 ```bash

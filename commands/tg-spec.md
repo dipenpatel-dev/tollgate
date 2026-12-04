@@ -44,7 +44,9 @@ Look in the vault first, always. Read in parallel:
 - The four standards documents listed in the header
 - Schema files in `{system_map}/schemas/` named in the upstream artifact
 
-The ticket description comes from the vault first. Only if the vault has nothing (missing, empty or a stub) go to the ticket tracker. That works through a connector that is off until first use. A connector with no setup prints `not set up`; in that case ask the owner to paste the description.
+The ticket description comes from the vault first. Only if the vault has nothing (missing, empty or a stub) go to the ticket tracker, by the Jira rule below. A tracker connector is off until first use and prints `not set up` with no setup. If no tracker source is available, ask the owner to paste the description.
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 State explicitly what was loaded, in plain language. Name the client, the product area, the upstream artifact source, and the standards files read.
 

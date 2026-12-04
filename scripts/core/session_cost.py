@@ -4,9 +4,10 @@ module_name: session_cost.py
 description: Session cost tracker. Reads a Claude session log and writes to a cost ledger in the output folder.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 change_log:
   1.0.0: Initial port. Local time, no fixed time zone. Ledger path from the path loader.
+  1.1.0: TG-4. Start mode skips with exit 0 when the session folder is not known.
 """
 
 import argparse
@@ -31,6 +32,7 @@ PRICE_CACHE_READ_PER_MTK  = 0.30   # $ per million cache read tokens
 LEDGER_NAME      = "session-costs.jsonl"
 RECENT_MINUTES   = 10
 TOKENS_PER_MILLION = 1_000_000
+SKIP_MESSAGE     = "session cost: skipped, session folder not known"
 
 
 def sessions_base(override: Optional[Path] = None) -> Path:
@@ -41,6 +43,13 @@ def sessions_base(override: Optional[Path] = None) -> Path:
     if not config:
         sys.exit("not set up: pass --sessions-dir or set CLAUDE_CONFIG_DIR")
     return Path(config).expanduser() / "projects"
+
+
+def session_folder_unknown(session_file: Optional[Path], sessions_dir: Optional[Path]) -> bool:
+    """True when no override is given and CLAUDE_CONFIG_DIR is unset or blank."""
+    if session_file or sessions_dir:
+        return False
+    return not os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
 
 
 def ledger_path() -> Path:
@@ -306,6 +315,9 @@ def main() -> None:
         help="Folder with one sub-folder per project (default: CLAUDE_CONFIG_DIR/projects)",
     )
     args = parser.parse_args()
+    if args.mode == "start" and session_folder_unknown(args.session_file, args.sessions_dir):
+        print(SKIP_MESSAGE)
+        return
 
     project_slug = derive_project_slug(Path.cwd())
     session_file = find_session_file(project_slug, args.session_file, args.sessions_dir)

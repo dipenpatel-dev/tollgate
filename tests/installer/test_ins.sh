@@ -61,13 +61,12 @@ check "INS-01 nothing written outside the throwaway folder" \
 
 # ── INS-02 flags give the same result as the questions ───────────────────────
 # World A answers the questions from a pipe. World B gives the same answers as flags.
-# Question order: start, advanced?, name, title, company, industry, initials, ticket
-# prefix, notes folder, then Jira, Notion, Slack (skip), vault search (no).
+# Short setup question order: name, notes folder.
 HA=$(new_world ins02a); HB=$(new_world ins02b)
 VAULT2="$WORK/ins02-vault"
-{ printf '\n\n'; printf '%s\n' "Ada Tester" "" "" "" "ab" "tk" "$VAULT2" "" "n" "s" "s" "s" "n"; } > "$WORK/ins02.answers"
+printf '%s\n' "Ada Tester" "$VAULT2" > "$WORK/ins02.answers"
 INSTALL_STDIN="$WORK/ins02.answers" run_install "$HA"; rcA=$?
-run_install "$HB" --non-interactive --name "Ada Tester" --vault "$VAULT2" --initials AB --ticket-prefix tk; rcB=$?
+run_install "$HB" --non-interactive --name "Ada Tester" --vault "$VAULT2"; rcB=$?
 check "INS-02 questions run exits 0" "$([ $rcA -eq 0 ] && echo true || echo false)"
 check "INS-02 flags run exits 0 with stdin closed (no prompt waits)" "$([ $rcB -eq 0 ] && echo true || echo false)"
 _same=true
@@ -86,8 +85,10 @@ run_install "$HC" --non-interactive --name "Ada Tester" --vault "$WORK/ins02c-va
 check "INS-02 ticket prefix with a dash is refused (exit 2)" "$([ $rcD -eq 2 ] && [ ! -e "$HC/.claude" ] && echo true || echo false)"
 # The question loop refuses a bad answer and asks again.
 HE=$(new_world ins02e)
-{ printf '\n\n'; printf '%s\n' "Ada Tester" "" "" "" "a1" "ab" "t-" "tk" "$WORK/ins02e-vault" "" "n" "s" "s" "s" "n"; } > "$WORK/ins02e.answers"
-INSTALL_STDIN="$WORK/ins02e.answers" run_install "$HE"; rcE=$?
+# Advanced order: name, title, company, industry, initials, ticket prefix, base folder, notes folder,
+# vault git, scripts git, repo URL, two Cursor rules, code folder, Jira, Notion, Slack, nightly (macOS).
+printf '%s\n' "Ada Tester" "" "" "" "a1" "ab" "t-" "tk" "" "$WORK/ins02e-vault" "none" "" "" "" "" "" "s" "s" "s" "" > "$WORK/ins02e.answers"
+INSTALL_STDIN="$WORK/ins02e.answers" run_install "$HE" --advanced --skip-venv; rcE=$?
 check "INS-02 a bad typed answer is asked again, then accepted" \
     "$([ $rcE -eq 0 ] && grep -q 'TOLLGATE_INITIALS="AB"' "$HE/.claude/tollgate-config" \
        && grep -q 'TOLLGATE_TICKET_PREFIX="TK"' "$HE/.claude/tollgate-config" && echo true || echo false)"
@@ -197,9 +198,10 @@ done
 H=$(new_world ins07)
 printf '#!/bin/sh\n[ "$1" = "-s" ] && { echo Linux; exit 0; }\nexec /usr/bin/uname "$@"\n' > "$H/bin/uname"
 chmod +x "$H/bin/uname"
+rm -f "$H/bin/secret-tool"
 _fake_tok="not-a-real-""token-0000"
-{ printf '\n\n'; printf '%s\n' "Ada Tester" "" "" "" "ab" "tk" "$WORK/ins07/vault" "" "n" "k" "https://example.invalid" "ada@example.invalid" "$_fake_tok" "s" "s" "n"; } > "$WORK/ins07.answers"
-INSTALL_STDIN="$WORK/ins07.answers" run_install "$H"; rc=$?
+printf '%s\n' "Ada Tester" "" "" "" "ab" "tk" "" "$WORK/ins07/vault" "none" "" "" "" "" "" "k" "https://example.invalid" "ada@example.invalid" "$_fake_tok" "s" "s" > "$WORK/ins07.answers"
+INSTALL_STDIN="$WORK/ins07.answers" run_install "$H" --advanced --skip-venv; rc=$?
 check "INS-07 secret-tool is not on the test path" "$(PATH="$H/bin:/usr/bin:/bin" command -v secret-tool >/dev/null 2>&1 && echo false || echo true)"
 check "INS-07 install finishes with exit 0" "$([ $rc -eq 0 ] && echo true || echo false)"
 check "INS-07 message names the fix (sudo apt install libsecret-tools)" \
@@ -289,12 +291,12 @@ check "INS-10 an existing venv on Python 3.12 passes the version check" \
 
 # Clean mode: an old venv must end the run BEFORE the backup and the wipe of ~/.claude.
 # The menu is driven from a stdin file (no --non-interactive, which never picks Clean):
-# Enter to start, Enter for simple mode, then "f" (Start fresh, which is Clean in simple mode).
+# with --advanced, the answer "c" is Clean.
 H=$(new_world ins10c)
 _make_old_venv "$H" 11
 echo "keep me" > "$H/.claude/marker.txt" 2>/dev/null || { mkdir -p "$H/.claude"; echo "keep me" > "$H/.claude/marker.txt"; }
-printf '\n\nf\n' > "$WORK/ins10c.answers"
-INSTALL_STDIN="$WORK/ins10c.answers" run_install "$H" --vault "$WORK/ins10c/vault"; rc=$?
+printf 'c\n' > "$WORK/ins10c.answers"
+INSTALL_STDIN="$WORK/ins10c.answers" run_install "$H" --advanced --vault "$WORK/ins10c/vault"; rc=$?
 check "INS-10 Clean mode with an old venv is refused with exit 1 and the message" \
     "$([ $rc -eq 1 ] && grep -qF "existing search environment uses 3.11: delete $H/.tollgate/state/venv and re-run" "$H/../last.out" && echo true || { cat "$H/../last.out" >&2; echo false; })"
 check "INS-10 Clean mode refusal leaves ~/.claude untouched: marker kept, no backup copy, no vault" \

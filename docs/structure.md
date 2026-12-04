@@ -86,7 +86,7 @@ tollgate-knowledge/                   your Obsidian vault ($TOLLGATE_KNOWLEDGE)
 │                                    and env are kept, only Tollgate's entries are replaced
 │                                    settings.local.json (machine specific) is in .gitignore
 │
-├── commands/                     ← the 29 commands, shipped with their final names
+├── commands/                     ← the 30 commands, shipped with their final names
 │   │                                install.sh copies these to ~/.claude/commands/
 │   │                                under the same name, with your name and company filled in,
 │   │                                and every $TOLLGATE_HOME/ script call rewritten to the
@@ -120,6 +120,8 @@ tollgate-knowledge/                   your Obsidian vault ($TOLLGATE_KNOWLEDGE)
 │   ├── tg-sweep.md               ← /tg-sweep        flush knowledge staging to vault and index
 │   ├── tg-doc-gen.md             ← /tg-doc-gen      code documentation generator
 │   ├── tg-pr-review.md           ← /tg-pr-review    inbound PR review brief
+│   ├── tg-setup.md               ← /tg-setup        status of the optional parts, prints add commands
+│   ├── tg-setup.md               ← /tg-setup        status of the optional parts, prints add commands
 │   ├── tg-influence.md           ← /tg-influence    communication rewrite
 │   ├── tg-think-calibrate.md     ← /tg-think-calibrate  higher-order thinking calibrator
 │   └── tg-devops.md, tg-sre.md, tg-terraform.md    engineer roles for those areas
@@ -197,6 +199,8 @@ tollgate-knowledge/                   your Obsidian vault ($TOLLGATE_KNOWLEDGE)
 │   │                                call (query, ground, reference, health); build_index.py,
 │   │                                query_index.py, embedder, reference store
 │   ├── cache/, state/, sync/, cron/    cached pulls, ticket state tools, sweeps, scheduled jobs
+│   ├── setup/status.py           ← read only status of Jira, search and the nightly job
+│   ├── setup/status.py           ← read only status of Jira, search and the nightly job
 │   ├── chart/, qa/, validation/        chart checks and review checks
 │   └── connectors/               ← plug-in point for outside tools (Jira, Notion, Slack, Plane...)
 │
@@ -300,7 +304,7 @@ Two requirements apply to the code folders above. The hooks and the settings mer
 │   ├── tg-start.md
 │   ├── tg-close.md
 │   ├── tg-draft.md
-│   ├── ...                       ← 29 tg-*.md files in all
+│   ├── ...                       ← 30 tg-*.md files in all
 │   └── my-own-command.md         ← your own command files are never touched
 │
 └── projects/
