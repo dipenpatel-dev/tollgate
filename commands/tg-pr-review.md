@@ -61,9 +61,11 @@ From the PR body and branch name, extract the ticket key. Branch naming conventi
 Order:
 
 1. Vault first: `{ticket}/` with the state, spec and design files
-2. The ticket tracker connector, only if the vault folder is missing or a stub (under ~20 lines with no real content). The connector is off until first use; with no setup it prints `not set up`. Then continue with the vault copy and say the tracker was not read.
+2. The ticket tracker, by the Jira rule below, only if the vault folder is missing or a stub (under ~20 lines with no real content). A tracker connector is off until first use; with no setup it prints `not set up`. If no tracker source is available, continue with the vault copy and say the tracker was not read.
 3. Parent ticket: if the spec or the tracker names a parent, read it
 4. Any ticket named in "closes" or "resolves" in the PR body or description
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 A ticket title is routinely narrower than the requirement behind it. Read the parent chain before deciding whether a gap is in scope.
 

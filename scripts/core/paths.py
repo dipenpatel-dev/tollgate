@@ -3,8 +3,9 @@ module_name: paths.py
 description: Path loader. Resolves logical folder names to real paths from the paths file and environment.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.1.0
+version: 1.2.0
 change_log:
+  1.2.0: TG-4. claude_config_file() and install_manifest_file() for the setup status script.
   1.1.0: vault_git_mode() reads the vault_git setting (none, local, remote) and detects it when the line is missing or bad.
   1.0.1: whiteboard added to the knowledge subfolders so the installer creates it and the backfill finds it.
   1.0.0: Initial path loader.
@@ -92,6 +93,16 @@ def _read_file(env=None) -> dict:
 
 def _tg_home() -> pathlib.Path:
     return pathlib.Path(os.path.expanduser("~")) / ".tollgate"
+
+
+def claude_config_file() -> pathlib.Path:
+    """Claude Code's own config file in the user's home. Read for setup status, never written."""
+    return pathlib.Path.home() / ".claude.json"
+
+
+def install_manifest_file() -> pathlib.Path:
+    """The list of what the installer put in place."""
+    return pathlib.Path.home() / ".claude" / "tollgate" / "manifest.json"
 
 
 def _default(name: str, explicit: dict, env=None) -> pathlib.Path:

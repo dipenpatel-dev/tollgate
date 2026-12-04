@@ -7,6 +7,8 @@ Primary skill for the learning phase. Run on any topic, client, pipeline, or sys
 
 **Vault:** `{vault}/`
 
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
+
 ---
 
 ## Trigger
@@ -50,7 +52,7 @@ Use an Explore subagent for deep codebase/doc searches to protect the main conte
 
 **If Slack is not connected:**
 > "Slack MCP not connected - Slack context skipped. Findings may be incomplete.
-> To connect Slack: re-run install.sh and paste a Slack bot token."
+> To connect Slack: re-run install.sh --advanced and paste a Slack bot token."
 
 **PHI check:** If topic involves client data or patient pipelines - flag PHI/PII implications.
 Stop and wait for acknowledgment before continuing.

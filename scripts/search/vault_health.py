@@ -4,10 +4,11 @@ module_name: vault_health.py
 description: Vault dead link scanner and index health check. Prints a short report; exits 1 when links are degraded or the index is stale.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.2.0
 change_log:
   1.0.0: Ported from the personal vault health script. Folders come from the path loader. Prints `not set up` (exit 2) with no vault.
   1.1.0: Conversation and chat thread folders are both left out, named from the layout.
+  1.2.0: TG-4. With no vault index folder and no search venv, the index is optional and does not fail the check.
 usage: python3 vault_health.py [--top 5] [--json]
 """
 import argparse
@@ -187,9 +188,22 @@ def check_dead_links(top_n: int = 10) -> dict:
     }
 
 
+def search_installed(collection_dir: Path) -> bool:
+    """True when the vault collection folder exists or the search venv exists."""
+    if collection_dir.exists():
+        return True
+    try:
+        state = get_path("state")
+    except NotSetUp:
+        return False
+    return (state / "venv").exists()
+
+
 def check_index_health() -> dict:
     result: dict = {}
     vault_col_dir = config.collection_dir("vault")
+    if not search_installed(vault_col_dir):
+        return {"search_installed": False}
     build_state = vault_col_dir / "build_state.json"
     chroma_file = vault_col_dir / "chroma.sqlite3"
     result["index_dir_exists"] = vault_col_dir.exists()
@@ -213,6 +227,9 @@ def format_text(dead: dict, index: dict) -> str:
     lines.append(f"  Dead links: {dead['total_missing']} missing targets{flag}")
     for item in dead["top_dead_links"]:
         lines.append(f"    {item['ref_count']}x  [[{item['target']}]]")
+    if not index.get("search_installed", True):
+        lines.append("  Index: search not set up (optional)")
+        return "\n".join(lines)
     lines.append(f"  Index last run: {index.get('last_run', 'unknown')}")
     if index.get("index_stale"):
         lines.append("  Index: STALE, the index job may have failed")
@@ -240,7 +257,9 @@ def main(argv=None) -> int:
         print(json.dumps({"dead_links": dead, "index": index}, indent=2))
     else:
         print(format_text(dead, index))
-    return 1 if (dead["degraded"] or index.get("index_stale") or not index.get("chroma_exists")) else 0
+    index_failed = index.get("search_installed", True) and (
+        index.get("index_stale") or not index.get("chroma_exists"))
+    return 1 if (dead["degraded"] or index_failed) else 0
 
 
 if __name__ == "__main__":

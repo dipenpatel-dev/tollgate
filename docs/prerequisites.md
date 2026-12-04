@@ -2,7 +2,7 @@
 
 Created by Dipen Patel.
 
-Complete this page before running `install.sh`. Everything here is one-time setup. Once done, the installer takes under 10 minutes.
+Read this page before running `install.sh`. The short install needs four tools. Everything else is an add-on you can set up later.
 
 ---
 
@@ -19,21 +19,22 @@ The installer detects your OS automatically and uses the appropriate credential 
 
 ---
 
-## Apps to Install
+## For the Short Install
 
-### 1. Package manager
+| Tool | Notes |
+|---|---|
+| Claude Code | 2.1.295 or later, signed in. See [Claude Code](#claude-code) |
+| git | See [git](#git) |
+| Python 3.12 or later | It must be the `python3` on your `PATH`. See [Python](#python-312-or-later) |
+| A terminal | You run the installer and `claude` in it |
 
-**macOS:**
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
-Verify: `brew --version`
+No service token is needed. Then clone the repo, run `./install.sh`, open a new terminal, run `claude` and type `/tg-start`. See [Setup](setup.md).
 
-**Linux:** Your distro package manager is already available (`apt`, `dnf`, `pacman`). No setup needed.
+---
 
-**Windows (WSL):** Use `apt` inside WSL. No extra setup needed.
+## The Four Tools
 
-### 2. Git
+### git
 
 **macOS:** Usually pre-installed. Confirm: `git --version`. If missing: `brew install git`
 
@@ -46,9 +47,66 @@ git config --global user.name "Your Full Name"
 git config --global user.email "your.email@example.com"
 ```
 
-### 3. Node.js (minimum version 18)
+### Claude Code
 
-MCP servers run via `npx`. Node.js provides it. The installer registers the key based Atlassian, Notion and Slack servers with exact package versions (`mcp-remote@0.16.5`, `@notionhq/notion-mcp-server@2.6.1`, `@modelcontextprotocol/server-slack@2025.4.25`), so what runs with your stored keys does not change when a new release is published {src:install.sh:1468} {src:install.sh:1469} {src:install.sh:1470}. npm marks the Slack package as no longer supported. Re-running `install.sh` registers the pinned versions again.
+Claude Code is the CLI this system runs on.
+
+Download: https://claude.ai/download
+
+After installing, authenticate (see **Claude Authentication** below before running this):
+
+```bash
+claude
+```
+
+Verify: `claude --version`
+
+Claude Code 2.1.295 or later is needed. That is the first version with the hook setting `onFailure: "block"`, which lets the PHI and secret hooks fail closed. On an older build the installer warns {src:install.sh:8} {src:install.sh:588}, and `./install.sh --strict` stops with exit 1 instead {src:install.sh:597} {src:install.sh:599}.
+
+### Python 3.12 or later
+
+Required for the hooks, the settings merge and the vault search pipeline (index build and retrieval). The installer checks `python3` by running it and stops early with exit 1, printing the version it found (or that no working `python3` exists), when it is older than 3.12 {src:install.sh:175} {src:install.sh:177} {src:install.sh:182}. Python must be present first. For search, the installer creates a virtual environment and installs `scripts/requirements.txt` (`chromadb`, `pyyaml`, `beautifulsoup4`, each with a lower bound and an upper bound at the next major release) {src:scripts/requirements.txt:9} {src:scripts/requirements.txt:10} {src:scripts/requirements.txt:11}. Reading epub books needs `ebooklib` (AGPL-3 licence, per the file's own header), which lives in the optional `scripts/requirements-epub.txt` {src:scripts/requirements-epub.txt:5}; without it the index build skips epub files with one warning and indexes everything else {src:scripts/search/build_index.py:475} {src:scripts/search/build_index.py:478}. To add it: `<venv>/bin/pip install -r scripts/requirements-epub.txt` {src:scripts/requirements-epub.txt:3}. The context pass uses `scripts/requirements-extras.txt` (`anthropic`, `aiohttp`), also optional and never installed by `install.sh` {src:scripts/requirements-extras.txt:4} {src:scripts/requirements-extras.txt:5}. It then offers a local embedding model (`sentence-transformers` plus a one-time download of several hundred MB). The offer defaults to yes {src:install.sh:1774}. A non-interactive run skips it unless `TOLLGATE_DOWNLOAD_MODEL=1` {src:install.sh:1766} {src:install.sh:1763}, and `TOLLGATE_DOWNLOAD_MODEL=0` always skips {src:install.sh:1762}. Without the model a built-in embedder is used.
+
+The check that matters is `python3 --version`: it must print 3.12 or newer, and the installer's own message says the same {src:install.sh:178}. Many systems ship an older `python3`, so put the Python 3.12 folder first on `PATH` before you run `./install.sh`.
+
+**macOS:** `brew install python@3.12`, then put brew's folder first on `PATH` (`export PATH="$(brew --prefix python@3.12)/libexec/bin:$PATH"`). The Xcode Command Line Tools `python3` is often older.
+
+**Linux (Ubuntu/Debian):** `apt install python3` may give a version older than 3.12 on older releases. Check with `python3 --version`, and if it is older, pick one:
+
+- Ubuntu: the deadsnakes PPA (`sudo add-apt-repository ppa:deadsnakes/ppa`, then `sudo apt install python3.12 python3.12-venv`). Put a `python3` link to it first on `PATH`.
+- Any distro: `pyenv install 3.12` then `pyenv shell 3.12`.
+- Any distro: `uv python install 3.12`, then put the folder shown by `uv python find 3.12` first on `PATH`.
+
+**Linux (Fedora):** `sudo dnf install python3.12`, then make sure `python3` resolves to it.
+
+If a search environment from an earlier install runs on an older Python, the installer refuses and names the folder: delete it and re-run so it is rebuilt on 3.12 {src:install.sh:239}.
+
+To run the test suites on a specific Python, set `TOLLGATE_PYTHON` to the path of a 3.12 `python3`: `tests/hooks/run.sh` and `tests/e2e/run.sh` put its folder first on `PATH` and print a warning when `python3` is still older than 3.12 {src:tests/hooks/run.sh:12} {src:tests/hooks/run.sh:15} {src:tests/e2e/run.sh:28} {src:tests/e2e/run.sh:31}.
+
+Verify: `python3 --version` and `pip3 --version`
+
+---
+
+## Add-ons
+
+Install these only for the parts you want.
+
+### Package manager (to install other tools)
+**macOS:**
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+Verify: `brew --version`
+
+**Linux:** Your distro package manager is already available (`apt`, `dnf`, `pacman`). No setup needed.
+
+**Windows (WSL):** Use `apt` inside WSL. No extra setup needed.
+
+### Node.js (minimum version 18)
+
+Needed only for services you connect with an API token in advanced setup. Jira added with `--add jira` and browser sign-in do not need it.
+
+MCP servers run via `npx`. Node.js provides it. The installer registers the key based Atlassian, Notion and Slack servers with exact package versions (`mcp-remote@0.16.5`, `@notionhq/notion-mcp-server@2.6.1`, `@modelcontextprotocol/server-slack@2025.4.25`), so what runs with your stored keys does not change when a new release is published {src:install.sh:1645} {src:install.sh:1646} {src:install.sh:1647}. npm marks the Slack package as no longer supported. Re-running `install.sh` registers the pinned versions again.
 
 **macOS:** `brew install node`
 
@@ -64,7 +122,9 @@ sudo apt install -y nodejs
 
 Verify: `node --version` and `npx --version`
 
-### 3b. Credential store (Linux only)
+### Credential store (Linux only)
+
+Needed only if you store an API token.
 
 On Linux, the installer uses GNOME Secret Service to store tokens securely. Install `secret-tool`:
 
@@ -76,49 +136,9 @@ On Linux, the installer uses GNOME Secret Service to store tokens securely. Inst
 
 If `secret-tool` is not available, the installer refuses to store a token and prints `sudo apt install libsecret-tools`. It never writes a plain file for a secret. Install `secret-tool` first.
 
-### 4. Python 3.12+
+### VS Code (optional)
 
-Required for the hooks, the settings merge and the vault search pipeline (index build and retrieval). The installer checks `python3` by running it and stops early with exit 1, printing the version it found (or that no working `python3` exists), when it is older than 3.12 {src:install.sh:148} {src:install.sh:150} {src:install.sh:155}. Python must be present first. For search, the installer creates a virtual environment and installs `scripts/requirements.txt` (`chromadb`, `pyyaml`, `beautifulsoup4`, each with a lower bound and an upper bound at the next major release) {src:scripts/requirements.txt:9} {src:scripts/requirements.txt:10} {src:scripts/requirements.txt:11}. Reading epub books needs `ebooklib` (AGPL-3 licence, per the file's own header), which lives in the optional `scripts/requirements-epub.txt` {src:scripts/requirements-epub.txt:5}; without it the index build skips epub files with one warning and indexes everything else {src:scripts/search/build_index.py:475} {src:scripts/search/build_index.py:478}. To add it: `<venv>/bin/pip install -r scripts/requirements-epub.txt` {src:scripts/requirements-epub.txt:3}. The context pass uses `scripts/requirements-extras.txt` (`anthropic`, `aiohttp`), also optional and never installed by `install.sh` {src:scripts/requirements-extras.txt:4} {src:scripts/requirements-extras.txt:5}. It then offers a local embedding model (`sentence-transformers` plus a one-time download of several hundred MB). The offer defaults to yes {src:install.sh:1595}. A non-interactive run skips it unless `TOLLGATE_DOWNLOAD_MODEL=1` {src:install.sh:1587} {src:install.sh:1584}, and `TOLLGATE_DOWNLOAD_MODEL=0` always skips {src:install.sh:1583}. Without the model a built-in embedder is used.
-
-The check that matters is `python3 --version`: it must print 3.12 or newer, and the installer's own message says the same {src:install.sh:151}. Many systems ship an older `python3`, so put the Python 3.12 folder first on `PATH` before you run `./install.sh`.
-
-**macOS:** `brew install python@3.12`, then put brew's folder first on `PATH` (`export PATH="$(brew --prefix python@3.12)/libexec/bin:$PATH"`). The Xcode Command Line Tools `python3` is often older.
-
-**Linux (Ubuntu/Debian):** `apt install python3` may give a version older than 3.12 on older releases. Check with `python3 --version`, and if it is older, pick one:
-
-- Ubuntu: the deadsnakes PPA (`sudo add-apt-repository ppa:deadsnakes/ppa`, then `sudo apt install python3.12 python3.12-venv`). Put a `python3` link to it first on `PATH`.
-- Any distro: `pyenv install 3.12` then `pyenv shell 3.12`.
-- Any distro: `uv python install 3.12`, then put the folder shown by `uv python find 3.12` first on `PATH`.
-
-**Linux (Fedora):** `sudo dnf install python3.12`, then make sure `python3` resolves to it.
-
-If a search environment from an earlier install runs on an older Python, the installer refuses and names the folder: delete it and re-run so it is rebuilt on 3.12 {src:install.sh:182}.
-
-To run the test suites on a specific Python, set `TOLLGATE_PYTHON` to the path of a 3.12 `python3`: `tests/hooks/run.sh` and `tests/e2e/run.sh` put its folder first on `PATH` and print a warning when `python3` is still older than 3.12 {src:tests/hooks/run.sh:12} {src:tests/hooks/run.sh:15} {src:tests/e2e/run.sh:28} {src:tests/e2e/run.sh:31}.
-
-Verify: `python3 --version` and `pip3 --version`
-
----
-
-### 5. Claude Code
-
-Claude Code is the CLI this system runs on.
-
-Download: https://claude.ai/download
-
-After installing, authenticate (see **Claude Authentication** below before running this):
-
-```bash
-claude
-```
-
-Verify: `claude --version`
-
-Claude Code 2.1.295 or later is needed. That is the first version with the hook setting `onFailure: "block"`, which lets the PHI and secret hooks fail closed. On an older build the installer warns {src:install.sh:8} {src:install.sh:456}, and `./install.sh --strict` stops with exit 1 instead {src:install.sh:465} {src:install.sh:467}.
-
-### 6. VSCode
-
-Primary editor. Claude Code runs as an extension inside it.
+An editor. Claude Code can also run as an extension inside it.
 
 Download: https://code.visualstudio.com
 
@@ -129,9 +149,9 @@ Install the Claude Code extension:
 3. Search "Claude Code"
 4. Install the Anthropic extension
 
-### 7. Obsidian
+### Obsidian (optional)
 
-The knowledge vault app. The installer creates your vault folder structure. Point Obsidian at it after setup.
+An app for reading the knowledge vault. The installer creates your vault folder structure. Point Obsidian at it after setup.
 
 Download: https://obsidian.md
 
@@ -176,13 +196,15 @@ Best for: enterprise accounts, developer billing, or when your company manages t
 
 ## Connection Methods
 
-For each service the installer asks how you want to connect. Two options:
+These choices appear only in advanced setup (`./install.sh --advanced`). The short setup connects nothing. To add only Jira, run `./install.sh --add jira`, then `/mcp` in Claude Code to sign in.
+
+For each service advanced setup asks how you want to connect:
 
 **MCP / browser OAuth**: No token needed. The MCP server opens a browser on first use and handles authentication. Best when you do not have admin access to create API tokens. Available for Atlassian and Notion.
 
 **API token**: You enter a token now. It is stored in the OS credential store (macOS Keychain or Linux Secret Service), never in any file. Best when you already have a token or want a permanent connection that does not require browser re-auth. Available for all services.
 
-**Skip**: Leave the service unconfigured. Re-run `install.sh` at any time to add it.
+**Skip**: Leave the service unconfigured. Run `./install.sh --advanced` to add it later.
 
 Slack requires a bot token regardless of connection method. If your company workspace restricts app creation to workspace admins, skip Slack and ask your IT team or admin to create the app and provide the token.
 
@@ -190,7 +212,7 @@ Slack requires a bot token regardless of connection method. If your company work
 
 ## Tokens to Collect
 
-Only needed if you choose "API token" for a service. The installer prompts you during setup. Input is hidden as you type.
+Only needed if you choose "API token" for a service. Advanced setup prompts you for it. Input is hidden as you type.
 
 ---
 
@@ -211,7 +233,7 @@ You also need:
 
 ### Slack Bot Token (15 to 20 minutes, optional)
 
-Slack requires creating an app in your workspace. If your company Slack workspace restricts app creation to workspace admins, ask IT or your admin to create the app, or skip Slack for now and add it later by re-running the installer.
+Slack requires creating an app in your workspace. If your company Slack workspace restricts app creation to workspace admins, ask IT or your admin to create the app, or skip Slack for now and add it later with `./install.sh --advanced`.
 
 If you have access to create apps:
 
@@ -257,9 +279,9 @@ Only needed if your team uses Notion.
 
 Admins can enable it at: https://app.notion.com/developers/connections
 
-If your workspace does not have developer connections enabled, skip Notion during install and add it later by re-running the installer once your admin enables it.
+If your workspace does not have developer connections enabled, skip Notion and add it later with `./install.sh --advanced` once your admin enables it.
 
-**Why a token is worth having:** An API token gives Claude persistent, stable access to Notion pages, databases, and meeting notes through the MCP server. It does not expire and does not require periodic browser re-authorization. Without a token, Claude cannot read or draft Notion content directly, and `/pull-notes` cannot import meeting transcripts from Notion.
+**Why a token is worth having:** An API token gives Claude persistent, stable access to Notion pages, databases, and meeting notes through the MCP server. It does not expire and does not require periodic browser re-authorization. Without a token, Claude cannot read or draft Notion content directly, and `/tg-pull-notes` cannot import meeting transcripts from Notion.
 
 **If developer connections are enabled:**
 
@@ -271,25 +293,22 @@ If your workspace does not have developer connections enabled, skip Notion durin
 
 After setup: share specific Notion pages with your integration. Open a page in Notion, click `...`, select "Add connections", and choose your integration. Claude can only read pages you have explicitly shared.
 
-**If you do not have a token yet:** Choose "skip" when the installer asks about Notion. Re-run `./install.sh` to add it later once your admin enables the developer connections setting.
+**If you do not have a token yet:** Choose "skip" when the installer asks about Notion. Run `./install.sh --advanced` to add it later once your admin enables the developer connections setting.
 
 ---
 
 ## Connecting MCP Servers
 
-MCP servers give Claude Code live access to Jira, Slack, and Notion. After running `install.sh`, connect them in VSCode.
+MCP servers give Claude Code live access to Jira, Slack, and Notion. This is an add-on.
 
-### How to connect in VSCode
+### How to connect
 
-1. Open the Claude Code panel in VSCode (left sidebar or `Cmd+Shift+P` → "Claude Code")
-2. Click the settings gear icon
-3. Go to "MCP Servers"
-4. The servers registered by install.sh appear here (atlassian, notion, slack). Run `claude mcp list` to see them from a terminal.
-5. Click "Connect" next to each one
+1. Run `claude mcp list` in a terminal to see the registered servers.
+2. In Claude Code, run `/mcp` and sign in to each server that asks.
 
 ### The Atlassian server uses OAuth
 
-The Atlassian MCP server (`mcp-remote`) opens a browser window to authorize access to your Atlassian account on first connect. Complete the OAuth flow and the connection persists.
+The Atlassian server opens a browser window to authorize access to your Atlassian account on first connect. Complete the OAuth flow and the connection persists.
 
 ### Verify a server is working
 
@@ -299,7 +318,7 @@ In Claude Code, type `@jira` or `@slack`. If the server is connected, tool autoc
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Server shows error on connect | Token not stored yet | Re-run `install.sh` to add the token |
+| Server shows error on connect | Token not stored yet | Run `./install.sh --advanced` to add the token |
 | `npx not found` error | Node.js not installed | `brew install node` |
 | Atlassian OAuth loop | Session expired | Disconnect and reconnect the server |
 | Slack server connects but returns no data | Missing OAuth scope | Add the missing scope in api.slack.com/apps and reinstall |
@@ -308,16 +327,18 @@ In Claude Code, type `@jira` or `@slack`. If the server is connected, tool autoc
 
 ## Checklist Before Running install.sh
 
-**Apps:**
-- [ ] Homebrew installed
-- [ ] Git installed and configured (name and email)
-- [ ] Node.js 18 or higher installed
-- [ ] Python 3.12 or higher installed (`python3 --version`)
-- [ ] Claude Code 2.1.295 or higher installed and authenticated (Option A or B above)
-- [ ] VSCode installed with the Claude Code extension
-- [ ] Obsidian installed
+**For the short install:**
+- [ ] Claude Code 2.1.295 or later installed and signed in (Option A or B above)
+- [ ] git installed
+- [ ] Python 3.12 or later (`python3 --version`)
+- [ ] A terminal
 
-**Tokens:**
+**Add-ons (only if you want them):**
+- [ ] Node.js 18 or higher, for API token services
+- [ ] VS Code with the Claude Code extension
+- [ ] Obsidian
+
+**Tokens (advanced setup, API token method only):**
 - [ ] Atlassian API token copied
 - [ ] Atlassian base URL noted (e.g. `https://your-org.atlassian.net`)
 - [ ] Atlassian login email ready
@@ -331,4 +352,4 @@ Once this checklist is complete:
 ./install.sh
 ```
 
-After the installer finishes, connect MCP servers in VSCode and run `/start`.
+After the installer finishes, open a new terminal, run `claude` and type `/tg-start`.

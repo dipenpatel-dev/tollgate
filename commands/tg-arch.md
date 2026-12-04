@@ -42,7 +42,9 @@ Look in the vault first, always. Read in parallel:
 - The standards documents listed in the header
 - Schema files in `{system_map}/schemas/` named in the spec's Data Dependencies
 
-An outside service (the ticket tracker, the chat tool) is reached only through a connector that is off until first use. A connector with no setup prints `not set up`. The vault is read first; go to a connector only if the vault file is missing, empty or a stub.
+The chat tool is reached only through a connector. A connector, for the chat tool or the ticket tracker, is off until first use. A connector with no setup prints `not set up`. The vault is read first; go to an outside service only if the vault file is missing, empty or a stub.
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 **AC diff check.** Before any design work, count the AC items in the spec (lines matching `AC-`). If a design file already exists from a prior session, check whether it adds AC items that are not in the spec. If the design adds new AC: STOP. Say "AC diff failed: the design adds AC items not present in the spec. Revise the spec first or confirm the scope expansion explicitly with the owner." Do not proceed until this is resolved. This is a hard gate, not advice.
 

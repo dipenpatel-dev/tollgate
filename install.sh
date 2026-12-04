@@ -27,7 +27,10 @@ OS="$(uname -s)"   # Darwin | Linux | MINGW* | CYGWIN*
 # ./install.sh --with-venv / --skip-venv   build (or never build) the Python venv and search index.
 # ./install.sh --with-cron   schedule the nightly search-index job (macOS launchd).
 # ./install.sh --strict   stop, instead of warning, when Claude Code is older than the minimum.
+# ./install.sh --advanced   asks every setup question. Without it only your name and notes folder are asked.
+# ./install.sh --replace-claude-md   replaces a CLAUDE.md that Tollgate did not write, after a backup.
 # ./install.sh --help   prints every flag.
+# ./install.sh --add jira   registers Jira (browser sign-in) if it is not added yet, then stops.
 DRY_RUN=0
 RESTORE_SETTINGS=0
 UNINSTALL=0
@@ -35,6 +38,10 @@ WITH_CRON=0
 WITH_VENV=0
 SKIP_VENV=0
 STRICT=0
+SIMPLE_MODE=true
+REPLACE_CLAUDE_MD=0
+ADD_REQUESTED=0; ADD_SERVICE=""
+ATLASSIAN_MCP_URL="https://mcp.atlassian.com/v1/mcp"   # used by --add jira and by the MCP server step
 FLAG_VAULT_GIT=""; FLAG_VAULT=""; FLAG_INITIALS=""; FLAG_TICKET_PREFIX=""; FLAG_NAME=""
 
 REPO_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -46,6 +53,11 @@ usage() {
 Tollgate installer ${TOLLGATE_VERSION}
 Usage: ./install.sh [flags]
 
+Without flags this is the short setup: it asks your name and notes folder.
+
+  --advanced            Ask every setup question, including services and a clean start.
+  --replace-claude-md   Replace a ~/.claude/CLAUDE.md that Tollgate did not write, without asking.
+                        It is moved to CLAUDE.md.pre-tollgate.<time> first.
   --non-interactive     Take every default; ask nothing. Never cleans ~/.claude.
   --dry-run             Print what would change; change nothing.
   --vault PATH          Notes folder (vault).
@@ -53,6 +65,8 @@ Usage: ./install.sh [flags]
   --initials AB         Your initials (letters only).
   --ticket-prefix T     Ticket prefix (letters only).
   --name "Full Name"    Your name.
+  --add jira            Register Jira (browser sign-in) with Claude Code if it is not added, then stop.
+                        An existing registration is never removed. With --dry-run, print the command.
   --restore-settings    Put the newest settings.json backup back, then stop.
   --uninstall           Remove only what Tollgate installed: the command files and the settings.json
                         hooks, permissions and env names listed in ~/.claude/tollgate/manifest.json,
@@ -70,6 +84,8 @@ Each run writes ~/.claude/tollgate/manifest.json (what Tollgate owns) and
 USAGE
 }
 
+ORIG_ARGS=("$@")   # kept so a stop message can repeat the same run
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --non-interactive)   TOLLGATE_NONINTERACTIVE=1 ;;
@@ -80,7 +96,14 @@ while [ $# -gt 0 ]; do
     --with-venv)         WITH_VENV=1 ;;
     --skip-venv)         SKIP_VENV=1 ;;
     --strict)            STRICT=1 ;;
+    --advanced)          SIMPLE_MODE=false ;;
+    --replace-claude-md) REPLACE_CLAUDE_MD=1 ;;
     --help|-h)           usage; exit 0 ;;
+    --add=*)             ADD_REQUESTED=1; ADD_SERVICE="${1#*=}" ;;
+    --add)
+      if [ $# -lt 2 ]; then echo "  $1 needs a value." >&2; exit 2; fi
+      ADD_REQUESTED=1; ADD_SERVICE="$2"
+      shift ;;
     --vault=*)           FLAG_VAULT="${1#*=}" ;;
     --vault-git=*)       FLAG_VAULT_GIT="${1#*=}" ;;
     --initials=*)        FLAG_INITIALS="${1#*=}" ;;
@@ -101,6 +124,12 @@ while [ $# -gt 0 ]; do
   shift
 done
 TOLLGATE_NONINTERACTIVE="${TOLLGATE_NONINTERACTIVE:-0}"
+
+# Checked here so a bad value stops the run and never falls through to a full install.
+if [ "$ADD_REQUESTED" = 1 ] && [ "$ADD_SERVICE" != "jira" ]; then
+  echo "  --add accepts only jira. Got: ${ADD_SERVICE:-nothing}" >&2
+  exit 2
+fi
 
 # Initials and ticket prefix are letters only. Checked here so a bad flag stops
 # the run before anything is written.
@@ -155,6 +184,36 @@ if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 
   exit 1
 fi
 
+# ── --add jira: register one service, then stop ──────────────────────────────
+# Never removes a registration. An `unknown` state still tries the add, which the CLI can refuse.
+add_jira() {
+  local cmd="claude mcp add --scope user --transport http atlassian $ATLASSIAN_MCP_URL"
+  local signin="To sign in, run /mcp in Claude Code."
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "  [dry-run] would run: $cmd"
+    return 0
+  fi
+  if ! command -v claude >/dev/null 2>&1; then
+    echo "  Jira was not added: the claude command was not found."
+    echo "  Install Claude Code, open a new terminal, then run: $REPO_DIR/install.sh --add jira"
+    return 1
+  fi
+  if [ "$(python3 "$REPO_DIR/scripts/setup/status.py" --only jira 2>/dev/null || true)" = "added" ]; then
+    echo "  Jira is already added. Nothing was changed. $signin"
+    return 0
+  fi
+  if ! claude mcp add --scope user --transport http atlassian "$ATLASSIAN_MCP_URL" >/dev/null 2>&1; then
+    echo "  Jira was not added: the claude command failed. Jira may already be added."
+    echo "  To see why, run: $cmd"
+    return 1
+  fi
+  echo "  Jira added. $signin"
+}
+if [ "$ADD_REQUESTED" = 1 ]; then
+  add_jira || exit 1
+  exit 0
+fi
+
 # Rewritten command calls hold the repo path unquoted (a quoted path would no longer match the
 # permission rule), so a path with whitespace is refused here, before anything is written.
 case "$REPO_DIR" in
@@ -189,7 +248,7 @@ if [ "$RESTORE_SETTINGS" = 1 ]; then
 fi
 
 # Standard skills list (used in migration analysis and custom-skill detection)
-STANDARD_SKILLS="tg-arch tg-close tg-dev tg-devops tg-doc-gen tg-draft tg-explain tg-explore tg-handoff tg-influence tg-learn tg-pr-review tg-pull-notes tg-qa tg-reference-import tg-retrieve tg-save tg-spec tg-sre tg-start tg-status tg-support tg-sweep tg-sync tg-terraform tg-think-calibrate tg-ticket tg-weekly tg-whiteboard"
+STANDARD_SKILLS="tg-arch tg-close tg-dev tg-devops tg-doc-gen tg-draft tg-explain tg-explore tg-handoff tg-influence tg-learn tg-pr-review tg-pull-notes tg-qa tg-reference-import tg-retrieve tg-save tg-setup tg-spec tg-sre tg-start tg-status tg-support tg-sweep tg-sync tg-terraform tg-think-calibrate tg-ticket tg-weekly tg-whiteboard"
 
 # ── Formatting ────────────────────────────────────────────────────────────────
 BOLD='\033[1m'; RESET='\033[0m'; GREEN='\033[0;32m'
@@ -264,7 +323,7 @@ cred_store() {
       else
         # Refuse: a plain secrets file is not allowed. Skip storing, keep installing.
         note "Not saved: ${service}. secret-tool is missing, so the installer will not store a secret in a plain file."
-        note "Fix: sudo apt install libsecret-tools   (then run the installer again)"
+        note "Fix: sudo apt install libsecret-tools   (then run install.sh --advanced again)"
       fi
       ;;
     MINGW*|CYGWIN*|MSYS*)
@@ -309,7 +368,7 @@ choose_connection() {
   else
     echo "    k) Paste an API key            Required for this service."
   fi
-  echo "    s) Skip for now                Add this later by re-running install.sh."
+  echo "    s) Skip for now                Add this later with install.sh --advanced."
   echo ""
   while true; do
     if [ "$has_mcp" = "yes" ]; then
@@ -344,7 +403,8 @@ _sed_escape() {
 backup() {
   local path="$1"
   if [ -e "$path" ] && [ ! -L "$path" ]; then
-    mv "$path" "$path.bak.$(date +%Y%m%d%H%M%S)"
+    # A failed move returns non-zero, also inside `if`, so the caller never overwrites the file.
+    mv "$path" "$path.bak.$(date +%Y%m%d%H%M%S)" || return 1
     note "Backed up: $(basename "$path")"
     prune_bak "$path"
   fi
@@ -380,14 +440,52 @@ backup_claude_dir() {
     note "[dry-run] would copy $CLAUDE_DIR to $BACKUP_DIR and verify file counts"
     return 0
   fi
-  cp -rL "$CLAUDE_DIR" "$BACKUP_DIR" 2>/dev/null \
-    || cp -r "$CLAUDE_DIR" "$BACKUP_DIR" 2>/dev/null \
-    || { BACKUP_DIR=""; return 1; }
-  local _src _dst
-  _src=$(_count_all_files "$CLAUDE_DIR")
-  _dst=$(_count_all_files "$BACKUP_DIR")
-  if [ "$_src" != "$_dst" ]; then
-    note "Backup check failed: $_src files in source, $_dst in copy ($BACKUP_DIR)."
+  # A name already in use is never reused, so the folder removed on failure is always this run's.
+  while [ -e "$BACKUP_DIR" ] || [ -L "$BACKUP_DIR" ]; do
+    sleep 1
+    BACKUP_DIR="$HOME/.claude.backup.$(date +%Y%m%d%H%M%S)"
+  done
+  ( umask 077; mkdir "$BACKUP_DIR" ) 2>/dev/null || { BACKUP_DIR=""; return 1; }
+  local _ok=1 _src _dst
+  if ! cp -rL "$CLAUDE_DIR/." "$BACKUP_DIR/" 2>/dev/null; then
+    # A broken link makes that copy fail. This one keeps each broken link as a link and copies
+    # everything else. It fails when there is no broken link or when anything else cannot be copied.
+    python3 -I - "$CLAUDE_DIR" "$BACKUP_DIR" 2>/dev/null <<'PYTHON' || _ok=0
+import errno, os, shutil, sys
+source, dest = sys.argv[1], sys.argv[2]
+broken = []
+def skip_broken(folder, names):
+    skipped = []
+    for name in names:
+        path = os.path.join(folder, name)
+        if os.path.islink(path):
+            try:
+                os.stat(path)
+            except OSError as exc:
+                if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                    broken.append(path)
+                    skipped.append(name)
+    return skipped
+shutil.copytree(source, dest, ignore=skip_broken, dirs_exist_ok=True)
+for path in broken:
+    link = os.path.join(dest, os.path.relpath(path, source))
+    if os.path.lexists(link):
+        os.remove(link)
+    os.symlink(os.readlink(path), link)
+sys.exit(0 if broken else 1)
+PYTHON
+  fi
+  if [ "$_ok" = 1 ]; then
+    _src=$(_count_all_files "$CLAUDE_DIR")
+    _dst=$(_count_all_files "$BACKUP_DIR")
+    if [ "$_src" != "$_dst" ]; then
+      note "Backup check failed: $_src files in source, $_dst in copy."
+      _ok=0
+    fi
+  fi
+  if [ "$_ok" != 1 ]; then
+    chmod -R u+rwx "$BACKUP_DIR" 2>/dev/null || true
+    rm -rf -- "$BACKUP_DIR" || note "Could not remove the partial copy: $BACKUP_DIR"
     BACKUP_DIR=""
     return 1
   fi
@@ -413,14 +511,123 @@ clean_claude_dir() {
 install_rendered() {
   local tmp="$1" dest="$2"
   if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then rm -f "$tmp"; return 0; fi
-  if [ -L "$dest" ]; then cat "$tmp" > "$dest"; rm -f "$tmp"; return 0; fi
-  backup "$dest"
-  mv "$tmp" "$dest"
+  if [ -L "$dest" ]; then cat "$tmp" > "$dest" || return 1; rm -f "$tmp"; return 0; fi
+  backup "$dest" || return 1
+  mv "$tmp" "$dest" || return 1
+}
+
+# ── Whose CLAUDE.md ──────────────────────────────────────────────────────────
+# After writing CLAUDE.md the installer records its SHA-256. The record is not in the manifest,
+# so --uninstall leaves it in place.
+CLAUDE_MD="$CLAUDE_DIR/CLAUDE.md"
+CLAUDE_MD_RECORD="$TG_STATE_DIR/claude-md.sha256"
+CLAUDE_MD_APPROVED=0
+CLAUDE_MD_KEEP=0   # 1: Tollgate wrote it before and it was changed since, so this run leaves it
+
+# stderr is dropped: some Python builds print hash module warnings on import. A real failure
+# still returns non-zero, and an unreadable hash means "not ours".
+_sha256() {
+  python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1" 2>/dev/null
+}
+
+# Ours only when it is a regular file (never a link) whose hash equals the record.
+claude_md_is_ours() {
+  local hash
+  [ ! -L "$CLAUDE_MD" ] && [ -f "$CLAUDE_MD" ] && [ -f "$CLAUDE_MD_RECORD" ] || return 1
+  hash="$(_sha256 "$CLAUDE_MD" 2>/dev/null)" || return 1
+  [ "$hash" = "$(cat "$CLAUDE_MD_RECORD" 2>/dev/null)" ]
+}
+
+_stop_keeping_claude_md() {
+  echo "  $CLAUDE_MD was not written by Tollgate, or was changed since. Nothing was changed." >&2
+  local command
+  command="$(printf '%q ' "$REPO_DIR/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --replace-claude-md)"
+  echo "  To replace it (a backup is made first), run: ${command% }" >&2
+  exit 1
+}
+
+# Runs before any backup, wipe or write. Sets CLAUDE_MD_APPROVED=1 or CLAUDE_MD_KEEP=1, or stops
+# the run. An edited or linked profile with a hash record is kept, except in clean mode.
+confirm_claude_md_replace() {
+  local answer=""
+  [ -e "$CLAUDE_MD" ] || [ -L "$CLAUDE_MD" ] || return 0
+  claude_md_is_ours && return 0
+  if [ "$REPLACE_CLAUDE_MD" = 1 ]; then CLAUDE_MD_APPROVED=1; return 0; fi
+  if [ -f "$CLAUDE_MD_RECORD" ] && [ "${INSTALL_MODE:-}" != "clean" ]; then
+    CLAUDE_MD_KEEP=1
+    note "Kept your CLAUDE.md: it was changed since Tollgate wrote it. It gets no profile updates."
+    note "To replace it (a backup is made first), add --replace-claude-md."
+    return 0
+  fi
+  [ "$TOLLGATE_NONINTERACTIVE" != "1" ] || _stop_keeping_claude_md
+  if [ "$DRY_RUN" = 1 ]; then
+    note "[dry-run] would ask before replacing $CLAUDE_MD (a backup is made first)"
+    return 0
+  fi
+  read -rp "  Replace your CLAUDE.md? A backup is made first. [y/N] " answer || answer=""
+  case "$answer" in
+    [yY]|[yY][eE][sS]) CLAUDE_MD_APPROVED=1 ;;
+    *) _stop_keeping_claude_md ;;
+  esac
+}
+
+# Moves the approved path itself (file or link) aside, so a link target is never written.
+# Sets CLAUDE_MD_KEPT to the new name. The name does not match prune_bak, so it is never pruned.
+CLAUDE_MD_KEPT=""
+_pre_tollgate_name() {   # prints a name that is not in use
+  local name
+  name="$CLAUDE_MD.pre-tollgate.$(date +%Y%m%d%H%M%S)"
+  while [ -e "$name" ] || [ -L "$name" ]; do
+    sleep 1
+    name="$CLAUDE_MD.pre-tollgate.$(date +%Y%m%d%H%M%S)"
+  done
+  printf '%s' "$name"
+}
+
+# Clean mode wipes ~/.claude, so the approved profile is put back under the kept name right after
+# the wipe: a link as the same link (its target is never written), a file from the verified copy.
+clean_keeping_claude_md() {
+  local kept target="" is_link=0
+  if [ "$CLAUDE_MD_APPROVED" != 1 ] || [ "$DRY_RUN" = 1 ] || { [ ! -e "$CLAUDE_MD" ] && [ ! -L "$CLAUDE_MD" ]; }; then
+    clean_claude_dir
+    return
+  fi
+  if [ -L "$CLAUDE_MD" ]; then is_link=1; target="$(readlink "$CLAUDE_MD")"; fi
+  clean_claude_dir || return 1
+  kept="$(_pre_tollgate_name)"
+  if [ "$is_link" = 1 ]; then ln -s "$target" "$kept"; else cp -p "$BACKUP_DIR/CLAUDE.md" "$kept"; fi \
+    || { echo "  Could not keep a copy of $CLAUDE_MD. It is in the full copy: $BACKUP_DIR" >&2; return 1; }
+  CLAUDE_MD_APPROVED=0
+  note "Your earlier CLAUDE.md is kept as: $kept"
+  [ -z "$target" ] || note "It was a link to: $target (that file was not changed)"
+}
+
+preserve_foreign_claude_md() {
+  local kept target=""
+  [ "$CLAUDE_MD_APPROVED" = 1 ] || return 0
+  [ -e "$CLAUDE_MD" ] || [ -L "$CLAUDE_MD" ] || return 0
+  kept="$(_pre_tollgate_name)"
+  [ ! -L "$CLAUDE_MD" ] || target="$(readlink "$CLAUDE_MD")"
+  mv "$CLAUDE_MD" "$kept"
+  if [ ! -e "$kept" ] && [ ! -L "$kept" ]; then
+    echo "  Could not keep a copy of $CLAUDE_MD. Stopping." >&2
+    exit 1
+  fi
+  CLAUDE_MD_KEPT="$kept"
+  note "Your earlier CLAUDE.md is kept as: $kept"
+  [ -z "$target" ] || note "It was a link to: $target (that file was not changed)"
+}
+
+record_claude_md_hash() {
+  local tmp="$CLAUDE_MD_RECORD.tollgate-tmp"
+  mkdir -p "$TG_STATE_DIR"
+  _sha256 "$CLAUDE_MD" > "$tmp"
+  if cmp -s "$tmp" "$CLAUDE_MD_RECORD"; then rm -f "$tmp"; else mv "$tmp" "$CLAUDE_MD_RECORD"; fi
 }
 
 symlink() {
   local src="$1" dest="$2"
-  backup "$dest"
+  backup "$dest" || return 1
   if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
     ok "Already linked: $(basename "$dest")"
   else
@@ -495,6 +702,7 @@ if [ "$UNINSTALL" = 1 ]; then
   rm -f "$MANIFEST" "$INSTALLED_VERSION_FILE"
   ok "Tollgate entries removed. Your own commands, settings, notes and memory were not touched."
   dim "Left in place on purpose: CLAUDE.md, tollgate-config, credentials.sh, the shell profile block, the memory link."
+  dim "Also kept: $TG_STATE_DIR/claude-md.sha256 (it records which CLAUDE.md Tollgate wrote)."
   dim "Removed command files are in $TG_STATE_DIR/removed/. Settings backup: settings.json.bak.*"
   exit 0
 fi
@@ -508,31 +716,22 @@ echo "  Tollgate ${TOLLGATE_VERSION}  -  AI assistant setup"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
 echo "  Sets up Claude Code to work the way your team works."
-echo "  Takes about 5 minutes."
 echo ""
 echo "  What it does:"
 echo "    • Creates a personal notes folder for your work"
-echo "    • Connects Claude to Jira, Notion, and Slack"
+echo "    • Installs the Tollgate commands, safety hooks and settings"
 echo "    • Saves your details so Claude knows who you are"
 echo ""
-echo "  Press Enter at any prompt to use the suggested answer."
+echo "  When it finishes, open a new terminal, run claude and type /tg-start."
+echo "  VS Code is optional."
+echo ""
+echo "  Press Enter at a question to use the suggested answer."
 echo "  Questions? hello@dipenpatel.dev"
 echo ""
-read -rp "  Ready? Press Enter to start (or Ctrl-C to exit): "
-echo ""
-
-echo "  Setup mode:"
-echo "    Simple   — auto-configures folders and paths (recommended for most teams)"
-echo "    Advanced — manually set folder paths, code reference dir, and repo cloning"
-echo ""
-_mode_input=""
-read -rp "  Advanced setup? [y/N]: " _mode_input
-if [[ "$_mode_input" == [yY] || "$_mode_input" == [yY][eE][sS] ]]; then
-  SIMPLE_MODE=false
-else
-  SIMPLE_MODE=true
+if [ "$SIMPLE_MODE" = true ]; then
+  echo "  Short setup. For every choice, run: $REPO_DIR/install.sh --advanced"
+  echo ""
 fi
-echo ""
 
 # ── Detect existing setup ─────────────────────────────────────────────────────
 INSTALL_MODE="fresh"
@@ -552,9 +751,26 @@ TOLLGATE_CONFIG="${TOLLGATE_CONFIG:-$HOME/.claude/tollgate-config}"
 _dq() { printf '%s' "$1" | tr '\r\n' '  ' | sed 's/[\\"$`]/\\&/g'; }
 
 # Load saved config from a previous run so users don't re-enter everything
+unset CODE_DIR
 if [ -f "$TOLLGATE_CONFIG" ]; then
   # shellcheck source=/dev/null
   source "$TOLLGATE_CONFIG"
+fi
+
+# The folders of the earlier run, kept before later steps reuse these names. A blank code
+# folder is a saved choice, so "set" and "blank" are tracked apart.
+PRIOR_BASE="${SAVED_BASE:-}"
+# The same for these saved values: the first save below writes them back, so a stopped run keeps them.
+PRIOR_VARS=()
+for _name in TOLLGATE_KNOWLEDGE TOLLGATE_PATHS TOLLGATE_CONNECTORS TOLLGATE_INITIALS TOLLGATE_TICKET_PREFIX; do
+  [ -z "${!_name:-}" ] || PRIOR_VARS+=("$_name=\"$(_dq "${!_name}")\"")
+done
+PRIOR_CODE_SET=0
+PRIOR_CODE=""
+if [ -n "${CODE_DIR+x}" ]; then
+  PRIOR_CODE_SET=1; PRIOR_CODE="$CODE_DIR"
+elif [ -n "${TOLLGATE_CODE_DIR+x}" ]; then
+  PRIOR_CODE_SET=1; PRIOR_CODE="$TOLLGATE_CODE_DIR"
 fi
 
 _count_files() { { ls "$1"/*.md 2>/dev/null || true; } | wc -l | tr -d ' '; }
@@ -579,27 +795,13 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
   fi
 
   if [ "$SIMPLE_MODE" = true ]; then
-    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-    echo "  Existing setup found"
-    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-    echo ""
+    INSTALL_MODE="migrate"
+    if [ -f "$MANIFEST" ]; then
+      echo "  Existing setup found. It is kept; nothing is wiped. Files are backed up one at a time (.bak)."
+    else
+      echo "  Existing setup found. It is kept; nothing is wiped. A full copy is made before any change."
+    fi
     [ -n "$DETECTED_NAME" ] && echo "  Name on file: $DETECTED_NAME"
-    echo ""
-    echo "  What would you like to do?"
-    echo ""
-    echo "    k) Keep and update   Upgrade to the latest version, keep your notes."
-    echo "    f) Start fresh       Wipe everything and start over."
-    echo ""
-    while true; do
-      read -rp "  Choice [k/f, default k]: " _m_choice
-      _m_choice="${_m_choice:-k}"
-      _m_choice=$(echo "$_m_choice" | tr '[:upper:]' '[:lower:]')
-      case "$_m_choice" in
-        k) INSTALL_MODE="migrate"; break;;
-        f) INSTALL_MODE="clean";   break;;
-        *) echo "  Please type k or f.";;
-      esac
-    done
   else
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "  Existing Claude Code setup found"
@@ -615,7 +817,11 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
     echo "    m) Migrate   Keep your memory and vault, install new skills alongside them."
     echo "    c) Clean     Wipe ~/.claude/ and start completely fresh."
     echo ""
-    echo "  Either way, your existing ~/.claude/ is backed up first."
+    if [ -f "$MANIFEST" ]; then
+      echo "  Clean makes a full copy of ~/.claude/ first. Migrate backs up files one at a time (.bak)."
+    else
+      echo "  Either way, a full copy of ~/.claude/ is made first. If it fails, nothing is changed."
+    fi
     echo ""
     while true; do
       read -rp "  Choice [m/c]: " _choice
@@ -630,6 +836,9 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
 
   echo ""
 
+  # Before anything is backed up, wiped or written: a CLAUDE.md that is not ours needs a yes.
+  confirm_claude_md_replace
+
   # Before anything is backed up or wiped: an old search environment ends the run here.
   check_existing_search_python "$DETECTED_VAULT"
 
@@ -640,17 +849,16 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
     dim "Update of an existing Tollgate install: files are backed up one at a time (.bak), no full copy."
   elif backup_claude_dir; then
     [ "$DRY_RUN" = 1 ] || ok "Backed up existing setup to: $BACKUP_DIR"
-  elif [ "$INSTALL_MODE" = "clean" ]; then
-    echo "  Could not back up $CLAUDE_DIR. Clean mode needs a backup, so nothing was deleted." >&2
-    exit 1
   else
-    note "Could not fully back up $CLAUDE_DIR — continuing anyway (original untouched)."
+    echo "  Could not make a full copy of $CLAUDE_DIR, so nothing was changed." >&2
+    [ "$INSTALL_MODE" != "clean" ] || echo "  Clean mode needs a backup, so nothing was deleted." >&2
+    exit 1
   fi
   prune_full_backups
   echo ""
 
   if [ "$INSTALL_MODE" = "clean" ]; then
-    clean_claude_dir || exit 1
+    clean_keeping_claude_md || exit 1
     [ "$DRY_RUN" = 1 ] || ok "Cleared existing setup — starting fresh"
     echo ""
   fi
@@ -692,7 +900,9 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
     echo ""
     echo "  CLAUDE.md:"
     _ref_dir="${BACKUP_DIR:-$CLAUDE_DIR}"
-    if [ -f "$_ref_dir/CLAUDE.md" ]; then
+    if [ "$CLAUDE_MD_KEEP" = 1 ]; then
+      echo "    Yours is kept as it is."
+    elif [ -f "$_ref_dir/CLAUDE.md" ]; then
       _existing_lines=$(wc -l < "$_ref_dir/CLAUDE.md" | tr -d ' ')
       _template_lines=$(wc -l < "$REPO_DIR/CLAUDE.md" | tr -d ' ')
       if [ "$_existing_lines" -gt $(( _template_lines + 10 )) ]; then
@@ -720,7 +930,7 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
     echo ""
     if [[ "$_confirm" =~ ^[Nn]$ ]]; then
       echo "  Migration cancelled. Your backup is at: ${BACKUP_DIR:-none made (update run)}"
-      echo "  Re-run install.sh to start over."
+      echo "  Run install.sh --advanced to start over."
       exit 0
     fi
   fi
@@ -750,6 +960,8 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
       echo ""
     fi
   fi
+else
+  confirm_claude_md_replace   # covers a dangling CLAUDE.md link outside the block above
 fi  # end existing-setup detection
 
 # ── Dry run stops here: everything below writes to disk or asks for secrets ──
@@ -759,14 +971,26 @@ if [ "$DRY_RUN" = 1 ]; then
   note "[dry-run] would create empty paths and connectors files under $CLAUDE_DIR/tollgate"
   note "[dry-run] would save the vault git setting (none, local or remote) in the paths file"
   note "[dry-run] would create the notes vault, scripts and code folders"
-  note "[dry-run] would clone or update repos listed during setup"
-  note "[dry-run] would install commands into $CLAUDE_DIR/commands and CLAUDE.md"
-  note "[dry-run] would store service credentials in the OS keychain"
-  note "[dry-run] would write $CREDS_SCRIPT and register MCP servers"
+  [ "$SIMPLE_MODE" = true ] || note "[dry-run] would clone or update repos listed during setup"
+  if [ "$CLAUDE_MD_KEEP" = 1 ]; then
+    note "[dry-run] would install commands into $CLAUDE_DIR/commands and keep your CLAUDE.md"
+  else
+    note "[dry-run] would install commands into $CLAUDE_DIR/commands and CLAUDE.md"
+  fi
+  if [ "$SIMPLE_MODE" = false ]; then
+    note "[dry-run] would store service credentials in the OS keychain"
+    note "[dry-run] would register MCP servers"
+  fi
+  note "[dry-run] would write $CREDS_SCRIPT"
   note "[dry-run] would append an env block to your shell profile"
   note "[dry-run] would merge hooks into $CLAUDE_DIR/settings.json"
   note "[dry-run] would record what it installed in $MANIFEST and write $INSTALLED_VERSION_FILE ($TOLLGATE_VERSION)"
-  note "[dry-run] would optionally build the Python venv, the search index and the nightly job"
+  if [ "$SIMPLE_MODE" = false ]; then
+    note "[dry-run] would optionally build the Python venv, the search index and the nightly job"
+  else
+    { [ "$WITH_VENV" != 1 ] || [ "$SKIP_VENV" = 1 ]; } || note "[dry-run] would build the Python venv and the search index"
+    [ "$WITH_CRON" != 1 ] || note "[dry-run] would schedule the nightly job (macOS only)"
+  fi
   echo ""
   exit 0
 fi
@@ -787,17 +1011,27 @@ _default_name="${FLAG_NAME:-${SAVED_NAME:-${DETECTED_NAME:-$GIT_NAME}}}"
 # instead of looping forever.
 [ -z "$_default_name" ] && [ "$TOLLGATE_NONINTERACTIVE" = "1" ] && _default_name="Tollgate User"
 _default_title="${SAVED_TITLE:-${DETECTED_TITLE:-Engineer}}"
-_default_company="${SAVED_COMPANY:-${DETECTED_COMPANY:-}}"
+_default_company="${SAVED_COMPANY:-${DETECTED_COMPANY:-Not set}}"
 _default_domain="${SAVED_DOMAIN:-Health AI}"
 
-USER_NAME=$(ask  "Your full name"    "$_default_name")
+if [ "$SIMPLE_MODE" = true ] && [ -n "$FLAG_NAME" ]; then
+  USER_NAME="$FLAG_NAME"
+else
+  USER_NAME=$(ask  "Your full name"    "$_default_name")
+fi
 while [ -z "$USER_NAME" ]; do
   echo "  Name is required."
   USER_NAME=$(ask "Your full name" "")
 done
-USER_TITLE=$(ask "Your job title"    "$_default_title")
-USER_COMPANY=$(ask "Your company"   "$_default_company")
-USER_DOMAIN=$(ask  "Your industry (e.g. Health AI, FinTech, Insurance)" "$_default_domain")
+if [ "$SIMPLE_MODE" = true ]; then
+  USER_TITLE="$_default_title"
+  USER_COMPANY="$_default_company"
+  USER_DOMAIN="$_default_domain"
+else
+  USER_TITLE=$(ask "Your job title"    "$_default_title")
+  USER_COMPANY=$(ask "Your company"   "$_default_company")
+  USER_DOMAIN=$(ask  "Your industry (e.g. Health AI, FinTech, Insurance)" "$_default_domain")
+fi
 
 # Initials and ticket prefix: letters only, saved upper case. A flag skips the question.
 _to_upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
@@ -820,11 +1054,15 @@ _default_ticket=$(_to_upper "${TOLLGATE_TICKET_PREFIX:-}")
 [[ "$_default_ticket" =~ ^[A-Z]+$ ]] || _default_ticket="T"
 if [ -n "$FLAG_INITIALS" ]; then
   USER_INITIALS=$(_to_upper "$FLAG_INITIALS")
+elif [ "$SIMPLE_MODE" = true ]; then
+  USER_INITIALS="$_default_initials"
 else
   USER_INITIALS=$(ask_letters "Your initials, used in ticket and file names (letters only)" "$_default_initials")
 fi
 if [ -n "$FLAG_TICKET_PREFIX" ]; then
   TICKET_PREFIX=$(_to_upper "$FLAG_TICKET_PREFIX")
+elif [ "$SIMPLE_MODE" = true ]; then
+  TICKET_PREFIX="$_default_ticket"
 else
   TICKET_PREFIX=$(ask_letters "Ticket prefix, for example T gives T-001 (letters only)" "$_default_ticket")
 fi
@@ -834,15 +1072,20 @@ fi
 # keeps the stem it saved, so its folders are not renamed; a new install uses "tollgate".
 FOLDER_STEM="${SAVED_FOLDER_STEM:-${SAVED_PREFIX:-tollgate}}"
 
-# Save answers so re-runs don't require re-entry
+# Save answers so re-runs don't require re-entry. The prior folders go in with this first write,
+# so a run that stops at a later question does not lose them.
 mkdir -p "$CLAUDE_DIR"
-cat > "$TOLLGATE_CONFIG" << SAVEDCONFIG
-SAVED_NAME="$(_dq "$USER_NAME")"
-SAVED_TITLE="$(_dq "$USER_TITLE")"
-SAVED_COMPANY="$(_dq "$USER_COMPANY")"
-SAVED_DOMAIN="$(_dq "$USER_DOMAIN")"
-SAVED_FOLDER_STEM="$(_dq "$FOLDER_STEM")"
-SAVEDCONFIG
+{
+  echo "SAVED_NAME=\"$(_dq "$USER_NAME")\""
+  echo "SAVED_TITLE=\"$(_dq "$USER_TITLE")\""
+  echo "SAVED_COMPANY=\"$(_dq "$USER_COMPANY")\""
+  echo "SAVED_DOMAIN=\"$(_dq "$USER_DOMAIN")\""
+  echo "SAVED_FOLDER_STEM=\"$(_dq "$FOLDER_STEM")\""
+  [ -z "$PRIOR_BASE" ] || echo "SAVED_BASE=\"$(_dq "$PRIOR_BASE")\""
+  [ "$PRIOR_CODE_SET" = 0 ] || echo "CODE_DIR=\"$(_dq "$PRIOR_CODE")\""
+  [ "${#PRIOR_VARS[@]}" = 0 ] || printf '%s\n' "${PRIOR_VARS[@]}"
+} > "$TOLLGATE_CONFIG.tollgate-tmp"
+mv "$TOLLGATE_CONFIG.tollgate-tmp" "$TOLLGATE_CONFIG"
 
 # ── Step 2: Folder Setup ──────────────────────────────────────────────────────
 if [ "$SIMPLE_MODE" = false ]; then
@@ -855,7 +1098,8 @@ NAME_SLUG=$(echo "$USER_NAME" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
 DEFAULT_BASE="$HOME/Developer/${NAME_SLUG}"
 
 if [ "$SIMPLE_MODE" = true ]; then
-  _default_vault="${DETECTED_VAULT:-${DEFAULT_BASE}/${FOLDER_STEM}-knowledge}"
+  BASE_DIR="${PRIOR_BASE:-$DEFAULT_BASE}"
+  _default_vault="${DETECTED_VAULT:-${BASE_DIR}/${FOLDER_STEM}-knowledge}"
   if [ -n "$FLAG_VAULT" ]; then
     VAULT_DIR="$FLAG_VAULT"
   else
@@ -865,15 +1109,15 @@ if [ "$SIMPLE_MODE" = true ]; then
     read -rp "  Press Enter to use this, or type a different path: " _vault_input
     VAULT_DIR="${_vault_input:-$_default_vault}"
   fi
-  # All other dirs derive from DEFAULT_BASE so they stay consistent
-  BASE_DIR="$DEFAULT_BASE"
+  # The other folders derive from the base folder; a saved code folder (blank included) wins.
   DOTFILES_DIR="${BASE_DIR}/${FOLDER_STEM}-dotfiles"
   SCRIPTS_DIR="${BASE_DIR}/${FOLDER_STEM}-scripts"
   MEETINGS_DIR="${VAULT_DIR}/meetings"
   CODE_DIR="${BASE_DIR}/${FOLDER_STEM}-code"
+  [ "$PRIOR_CODE_SET" = 0 ] || CODE_DIR="$PRIOR_CODE"
   DEV_DIR="${BASE_DIR}/${FOLDER_STEM}-dev"
 else
-  BASE_DIR=$(ask "Base folder path (press Enter for default)" "${SAVED_BASE:-$DEFAULT_BASE}")
+  BASE_DIR=$(ask "Base folder path (press Enter for default)" "${PRIOR_BASE:-$DEFAULT_BASE}")
   BASE_DIR="${BASE_DIR/#\~/$HOME}"
   DOTFILES_DIR="${BASE_DIR}/${FOLDER_STEM}-dotfiles"
   if [ -n "$FLAG_VAULT" ]; then
@@ -966,6 +1210,8 @@ fi
 _vg_default="${_vg_saved:-${_vg_detected:-local}}"
 if [ -n "$VAULT_GIT_EXPLICIT" ]; then
   VAULT_GIT="$VAULT_GIT_EXPLICIT"
+elif [ "$SIMPLE_MODE" = true ] && [ "$TOLLGATE_NONINTERACTIVE" != "1" ]; then
+  VAULT_GIT="$_vg_default"
 else
   while :; do
     _vg_answer=$(ask "How should your vault be saved? none / local / remote" "$_vg_default")
@@ -987,7 +1233,7 @@ VAULT_GIT_INIT_DONE=0
 if [ "$VAULT_GIT" != "none" ] && [ ! -e "$VAULT_DIR/.git" ]; then
   _vg_init="y"
   if [ -z "$VAULT_GIT_EXPLICIT" ] && [ "$TOLLGATE_NONINTERACTIVE" = "1" ]; then _vg_init="n"; fi
-  if [ "$_vg_init" = "y" ] && [ -z "$VAULT_GIT_EXPLICIT" ]; then
+  if [ "$_vg_init" = "y" ] && [ -z "$VAULT_GIT_EXPLICIT" ] && [ "$SIMPLE_MODE" = false ]; then
     _vg_init=$(ask "Your vault is not a git repo yet. Run git init on it? (y/n)" "y")
   fi
   case "$_vg_init" in
@@ -1029,7 +1275,8 @@ while IFS= read -r dir; do
 done <<< "$_layout_out"
 [ "$SIMPLE_MODE" = true ] && ok "Notes folder ready: $VAULT_DIR"
 
-mkdir -p "$CODE_DIR" "$DEV_DIR"
+mkdir -p "$DEV_DIR"
+[ -z "$CODE_DIR" ] || mkdir -p "$CODE_DIR"
 
 # Advanced only: optional scripts git tracking and read-only repo sync
 if [ "$SIMPLE_MODE" = false ]; then
@@ -1041,7 +1288,7 @@ if [ "$SIMPLE_MODE" = false ]; then
   echo ""
   if [[ "$SCRIPTS_GIT" =~ ^[Yy]$ ]]; then
     if ! command -v git &>/dev/null; then
-      note "git not found — skipping scripts git tracking. Install git and re-run install.sh."
+      note "git not found: skipping scripts git tracking. Install git and run install.sh --advanced."
     elif [ ! -d "$SCRIPTS_DIR/.git" ]; then
       git -C "$SCRIPTS_DIR" init
       ok "Git initialized in ${FOLDER_STEM}-scripts"
@@ -1094,7 +1341,7 @@ GITIGNORE
   done
   if [ "${#SYNC_REPOS[@]}" -gt 0 ]; then
     if ! command -v git &>/dev/null; then
-      note "git not found — skipping repo clone. Install git and re-run install.sh."
+      note "git not found: skipping repo clone. Install git and run install.sh --advanced."
     fi
     echo ""
     note "Cloning repos into ${CODE_DIR}..."
@@ -1187,14 +1434,29 @@ if [ -d "$REPO_DIR/cursor-rules" ]; then
     install_rendered "$dest.tollgate-tmp" "$dest"
   }
 
+  # A rule is off when it is only in rules-disabled/. A copy in rules/ means it is on.
+  _rule_is_off() { [ ! -e "$CURSOR_RULES_DEST/$1" ] && [ -e "$CURSOR_RULES_DISABLED/$1" ]; }
+
+  # Turning off an active rule moves it; a different copy already in rules-disabled/ is kept as .bak.
+  _disable_cursor_rule() {
+    local on="$CURSOR_RULES_DEST/$1" off="$CURSOR_RULES_DISABLED/$1"
+    [ -e "$on" ] || return 0
+    if [ -e "$off" ] && ! cmp -s "$on" "$off"; then mv "$off" "$off.bak.$(date +%Y%m%d%H%M%S)"; fi
+    mv "$on" "$off"
+  }
+
   if [ "$SIMPLE_MODE" = true ]; then
-    # Quick mode: install all rules enabled
+    # Short setup: no question. A rule that is off stays off; every other rule is on.
     for src_file in "$REPO_DIR/cursor-rules/"*.mdc; do
       [ -f "$src_file" ] || continue
       base=$(basename "$src_file")
-      _apply_cursor_rule "$src_file" "$CURSOR_RULES_DEST/$base"
+      if _rule_is_off "$base"; then
+        _apply_cursor_rule "$src_file" "$CURSOR_RULES_DISABLED/$base"
+      else
+        _apply_cursor_rule "$src_file" "$CURSOR_RULES_DEST/$base"
+      fi
     done
-    ok "Cursor rules installed (all enabled)"
+    ok "Cursor rules installed (rules you turned off stay off)"
   else
     echo ""
     echo "  Cursor rules — choose which to enable"
@@ -1208,8 +1470,10 @@ if [ -d "$REPO_DIR/cursor-rules" ]; then
       # Extract description from frontmatter
       _desc=$(grep -m1 "^description:" "$src_file" 2>/dev/null | sed 's/^description: *//' | tr -d '"' || echo "$base")
       printf "  Enable %-22s %s\n" "$base" "$_desc"
-      read -rp "  [Y/n]: " _rule_yn
-      _rule_yn="${_rule_yn:-y}"
+      if _rule_is_off "$base.mdc"; then _rule_default="n"; _rule_hint="y/N"
+      else _rule_default="y"; _rule_hint="Y/n"; fi
+      read -rp "  [$_rule_hint]: " _rule_yn
+      _rule_yn="${_rule_yn:-$_rule_default}"
       _RULE_CHOICES+=("$(basename "$src_file"):${_rule_yn}")
     done
 
@@ -1222,6 +1486,7 @@ if [ -d "$REPO_DIR/cursor-rules" ]; then
         _apply_cursor_rule "$src_file" "$CURSOR_RULES_DEST/$_rfile"
         ok "Cursor rule enabled:  $_rfile"
       else
+        _disable_cursor_rule "$_rfile"
         _apply_cursor_rule "$src_file" "$CURSOR_RULES_DISABLED/$_rfile"
         note "Cursor rule disabled: $_rfile  (saved to rules-disabled/)"
       fi
@@ -1246,7 +1511,7 @@ WORKSPACE_FILE="$BASE_DIR/${FOLDER_STEM}.code-workspace"
 
 # ── Step 5: Write CLAUDE.md ───────────────────────────────────────────────────
 
-CLAUDE_DEST="$CLAUDE_DIR/CLAUDE.md"
+CLAUDE_DEST="$CLAUDE_MD"
 
 CODE_DIR_ESC=$(_sed_escape "$CODE_DIR")
 DEV_DIR_ESC=$(_sed_escape "$DEV_DIR")
@@ -1255,7 +1520,10 @@ SCRIPTS_DIR_ESC=$(_sed_escape "$SCRIPTS_DIR")
 MEETINGS_DIR_ESC=$(_sed_escape "$MEETINGS_DIR")
 DOTFILES_DIR_ESC=$(_sed_escape "$DOTFILES_DIR")
 WORKSPACE_FILE_ESC=$(_sed_escape "$WORKSPACE_FILE")
-sed \
+if [ "$CLAUDE_MD_KEEP" = 1 ]; then
+  ok "Profile kept as it is: $CLAUDE_DEST (add --replace-claude-md to replace it)"
+else
+  sed \
   -e "s|\[YOUR NAME\]|${USER_NAME_ESC}|g" \
   -e "s|\[YOUR TITLE\]|${USER_TITLE_ESC}|g" \
   -e "s|\[YOUR COMPANY\]|${USER_COMPANY_ESC}|g" \
@@ -1269,41 +1537,62 @@ sed \
   -e "s|{DOTFILES_DIR}|${DOTFILES_DIR_ESC}|g" \
   -e "s|{WORKSPACE_FILE}|${WORKSPACE_FILE_ESC}|g" \
   "$REPO_DIR/CLAUDE.md" > "$CLAUDE_DEST.tollgate-tmp"
-install_rendered "$CLAUDE_DEST.tollgate-tmp" "$CLAUDE_DEST"
+  preserve_foreign_claude_md
+  if ! install_rendered "$CLAUDE_DEST.tollgate-tmp" "$CLAUDE_DEST"; then
+    [ -z "$CLAUDE_MD_KEPT" ] || mv "$CLAUDE_MD_KEPT" "$CLAUDE_DEST"
+    echo "  Could not write $CLAUDE_DEST. Your earlier file is in place." >&2
+    exit 1
+  fi
+  record_claude_md_hash
 
-ok "Profile written for $USER_NAME"
+  ok "Profile written for $USER_NAME"
+fi
 
 # Optional: read-only code reference directory for path guard hook
 # In simple mode, CODE_DIR is already set to the auto-derived path from Step 2.
 # In advanced mode, the user can override with any path.
+# With a saved value: Enter keeps it, "none" clears it, an existing folder replaces it.
+choose_saved_code_dir() {
+  local answer=""
+  echo "  Saved value: ${PRIOR_CODE:-none}"
+  read -rp "  Code reference directory [Enter to keep, none to clear]: " answer
+  CODE_DIR="$PRIOR_CODE"
+  if [ "$answer" = "none" ]; then
+    CODE_DIR=""
+  elif [ -n "$answer" ] && [ -d "$answer" ]; then
+    CODE_DIR="$answer"
+  elif [ -n "$answer" ]; then
+    note "Directory not found: $answer. Keeping the saved value."
+  fi
+  if [ -n "$CODE_DIR" ] && [ ! -d "$CODE_DIR" ]; then
+    note "The saved directory does not exist: $CODE_DIR. It is kept, so the guard stays."
+  fi
+}
+
 if [ "$SIMPLE_MODE" = false ]; then
-  CODE_DIR=""
   echo ""
   note "Code reference directory (optional):"
   dim "  A read-only directory Claude should never write to (e.g. a local mirror of your repos at latest main)."
   dim "  The path guard hook blocks any write to this path. Leave blank to skip."
-  read -rp "  Code reference directory [blank to skip]: " _code_dir_input
-  CODE_DIR="${_code_dir_input:-}"
-  if [ -n "$CODE_DIR" ] && [ ! -d "$CODE_DIR" ]; then
-    note "Directory not found — skipping code reference guard."
+  if [ "$PRIOR_CODE_SET" = 1 ]; then
+    choose_saved_code_dir
+  else
     CODE_DIR=""
+    read -rp "  Code reference directory [blank to skip]: " _code_dir_input
+    CODE_DIR="${_code_dir_input:-}"
+    if [ -n "$CODE_DIR" ] && [ ! -d "$CODE_DIR" ]; then
+      note "Directory not found: skipping code reference guard."
+      CODE_DIR=""
+    fi
   fi
 fi
 echo "CODE_DIR=\"$(_dq "${CODE_DIR:-}")\"" >> "$TOLLGATE_CONFIG"
+# Keep one line per name (the last one), so a rerun with the same answers writes the same file.
+awk -F= '{ key[NR] = $1; line[NR] = $0; last[$1] = NR } END { for (i = 1; i <= NR; i++) if (last[key[i]] == i) print line[i] }' \
+  "$TOLLGATE_CONFIG" > "$TOLLGATE_CONFIG.tollgate-tmp"
+mv "$TOLLGATE_CONFIG.tollgate-tmp" "$TOLLGATE_CONFIG"
 
 # ── Step 6: Service Connections ───────────────────────────────────────────────
-if [ "$SIMPLE_MODE" = true ]; then
-  header "Connect Your Services"
-  echo ""
-  echo "  Connect the tools you use every day."
-  echo "  Browser sign-in is easiest — just click through the login page that opens."
-  echo "  You can skip any service and add it later by re-running install.sh."
-else
-  header "Step 6: Service Connections"
-  echo ""
-  dim "For each service, choose browser sign-in, paste an API key, or skip."
-fi
-
 ATLASSIAN_METHOD="skip"
 SLACK_METHOD="skip"
 NOTION_METHOD="skip"
@@ -1315,83 +1604,75 @@ SLACK_BOT_TOKEN=""
 SLACK_TEAM_ID=""
 NOTION_TOKEN=""
 
-# ── Jira + Confluence ─────────────────────────────────────────────────────────
-echo ""
-echo "  ── Jira and Confluence ──"
-if [ "$SIMPLE_MODE" = true ]; then
-  echo "  Sign in to read your tickets and look up company docs from inside Claude."
-else
+if [ "$SIMPLE_MODE" = false ]; then
+  header "Step 6: Service Connections"
+  echo ""
+  dim "For each service, choose browser sign-in, paste an API key, or skip."
+
+  # ── Jira + Confluence ─────────────────────────────────────────────────────────
+  echo ""
+  echo "  ── Jira and Confluence ──"
   dim "  Browser sign-in: no key needed."
   dim "  API key: create one at id.atlassian.com/manage-profile/security/api-tokens"
-fi
 
-choose_connection "Jira and Confluence" "yes"
-ATLASSIAN_METHOD="$CONNECTION_CHOICE"
+  choose_connection "Jira and Confluence" "yes"
+  ATLASSIAN_METHOD="$CONNECTION_CHOICE"
 
-if [ "$ATLASSIAN_METHOD" = "api" ]; then
+  if [ "$ATLASSIAN_METHOD" = "api" ]; then
+    echo ""
+    ATLASSIAN_URL=$(ask "  Your Atlassian URL (e.g. https://yourcompany.atlassian.net)" "")
+    ATLASSIAN_USERNAME=$(ask "  Your Atlassian login email" "$GIT_EMAIL")
+    ATLASSIAN_API_TOKEN=$(ask_secret "  API key (from id.atlassian.com/manage-profile/security/api-tokens)" "atlassian-api-token")
+    echo ""
+    cred_store "atlassian-url"       "$ATLASSIAN_URL"
+    cred_store "atlassian-username"  "$ATLASSIAN_USERNAME"
+    cred_store "atlassian-api-token" "$ATLASSIAN_API_TOKEN"
+  elif [ "$ATLASSIAN_METHOD" = "mcp" ]; then
+    ok "Jira and Confluence: a login page will open the first time Claude needs them."
+  else
+    note "Jira and Confluence: skipped. Add later with install.sh --advanced."
+  fi
+
+  # ── Notion ────────────────────────────────────────────────────────────────────
   echo ""
-  ATLASSIAN_URL=$(ask "  Your Atlassian URL (e.g. https://yourcompany.atlassian.net)" "")
-  ATLASSIAN_USERNAME=$(ask "  Your Atlassian login email" "$GIT_EMAIL")
-  ATLASSIAN_API_TOKEN=$(ask_secret "  API key (from id.atlassian.com/manage-profile/security/api-tokens)" "atlassian-api-token")
-  echo ""
-  cred_store "atlassian-url"       "$ATLASSIAN_URL"
-  cred_store "atlassian-username"  "$ATLASSIAN_USERNAME"
-  cred_store "atlassian-api-token" "$ATLASSIAN_API_TOKEN"
-elif [ "$ATLASSIAN_METHOD" = "mcp" ]; then
-  ok "Jira and Confluence: a login page will open the first time Claude needs them."
-else
-  note "Jira and Confluence: skipped. Re-run install.sh to add later."
-fi
-
-# ── Notion ────────────────────────────────────────────────────────────────────
-echo ""
-echo "  ── Notion ──"
-if [ "$SIMPLE_MODE" = true ]; then
-  echo "  Sign in to let Claude read and reference your Notion pages."
-else
+  echo "  ── Notion ──"
   dim "  Browser sign-in: no key needed."
   dim "  API key: create one at notion.so/my-integrations"
-fi
 
-choose_connection "Notion" "yes"
-NOTION_METHOD="$CONNECTION_CHOICE"
+  choose_connection "Notion" "yes"
+  NOTION_METHOD="$CONNECTION_CHOICE"
 
-if [ "$NOTION_METHOD" = "api" ]; then
+  if [ "$NOTION_METHOD" = "api" ]; then
+    echo ""
+    NOTION_TOKEN=$(ask_secret "  Notion integration key (from notion.so/my-integrations, starts with secret_)" "notion-token")
+    echo ""
+    cred_store "notion-token" "$NOTION_TOKEN"
+  elif [ "$NOTION_METHOD" = "mcp" ]; then
+    ok "Notion: a login page will open the first time Claude needs it."
+  else
+    note "Notion: skipped. Add later with install.sh --advanced."
+  fi
+
+  # ── Slack ─────────────────────────────────────────────────────────────────────
   echo ""
-  NOTION_TOKEN=$(ask_secret "  Notion integration key (from notion.so/my-integrations, starts with secret_)" "notion-token")
-  echo ""
-  cred_store "notion-token" "$NOTION_TOKEN"
-elif [ "$NOTION_METHOD" = "mcp" ]; then
-  ok "Notion: a login page will open the first time Claude needs it."
-else
-  note "Notion: skipped. Re-run install.sh to add later."
-fi
-
-# ── Slack ─────────────────────────────────────────────────────────────────────
-echo ""
-echo "  ── Slack ──"
-if [ "$SIMPLE_MODE" = true ]; then
-  echo "  Lets Claude search your Slack messages for context."
-  echo "  Note: the npm package is unsupported (no longer supported), kept for now. Needs a bot key from your Slack admin."
-  echo "  Skip this if you don't have one — ask your Slack admin for help."
-else
+  echo "  ── Slack ──"
   dim "  Requires a bot token (xoxb-...) from your Slack workspace admin."
   dim "  Note: the npm package is unsupported (no longer supported), kept for now. No browser sign-in option."
   dim "  Admin guide: api.slack.com/apps"
-fi
 
-choose_connection "Slack" "no"
-SLACK_METHOD="$CONNECTION_CHOICE"
+  choose_connection "Slack" "no"
+  SLACK_METHOD="$CONNECTION_CHOICE"
 
-if [ "$SLACK_METHOD" = "api" ]; then
-  echo ""
-  SLACK_BOT_TOKEN=$(ask_secret "  Slack Bot Token (starts with xoxb-)" "slack-bot-token")
-  SLACK_TEAM_ID=$(ask          "  Slack Team ID (the T... code from your Slack URL)" "")
-  echo ""
-  cred_store "slack-bot-token" "$SLACK_BOT_TOKEN"
-  cred_store "slack-team-id"   "$SLACK_TEAM_ID"
-else
-  note "Slack: skipped. Re-run install.sh to add later."
+  if [ "$SLACK_METHOD" = "api" ]; then
+    echo ""
+    SLACK_BOT_TOKEN=$(ask_secret "  Slack Bot Token (starts with xoxb-)" "slack-bot-token")
+    SLACK_TEAM_ID=$(ask          "  Slack Team ID (the T... code from your Slack URL)" "")
+    echo ""
+    cred_store "slack-bot-token" "$SLACK_BOT_TOKEN"
+    cred_store "slack-team-id"   "$SLACK_TEAM_ID"
+  else
+    note "Slack: skipped. Add later with install.sh --advanced."
+  fi
 fi
 
 # ── Credentials loader ────────────────────────────────────────────────────────
@@ -1405,7 +1686,7 @@ cat > "$CREDS_SCRIPT" << 'CREDS'
 # credentials.sh — Cross-platform credential loader.
 # Reads tokens from the OS credential store and exports as env vars.
 # Sourced by the shell profile and by MCP server launch commands.
-# Never edit manually. Re-run install.sh to add or rotate tokens.
+# Never edit manually. Run install.sh --advanced to add or rotate tokens.
 
 _OS="$(uname -s)"
 _KC="tollgate"
@@ -1447,7 +1728,7 @@ unset _ATL_URL _ATL_USER _ATL_TOKEN _SLACK_BOT _SLACK_TEAM _NOTION _OS _KC
 CREDS
 
 chmod +x "$CREDS_SCRIPT"
-ok "Credentials configured (tokens stored in your system keychain, not in files)"
+[ "$SIMPLE_MODE" = true ] || ok "Credentials configured (tokens stored in your system keychain, not in files)"
 
 # ── MCP Server Config ─────────────────────────────────────────────────────────
 if [ "$SIMPLE_MODE" = false ]; then
@@ -1458,7 +1739,6 @@ fi
 # Register servers with the Claude Code CLI at user scope so they apply in
 # every workspace. Browser sign-in uses Claude Code's native HTTP transport
 # (OAuth on first use, no Node needed). API-key servers run through npx.
-ATLASSIAN_MCP_URL="https://mcp.atlassian.com/v1/mcp"
 NOTION_MCP_URL="https://mcp.notion.com/mcp"
 CREDS_SOURCE="source \"\$HOME/.claude/credentials.sh\" 2>/dev/null"
 # npx packages are pinned to exact versions on purpose: an unpinned name would run
@@ -1482,15 +1762,17 @@ _mcp_register() {
 _mcp_register_npx() {
   local name="$1" package="$2"
   if ! command -v npx >/dev/null 2>&1; then
-    note "$name needs Node.js (npx not found). Install Node, then re-run install.sh."
+    note "$name needs Node.js (npx not found). Install Node, then run install.sh --advanced."
     return
   fi
   _mcp_register "$name" -- /bin/bash -c "${CREDS_SOURCE}; exec npx -y ${package}"
 }
 
-if ! command -v claude >/dev/null 2>&1; then
+if [ "$SIMPLE_MODE" = true ]; then
+  :   # Short setup: no service is added and existing registrations are not touched.
+elif ! command -v claude >/dev/null 2>&1; then
   note "Claude Code CLI not found, so services were not connected."
-  note "Install Claude Code, then re-run install.sh to connect Jira, Notion, and Slack."
+  note "Install Claude Code, then run install.sh --advanced to connect Jira, Notion, and Slack."
 else
   case "$ATLASSIAN_METHOD" in
     mcp) _mcp_register atlassian --transport http "$ATLASSIAN_MCP_URL" ;;
@@ -1608,14 +1890,14 @@ offer_local_model() {
 build_search_index() {
   local venv_dir venv_py
   if ! command -v python3 &>/dev/null; then
-    note "Python 3 not found - skipping vault search setup. Install Python 3.12+ and re-run install.sh."
+    note "Python 3 not found - skipping vault search setup. Install Python 3.12+ and run install.sh --with-venv."
     return 0
   fi
   note "Creating the Python environment and installing scripts/requirements.txt (this may take a minute)..."
   if ! TOLLGATE_PATHS="$TOLLGATE_PATHS" TOLLGATE_KNOWLEDGE="$VAULT_DIR" \
        bash "$REPO_DIR/scripts/core/setup_venv.sh"; then
     note "Could not set up the Python environment - skipping vault search."
-    note "Fix Python and re-run install.sh to add it later."
+    note "Fix Python and run install.sh --with-venv to add it later."
     return 0
   fi
   venv_dir="$(_venv_dir)" || { note "Could not find the venv folder - skipping vault search."; return 0; }
@@ -1630,7 +1912,7 @@ build_search_index() {
   TOLLGATE_PATHS="$TOLLGATE_PATHS" TOLLGATE_KNOWLEDGE="$VAULT_DIR" TOLLGATE_PYTHON="$venv_py" \
     bash "$REPO_DIR/scripts/search/rebuild.sh" \
     && ok "Search index built - Claude will search your notes automatically" \
-    || note "Index build failed - re-run install.sh after fixing Python to retry."
+    || note "Index build failed - fix Python, then run install.sh --with-venv to retry."
 }
 
 DO_RAG=false
@@ -1639,13 +1921,7 @@ if [ "$SKIP_VENV" = 1 ]; then
 elif [ "$WITH_VENV" = 1 ]; then
   DO_RAG=true
 elif [ "$SIMPLE_MODE" = true ]; then
-  echo ""
-  echo "  ── Vault Search (optional) ──"
-  echo "  Lets Claude automatically search your notes when you ask questions."
-  echo "  Creates a Python environment and builds a search index of your notes (no model download)."
-  echo ""
-  read -rp "  Set this up now? [y/N]: " _rag_input || true
-  [[ "${_rag_input:-n}" =~ ^[Yy]$ ]] && DO_RAG=true
+  DO_RAG=false   # short setup: no question; --with-venv builds it
 else
   header "Step 10: Vault Search Index"
   echo ""
@@ -1683,7 +1959,7 @@ setup_nightly_job() {
 DO_CRON=false
 if [ "$WITH_CRON" = 1 ]; then
   DO_CRON=true
-elif [ "$OS" = "Darwin" ] && [ "$SIMPLE_MODE" = true ]; then
+elif [ "$OS" = "Darwin" ] && [ "$SIMPLE_MODE" = false ]; then
   echo ""
   echo "  ── Nightly search update (optional) ──"
   echo "  Rebuilds your notes index every night at 2:00 AM, so search stays current."
@@ -1716,20 +1992,24 @@ _conn_label() {
   case "$1" in
     mcp)  echo "Connected (browser sign-in)";;
     api)  echo "Connected (API key)";;
-    skip) echo "Not connected — re-run install.sh to add";;
+    skip) echo "Not connected: add with install.sh --advanced";;
     *)    echo "$1";;
   esac
 }
-printf "  %-20s %s\n" "Jira / Confluence:" "$(_conn_label "$ATLASSIAN_METHOD")"
-printf "  %-20s %s\n" "Notion:"            "$(_conn_label "$NOTION_METHOD")"
-printf "  %-20s %s\n" "Slack:"             "$(_conn_label "$SLACK_METHOD")$([ "$SLACK_METHOD" = api ] && echo " (unsupported npm package, kept for now)")"
+if [ "$SIMPLE_MODE" = true ]; then
+  echo "  Services: not changed. Add Jira: $REPO_DIR/install.sh --add jira. Other services: $REPO_DIR/install.sh --advanced"
+else
+  printf "  %-20s %s\n" "Jira / Confluence:" "$(_conn_label "$ATLASSIAN_METHOD")"
+  printf "  %-20s %s\n" "Notion:"            "$(_conn_label "$NOTION_METHOD")"
+  printf "  %-20s %s\n" "Slack:"             "$(_conn_label "$SLACK_METHOD")$([ "$SLACK_METHOD" = api ] && echo " (unsupported npm package, kept for now)")"
+fi
 echo ""
 
 [ "$ATLASSIAN_METHOD" = "mcp" ] && note "Jira: a login page will open the first time Claude accesses Jira."
 [ "$NOTION_METHOD"   = "mcp" ] && note "Notion: a login page will open the first time Claude accesses Notion."
 
 # ── VS Code workspace file ────────────────────────────────────────────────────
-cat > "$WORKSPACE_FILE" << WORKSPACE
+cat > "$WORKSPACE_FILE.tollgate-tmp" << WORKSPACE
 {
   "folders": [
     {
@@ -1752,7 +2032,8 @@ cat > "$WORKSPACE_FILE" << WORKSPACE
   }
 }
 WORKSPACE
-ok "VS Code workspace created: $WORKSPACE_FILE"
+install_rendered "$WORKSPACE_FILE.tollgate-tmp" "$WORKSPACE_FILE"
+ok "VS Code workspace file (optional): $WORKSPACE_FILE"
 
 # ── Merge settings ────────────────────────────────────────────────────────────
 # Global settings carry the hooks, so they fire in every workspace, not only
@@ -1809,24 +2090,24 @@ fi
 echo ""
 echo "  What to do next:"
 echo ""
-echo "    1.  Close this terminal and open a new one"
+echo "    1.  Open a new terminal"
 echo "        (or run:  source $SHELL_PROFILE)"
 echo ""
-echo "    2.  Open VS Code using your workspace file:"
-echo "          code \"$WORKSPACE_FILE\""
-echo "        Or: File → Open Workspace from File → $(basename "$WORKSPACE_FILE")"
+echo "    2.  Run:  claude"
 echo ""
-echo "    3.  In VS Code, type:  /start"
+echo "    3.  In Claude Code, type:  /tg-start"
+echo ""
+echo "  VS Code is optional. To use it: File → Open Workspace from File → $(basename "$WORKSPACE_FILE")"
 echo ""
 if [ "$SIMPLE_MODE" = true ]; then
-  echo "  To connect services you skipped, or to change any setting:"
-  echo "    Re-run: ./install.sh"
+  echo "  To change any setting:"
+  echo "    $REPO_DIR/install.sh --advanced"
   echo ""
 else
   echo "  To re-index after adding notes:"
   echo "    TOLLGATE_PYTHON=\"${SEARCH_PYTHON:-python3}\" bash $REPO_DIR/scripts/search/rebuild.sh"
   echo ""
-  echo "  To rotate or add tokens at any time:  ./install.sh"
+  echo "  To rotate or add tokens at any time:  $REPO_DIR/install.sh --advanced"
   echo "  Worked example:  docs/walkthrough.md"
   echo ""
   echo "  If you move the Tollgate directory:"

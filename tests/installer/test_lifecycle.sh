@@ -182,7 +182,7 @@ check "LIF-10 older Claude Code: warns that hooks will not fail closed, still in
 H=$(new_world lif10b2); fake_claude "$H" "2.0.999"
 inst "$H" "$WORK/lif10b2/vault" >/dev/null; 
 check "LIF-10 an older major version also counts as older" "$(grep -q 'older than 2.1.295' "$WORK/lif10b2/last.out" && echo true || echo false)"
-H=$(new_world lif10c); _pydir=$(dirname "$(command -v python3)")
+H=$(new_world lif10c); rm -f "$H/bin/claude"; _pydir=$(dirname "$(command -v python3)")
 _nopath="$H/bin:$_pydir:/usr/bin:/bin"
 if PATH="$_nopath" command -v claude >/dev/null 2>&1; then
     check "LIF-10 (skipped: a real claude is on the minimal test path)" "true"
@@ -190,7 +190,7 @@ else
     RUN_PATH="$_nopath" inst "$H" "$WORK/lif10c/vault"; rc=$?
     check "LIF-10 missing Claude Code: warns, still installs (exit 0)" \
         "$([ $rc -eq 0 ] && grep -q 'was not found' "$WORK/lif10c/last.out" && grep -q '2.1.295' "$WORK/lif10c/last.out" && echo true || echo false)"
-    H=$(new_world lif10d)
+    H=$(new_world lif10d); rm -f "$H/bin/claude"
     RUN_PATH="$H/bin:$_pydir:/usr/bin:/bin" inst "$H" "$WORK/lif10d/vault" --strict; rc=$?
     check "LIF-10 --strict with Claude Code missing stops with exit 1 before anything is written" \
         "$([ $rc -eq 1 ] && [ ! -e "$H/.claude/settings.json" ] && echo true || echo false)"
@@ -206,7 +206,7 @@ check "LIF-10 --strict with exactly the minimum version passes" "$([ $rc -eq 0 ]
 H=$(new_world lif11)
 run_install "$H" --help; rc=$?
 _all=true
-for f in --uninstall --restore-settings --dry-run --non-interactive --with-cron --skip-venv --with-venv --strict --vault; do
+for f in --advanced --replace-claude-md --uninstall --restore-settings --dry-run --non-interactive --with-cron --skip-venv --with-venv --strict --vault; do
     grep -q -- "$f" "$WORK/lif11/last.out" || _all=false
 done
 check "LIF-11 --help exits 0, lists every flag, and writes nothing" "$([ $rc -eq 0 ] && [ "$_all" = true ] && [ ! -e "$H/.claude" ] && echo true || echo false)"

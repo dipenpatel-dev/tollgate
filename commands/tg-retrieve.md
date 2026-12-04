@@ -30,7 +30,7 @@ The search index is the only place this command reads. Look in the vault first w
    The script searches the vault, tickets, references and knowledge collections (plus code and standards when they are on) and prints a JSON list of `{file, heading, excerpt, score, tier, tier_label, collection}`. Add `--intent teach|verify|build|decide|draft` only when the user says what the answer is for.
 
 2. Handle the outcomes:
-   - The output is `not set up` (exit 2): print "Search is not set up. Run ./install.sh with the search step, or `bash $TOLLGATE_HOME/scripts/search/rebuild.sh`, to build the index." and stop.
+   - The output is `not set up` (exit 2): print "Search is not set up. In a terminal, run $TOLLGATE_HOME/install.sh --with-venv." and stop.
    - The output is a JSON object with an `error` key: say the search failed in one line, without the error text, and stop.
    - The output is `[]`: print "No results found. If the index is out of date, run `bash $TOLLGATE_HOME/scripts/search/rebuild.sh`." and stop.
 

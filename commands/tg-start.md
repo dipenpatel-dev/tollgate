@@ -6,7 +6,9 @@
 
 **Voice standard:** `standards/voice-standard.md` governs every word this command produces.
 
-The vault is always read first. A ticket tracker or chat tool is a connector that is off until first use; a connector with no setup prints `not set up` and this command carries on without it.
+The vault is always read first. A chat tool is a connector that is off until first use, and so is a ticket tracker connector; a connector with no setup prints `not set up` and this command carries on without it.
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 ---
 
@@ -40,7 +42,7 @@ PAUSE POINT: wait for confirmation before going further.
 $TOLLGATE_HOME/scripts/search/tg-search health --top 5
 ```
 
-Show the dead link count and the top gaps. If dead links are more than 10, flag `SEARCH DEGRADED`: search will return thin coverage. Exit 1 means links are degraded or the index is stale: report it, do not stop. Exit 2 or the text `not set up` means no vault is configured: log the skip. Never fail /tg-start because of this step.
+Show the dead link count and the top gaps. If dead links are more than 10, flag `SEARCH DEGRADED`: search will return thin coverage. Exit 1 means links are degraded or the index is stale: report it, do not stop. Exit 2 or output that is only `not set up` means no vault is configured: log the skip. The line `Index: search not set up (optional)` means search was never added: report it as a skip, not a failure, and still show any dead link findings. Never fail /tg-start because of this step.
 
 ---
 
@@ -173,6 +175,8 @@ date: YYYY-MM-DD
 ```bash
 python3 $TOLLGATE_HOME/scripts/core/session_cost.py --mode start
 ```
+
+   If it prints `session cost: skipped, session folder not known`, report that line as a skip, not a failure.
 
 Confirm in one line which files were saved.
 

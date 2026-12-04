@@ -15,7 +15,9 @@
 - `$CLAUDE_DOTFILES/standards/pipeline-standards.md`: pipeline architecture (write modes, layer boundaries, idempotency, schema lineage)
 - `$CLAUDE_DOTFILES/standards/coding-standards.md`: Python and SQL coding standards (notebook structure, module decomposition, doc co-production)
 
-**Vault:** `{vault}/`. Look the vault up first, always. The ticket tracker is a connector that is off until first use; a connector with no setup prints `not set up`. Never call the tracker when the vault already holds the answer.
+**Vault:** `{vault}/`. Look the vault up first, always. A tracker connector is off until first use; a connector with no setup prints `not set up`. Never call the tracker when the vault already holds the answer.
+
+Jira: vault first. If the ticket tracker is Jira and the Atlassian tools (server "atlassian") are available, use them to read only; never create, edit, comment on or move a ticket. If they are not available, use the tracker connector if it is on. Otherwise work from the vault. Only when the tracker is Jira and this command needs to read from it, say Jira is not connected and tell the user to run /tg-setup.
 
 **Chain convention (DOCUMENTED vs VALIDATED):** /tg-qa Step 1 category 11 executes the validation scenarios that /tg-dev wrote with `Status: DOCUMENTED`, records actuals, and flips the status to `Status: VALIDATED`. Legacy path: `VALIDATED` already present means /tg-qa skips re-execution but still reviews. See /tg-dev for the rationale.
 

@@ -5,6 +5,7 @@ Date:
 Scope: every MCP server that install.sh starts through npx is registered with an exact pinned version
 Ticket: none
 ChangeLog:
+  - TG-4: the Jira URL constant sits near the top of install.sh, so it is read on its own.
   - Created.
 """
 
@@ -26,7 +27,8 @@ def registered_commands() -> list[str]:
     """Run the MCP step of install.sh with every method on API and a stub `claude`; return what it registered."""
     with open(INSTALL, encoding="utf-8") as fh:
         text = fh.read()
-    start = text.index('ATLASSIAN_MCP_URL="')
+    url_line = next(ln for ln in text.splitlines() if ln.startswith('ATLASSIAN_MCP_URL="'))
+    start = text.index('NOTION_MCP_URL="')
     end = text.index('ok "Service connections saved"')
     block = text[start:end]
     with tempfile.TemporaryDirectory() as tmp:
@@ -38,6 +40,7 @@ def registered_commands() -> list[str]:
         log = os.path.join(tmp, "claude.log")
         script = (
             "ok() { :; }; note() { :; }\n"
+            + url_line + "\n"
             "ATLASSIAN_METHOD=api; NOTION_METHOD=api; SLACK_METHOD=api\n"
             + block + "\nfi\n"
         )

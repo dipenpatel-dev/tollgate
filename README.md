@@ -6,7 +6,7 @@ Context engineering, structured skills and safeguards for sensitive data take ea
 
 Created by Dipen Patel.
 
-Claude Code is fast, but it forgets between sessions, skips steps, and can touch things it should not. Tollgate adds three things: your notes are searched and injected into every prompt, each ticket moves through spec, design, build and QA with an approval at each step, and hooks check every tool call before it runs. If a hook cannot start, the action is blocked on Claude Code 2.1.295 or newer.
+Claude Code is fast, but it forgets between sessions, skips steps, and can touch things it should not. Tollgate adds three things: with search set up, your notes are searched and injected into every prompt, each ticket moves through spec, design, build and QA with an approval at each step, and hooks check every tool call before it runs. If a hook cannot start, the action is blocked on Claude Code 2.1.295 or newer.
 
 ## Why it exists
 
@@ -14,13 +14,13 @@ An AI assistant doing real data work fails in three predictable ways. Tollgate c
 
 | Failure | What Tollgate does |
 |---|---|
-| It forgets between sessions | **Context engineering.** Every prompt is searched against your notes vault and relevant excerpts are injected. Standards, memory and per ticket state files load automatically. |
+| It forgets between sessions | **Context engineering.** With search set up, every prompt is searched against your notes vault and relevant excerpts are injected. Standards, memory and per ticket state files load automatically. |
 | It skips steps | **A skill chain with gates.** Spec, architecture, build and QA are separate roles with defined handoffs. Hooks refuse to start a later step until the earlier one is approved. |
 | It sees or writes what it should not | **Guardrail hooks.** PHI, credentials, sensitive paths, writes into the read-only code folder (`TOLLGATE_CODE_DIR`) and Databricks row queries are checked before and after each tool call. |
 
 ### What you can verify
 
-1. Guards run before the action: 25 hook scripts cover credentials, sensitive paths, commits and pushes. 534 hook unit tests, 23 shell tests and 164 installer tests pass.
+1. Guards run before the action: 25 hook scripts cover credentials, sensitive paths, commits and pushes. Hook unit tests, hook shell tests and installer tests are in `tests/`.
 2. Work survives the session: ticket state lives in the vault. Connectors cover Jira, Plane, Slack, Notion and calendar.
 3. It states its limits: these are guardrails for a cooperative model, not a sandbox. See [Safeguards and their limits](#safeguards-and-their-limits).
 
@@ -133,11 +133,15 @@ These hooks are guardrails for a cooperative model, not a sandbox. Approvals are
 
 ## Quick start
 
-1. Collect your tokens: see [Prerequisites](docs/prerequisites.md).
-2. Clone the repo and run `./install.sh`. It sets up your identity, vault, symlinks, MCP servers and search index. Tokens go to the OS credential store. On Linux without `secret-tool` the installer stores nothing and tells you to install `libsecret-tools`. It also asks how the vault is saved (`vault_git`: `none`, `local` or `remote`; see [Setup](docs/setup.md)), and installs 29 commands (`commands/tg-*.md`).
-3. Reload your shell, open VSCode and run `/tg-start`.
+You need four things: Claude Code, git, Python 3.12 or later and a terminal. No service token is needed. See [Prerequisites](docs/prerequisites.md).
 
-Details: [Setup](docs/setup.md). Python 3.12 or later; the check is `python3 --version`.
+1. Clone the repo. If you like, run the [optional Claude check](docs/setup.md#check-with-claude-before-installing-optional) first.
+2. Run `./install.sh`. It asks your name and notes folder, plus one question if you have a `CLAUDE.md` that Tollgate has no record of writing. A `CLAUDE.md` Tollgate wrote and you edited since is kept as it is (add `--replace-claude-md` to replace it). Before it changes an existing `~/.claude`, it makes a full copy, or on an update keeps `.bak` copies of many (not all) of the files it replaces; if a needed full copy fails, it stops and changes nothing. It creates the vault and installs 30 commands (`commands/tg-*.md`), the safety hooks and the settings.
+3. Open a new terminal, run `claude` and type `/tg-start`. VS Code is optional.
+
+Add-ons: run `/tg-setup` to see what is set up. `./install.sh --add jira` adds Jira, `./install.sh --with-venv` adds search and `./install.sh --advanced` asks every question, including the other services and how the vault is saved (`vault_git`: `none`, `local` or `remote`; see [Setup](docs/setup.md)). In advanced setup, tokens go to the OS credential store. On Linux without `secret-tool` the installer stores nothing and tells you to install `libsecret-tools`.
+
+Details: [Setup](docs/setup.md). To check Python, run `python3 --version`.
 
 ## Documentation
 

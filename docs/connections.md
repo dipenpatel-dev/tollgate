@@ -76,7 +76,7 @@ Tollgate never writes to Slack via MCP. Claude drafts; you send.
 Recent Claude Code releases have broken MCP connections for some services. If a previously working server fails:
 
 1. Disconnect and reconnect in VSCode MCP settings
-2. Re-run `install.sh` to re-register the server and re-store the token
+2. Run `./install.sh --advanced` to register the server again and store the token again
 3. Check `node --version`. MCP servers require Node.js 18 or higher.
 4. If MCP remains broken for a service, use the bridge pattern documented in Tier 3 as a fallback
 
@@ -285,7 +285,7 @@ Any other host needs the approval step, run by you in a real terminal. It is ref
 python3 scripts/connectors/connect.py on jira --address https://jira.corp.example --allow-host jira.corp.example --key-from-env JIRA_KEY
 ```
 
-The approval is saved in the connector's entry in the connectors file and covers that exact host and port only {src:scripts/connectors/registry.py:375-379} {src:scripts/connectors/registry.py:207}. Turning the connector off clears it {src:scripts/connectors/registry.py:388}. The connectors file (`~/.claude/tollgate/connectors.yaml` by default {src:install.sh:927}, or the file named by `TOLLGATE_CONNECTORS`) is protected from model writes by the Write, Edit and Bash guards {src:hooks/lib/protected_paths.py:30} {src:hooks/lib/protected_paths.py:69-70}, so a recorded host can only be added from your own terminal.
+The approval is saved in the connector's entry in the connectors file and covers that exact host and port only {src:scripts/connectors/registry.py:375-379} {src:scripts/connectors/registry.py:207}. Turning the connector off clears it {src:scripts/connectors/registry.py:388}. The connectors file (`~/.claude/tollgate/connectors.yaml` by default {src:install.sh:1072}, or the file named by `TOLLGATE_CONNECTORS`) is protected from model writes by the Write, Edit and Bash guards {src:hooks/lib/protected_paths.py:30} {src:hooks/lib/protected_paths.py:69-70}, so a recorded host can only be added from your own terminal.
 
 **If you update Tollgate and use self-hosted Jira, Plane or a custom Databricks host, run this step once for each connector.** Until you do, the connector refuses the host and no key is sent. Plane always needs it, because it has no built-in host.
 
@@ -310,9 +310,9 @@ Minimum scope always. If PHI could flow through a service connection, its creden
 
 ## Adding a Service Later
 
-Re-run `install.sh` at any time. It detects existing configuration and prompts only for new services. Existing tokens are not overwritten unless you choose to update them.
+Run `./install.sh --advanced`. It asks every setup question, each service included. A plain `./install.sh` adds no service. To add only Jira with browser sign-in, run `./install.sh --add jira`, then `/mcp` in Claude Code.
 
 ```bash
 cd <the folder you cloned Tollgate into>
-./install.sh
+./install.sh --advanced
 ```

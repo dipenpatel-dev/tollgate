@@ -7,7 +7,7 @@ The command name is fixed. Modes: `/tg-start` (full load), `/tg-start learn`, `/
 ## What it does
 
 1. Runs `date` and states the mode and what it will load. It waits for your confirmation {src:commands/tg-start.md:28} {src:commands/tg-start.md:31} {src:commands/tg-start.md:33}.
-2. Runs the vault health check `$TOLLGATE_HOME/scripts/search/tg-search health --top 5`. Over 10 dead links it flags `SEARCH DEGRADED`. Exit 1 is reported without stopping; exit 2 or `not set up` is logged as a skip {src:commands/tg-start.md:40} {src:commands/tg-start.md:43}.
+2. Runs the vault health check `$TOLLGATE_HOME/scripts/search/tg-search health --top 5`. Over 10 dead links it flags `SEARCH DEGRADED`. The line `Index: search not set up (optional)` and the line `session cost: skipped, session folder not known` are reported as skips. For Jira it reads the vault first and, if the Atlassian tools are available, uses them to read only. Exit 1 is reported without stopping; exit 2 or `not set up` is logged as a skip {src:commands/tg-start.md:40} {src:commands/tg-start.md:43}.
 3. Finds state files with an open time-sensitive fact (stale after 7 days) or a BLOCKED state, and runs `python3 $TOLLGATE_HOME/scripts/state/ticket_state_check.py {KEY}` on each {src:commands/tg-start.md:52} {src:commands/tg-start.md:55} {src:commands/tg-start.md:60}.
 4. For medium or high stakes sessions, searches your own reference store with `tg-search reference --situation session_start`. If it prints `not set up` or `no match`, it says so in one line and goes on {src:commands/tg-start.md:77-87}.
 5. Shows yesterday's work from the session cost log, then the agenda, then saves it {src:commands/tg-start.md:134} {src:commands/tg-start.md:138-154}.

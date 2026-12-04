@@ -3,18 +3,70 @@ module_name: test_ticket_flags.py
 description: The flags the ticket command passes to query_index.py and vault_health.py, plus the not set up paths.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.1
+version: 1.1.0
 change_log:
+  1.1.0: TG-4. Cases for search never set up and for a half set up search.
   1.0.1: Read commands/tg-ticket.md and match the tg-search query and health calls.
   1.0.0: Initial version.
 """
 import json
 import pathlib
 import re
+import subprocess
 import unittest
 
 import support
 from support import ROOT, run_script, script_env, throwaway_home
+
+
+class VaultHealthOptionalSearch(unittest.TestCase):
+    """These need no chromadb: the health script only looks at files and folders."""
+
+    def setUp(self) -> None:
+        self._home = throwaway_home()
+        self.home, env = self._home.__enter__()
+        self.vault = pathlib.Path(self.home) / "vault"
+        support.write(self.vault / "note.md", "# Note\n\nNo links here.\n")
+        self.env = script_env(env, TOLLGATE_KNOWLEDGE=str(self.vault))
+        self.collection = pathlib.Path(self.home) / ".tollgate" / "index" / "vault"
+        self.venv = pathlib.Path(self.env["TOLLGATE_STATE_DIR"]) / "venv"
+
+    def tearDown(self) -> None:
+        self._home.__exit__(None, None, None)
+
+    def health(self, *args: str) -> subprocess.CompletedProcess:
+        return run_script("vault_health.py", list(args), self.env)
+
+    def assert_index_fails(self) -> None:
+        proc = self.health()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("search unavailable", proc.stdout)
+        self.assertNotIn("search not set up", proc.stdout)
+        self.assertNotIn("search_installed", self.health("--json").stdout)
+
+    def test_no_index_and_no_venv_exits_zero(self) -> None:
+        proc = self.health()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("Index: search not set up (optional)", proc.stdout)
+        for absent in ("Index last run", "STALE", "NOT FOUND"):
+            self.assertNotIn(absent, proc.stdout)
+        data = json.loads(self.health("--json").stdout)
+        self.assertIs(data["index"]["search_installed"], False)
+
+    def test_dead_links_still_fail_without_search(self) -> None:
+        links = " ".join("[[gone-link-%d]]" % n for n in range(11))
+        support.write(self.vault / "broken.md", links + "\n")
+        proc = self.health()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("[DEGRADED]", proc.stdout)
+
+    def test_collection_folder_without_store_exits_one(self) -> None:
+        self.collection.mkdir(parents=True)
+        self.assert_index_fails()
+
+    def test_venv_without_index_exits_one(self) -> None:
+        self.venv.mkdir(parents=True)
+        self.assert_index_fails()
 
 
 @unittest.skipUnless(support.HAVE_STORE, support.NOTE)
@@ -77,11 +129,6 @@ class TicketCommandFlags(unittest.TestCase):
         data = json.loads(proc.stdout)
         self.assertEqual(data["dead_links"]["total_missing"], 1)
         self.assertTrue(data["index"]["chroma_exists"])
-
-    def test_vault_health_flags_a_missing_index(self):
-        proc = run_script("vault_health.py", ["--top", "5"], self.env)
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("search unavailable", proc.stdout)
 
     def test_vault_health_not_set_up(self):
         env = dict(self.env)

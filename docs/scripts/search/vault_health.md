@@ -53,6 +53,8 @@ A health check for the notes vault and its search index. It counts links of the 
 
 **Index health.** It looks at the vault collection folder only {src:scripts/search/vault_health.py:192}. It records whether that folder and `chroma.sqlite3` exist {src:scripts/search/vault_health.py:195-196}. The reference time is the modified time of `build_state.json`, else of `chroma.sqlite3` {src:scripts/search/vault_health.py:197}; `build_index` rewrites `build_state.json` on every run for each collection {src:scripts/search/build_index.py:501-505}. The index is stale when that time is more than 25 hours old {src:scripts/search/vault_health.py:28} {src:scripts/search/vault_health.py:201-203}, or when neither file exists {src:scripts/search/vault_health.py:204-206}.
 
+**Search never added.** When neither the vault index folder nor `<state folder>/venv` exists, the index is optional. The text report prints `Index: search not set up (optional)` instead of the index lines, `--json` adds `"search_installed": false`, and the index does not change the exit code. Dead links still do. If either exists, a missing or stale index still fails.
+
 **Output and exit code.** `--json` prints both results as JSON {src:scripts/search/vault_health.py:239-240}; otherwise a short text report with a degraded flag, the top dead links, the last run time, and warnings for a stale index or a missing store {src:scripts/search/vault_health.py:210-221} {src:scripts/search/vault_health.py:241-242}. Exit 2 with `not set up` when the vault cannot be found or is not a folder {src:scripts/search/vault_health.py:229-236}. Exit 1 when links are degraded, the index is stale, or the store file is missing; else 0 {src:scripts/search/vault_health.py:243}.
 
 ## Diagram: module level (L2, required)
