@@ -28,7 +28,6 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "installer"))
 import migrate_state  # noqa: E402
 
-SCRATCH = "/private/tmp/claude-501/s/883736444562/scratchpad"
 MODEL = "sentence-transformers/fake-embed"
 RERANK = "other-org/fake-rerank"
 MODEL_FOLDER = "models--sentence-transformers--fake-embed"
@@ -48,8 +47,7 @@ class Layout:
     """A fake home with the old layout seeded, plus empty state, vault and new code folders."""
 
     def __init__(self) -> None:
-        os.makedirs(SCRATCH, exist_ok=True)
-        self.root = Path(tempfile.mkdtemp(dir=SCRATCH)).resolve()
+        self.root = Path(tempfile.mkdtemp()).resolve()
         self.home = self.root / "home"
         self.state = self.root / "state"
         self.vault = self.root / "vault"

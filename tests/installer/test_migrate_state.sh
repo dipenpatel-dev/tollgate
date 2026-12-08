@@ -146,8 +146,10 @@ check "MS-02 both memory links point at the state memory folder and its MEMORY.m
     "$([ "$(readlink "$_link_code")" = "$ST/memory" ] && [ "$(readlink "$_link_vault")" = "$ST/memory" ] && [ "$_index_ok" = true ] \
        && echo true || { echo "  links: $(readlink "$_link_code") | $(readlink "$_link_vault")" >&2; echo false; })"
 
-_hits=$( { grep -rlF "$C" "$H/.claude/settings.json" "$H/.claude/commands" "$H/.zshrc" "$H/Library/LaunchAgents" 2>/dev/null
-           grep -rlF '/.tollgate' "$H/.claude/settings.json" "$H/.claude/commands" "$H/.zshrc" "$H/Library/LaunchAgents" 2>/dev/null; } || true )
+# The job file is a launchd plist only on macOS; on Linux the installer schedules the job another way.
+_job_dir=""; [ "$(uname -s)" != Darwin ] || _job_dir="$H/Library/LaunchAgents"
+_hits=$( { grep -rlF "$C" "$H/.claude/settings.json" "$H/.claude/commands" "$H/.zshrc" ${_job_dir:+"$_job_dir"} 2>/dev/null
+           grep -rlF '/.tollgate' "$H/.claude/settings.json" "$H/.claude/commands" "$H/.zshrc" ${_job_dir:+"$_job_dir"} 2>/dev/null; } || true )
 check "MS-03 no old code path and no /.tollgate left in settings.json, commands/, the shell profile or the job file" \
     "$([ -z "$_hits" ] && echo true || { echo "  still named in: $_hits" >&2; echo false; })"
 
@@ -156,9 +158,11 @@ _own_env=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).ge
 check "MS-04 settings.json env TOLLGATE_STATE_DIR equals the state folder, a user env value is kept" \
     "$([ "$_state_env" = "$ST" ] && [ "$_own_env" = "keep-me" ] && echo true || { echo "  env=$_state_env own=$_own_env" >&2; echo false; })"
 
-check "MS-07a the nightly job was set up again: its file names the new code folder and the new state folder" \
-    "$([ -f "$H/Library/LaunchAgents/tg-job-nightly-index.plist" ] && grep -qF "$DOT" "$H/Library/LaunchAgents/tg-job-nightly-index.plist" \
-       && grep -qF "$ST" "$H/Library/LaunchAgents/tg-job-nightly-index.plist" && echo true || echo false)"
+if [ "$(uname -s)" = Darwin ]; then
+    check "MS-07a the nightly job was set up again: its file names the new code folder and the new state folder" \
+        "$([ -f "$H/Library/LaunchAgents/tg-job-nightly-index.plist" ] && grep -qF "$DOT" "$H/Library/LaunchAgents/tg-job-nightly-index.plist" \
+           && grep -qF "$ST" "$H/Library/LaunchAgents/tg-job-nightly-index.plist" && echo true || echo false)"
+fi
 check "MS-07b a connector registered with the old loader is registered again with the new one, and one that was not is left alone" \
     "$(grep -qF "mcp add --scope user atlassian" "$H/bin/claude.log" && grep -F "mcp add --scope user atlassian" "$H/bin/claude.log" | grep -qF "$ST/config/credentials.sh" \
        && ! grep -qE "mcp add --scope user (notion|slack)" "$H/bin/claude.log" && echo true || { tail -5 "$H/bin/claude.log" >&2; echo false; })"
