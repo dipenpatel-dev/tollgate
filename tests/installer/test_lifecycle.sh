@@ -26,9 +26,9 @@ check "LIF-01 first run with a custom command exits 0" "$([ $rc1 -eq 0 ] && echo
 check "LIF-01 second run (update) with a custom command exits 0, settings merge still ran" \
     "$([ $rc2 -eq 0 ] && grep -q 'Settings already up to date\|Settings merged' "$WORK/lif01/last.out" && echo true || { tail -5 "$WORK/lif01/last.out" >&2; echo false; })"
 check "LIF-01 custom command is untouched" "$([ "$(cat "$H/.claude/commands/my-own.md")" = "my own command" ] && echo true || echo false)"
-check "LIF-01 nothing is copied into the repo (no commands/custom)" "$([ ! -e "$WORK/repo/commands/custom" ] && echo true || echo false)"
+check "LIF-01 nothing is copied into the repo or the code folder (no commands/custom)" "$([ ! -e "$WORK/repo/commands/custom" ] && [ ! -e "$(code_home "$H")/commands/custom" ] && echo true || echo false)"
 check "LIF-01 custom command is not in the manifest" \
-    "$(! grep -q 'my-own.md' "$H/.claude/tollgate/manifest.json" && echo true || echo false)"
+    "$(! grep -q 'my-own.md' "$(state_home "$H")/config/manifest.json" && echo true || echo false)"
 
 # ── LIF-02 idempotent second run, manifest and version file ──────────────────
 H=$(new_world lif02); V="$WORK/lif02/vault"
@@ -39,16 +39,16 @@ snapshot "$H" > "$WORK/lif02.s2"
 check "LIF-02 second run exits 0 and changes no file (manifest included)" \
     "$([ $rc -eq 0 ] && diff "$WORK/lif02.s1" "$WORK/lif02.s2" >/dev/null && echo true || echo false)"
 check "LIF-02 installed-version matches the VERSION file" \
-    "$([ "$(cat "$H/.claude/tollgate/installed-version")" = "$(cat "$TOLLGATE_DIR/VERSION")" ] && echo true || echo false)"
+    "$([ "$(cat "$(state_home "$H")/config/installed-version")" = "$(cat "$TOLLGATE_DIR/VERSION")" ] && echo true || echo false)"
 check "LIF-02 manifest lists the commands, hooks and the version" \
-    "$(python3 -I - "$H/.claude/tollgate/manifest.json" <<'PY'
+    "$(python3 -I - "$(state_home "$H")/config/manifest.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
 print("true" if "tg-start.md" in m["commands"] and m["hooks"] and m["version"] and "env" in m else "false")
 PY
 )"
 check "LIF-02 no full ~/.claude copy was made on the update run" \
-    "$([ -z "$(ls -d "$H"/.claude.backup.* 2>/dev/null)" ] && echo true || echo false)"
+    "$([ -z "$(ls -d "$H"/.claude.backup.* "$(state_home "$H")"/backups/claude/* 2>/dev/null)" ] && echo true || echo false)"
 
 # ── LIF-03 a command dropped upstream is removed; a rename is remove plus add ─
 R3=$(clone_repo repo-lif03)
@@ -63,10 +63,10 @@ INSTALL_REPO="$R3" inst "$H" "$V"; rc=$?
 check "LIF-03 the command was installed first" "$_had"
 check "LIF-03 after it is dropped upstream the old file is gone from ~/.claude/commands" \
     "$([ $rc -eq 0 ] && [ ! -e "$H/.claude/commands/zz-old.md" ] && echo true || echo false)"
-check "LIF-03 the removed file is backed up under tollgate/removed" \
-    "$([ -n "$(ls "$H"/.claude/tollgate/removed/*/zz-old.md 2>/dev/null)" ] && echo true || echo false)"
+check "LIF-03 the removed file is backed up under <state>/config/removed" \
+    "$([ -n "$(ls "$(state_home "$H")"/config/removed/*/zz-old.md 2>/dev/null)" ] && echo true || echo false)"
 check "LIF-03 the renamed file is installed and listed" \
-    "$([ -f "$H/.claude/commands/tg-zz-old.md" ] && grep -q 'tg-zz-old.md' "$H/.claude/tollgate/manifest.json" && echo true || echo false)"
+    "$([ -f "$H/.claude/commands/tg-zz-old.md" ] && grep -q 'tg-zz-old.md' "$(state_home "$H")/config/manifest.json" && echo true || echo false)"
 check "LIF-03 a user's own command is never removed" "$([ -f "$H/.claude/commands/user-own.md" ] && echo true || echo false)"
 
 # ── LIF-04 a hook dropped upstream leaves settings; the user's hook stays ─────
@@ -112,11 +112,11 @@ check "LIF-05 no Tollgate hook is left in settings" "$([ "$(hooks_from_tollgate 
 check "LIF-05 Tollgate command files are gone, the user's command stays" \
     "$([ ! -e "$H/.claude/commands/tg-start.md" ] && [ -f "$H/.claude/commands/user-own.md" ] && echo true || echo false)"
 check "LIF-05 manifest and installed-version are removed" \
-    "$([ ! -e "$H/.claude/tollgate/manifest.json" ] && [ ! -e "$H/.claude/tollgate/installed-version" ] && echo true || echo false)"
-check "LIF-05 settings were backed up before the change" "$([ -n "$(ls "$H"/.claude/settings.json.bak.* 2>/dev/null)" ] && echo true || echo false)"
-check "LIF-05 removed commands are saved under tollgate/removed" "$([ -n "$(ls "$H"/.claude/tollgate/removed/*/tg-start.md 2>/dev/null)" ] && echo true || echo false)"
+    "$([ ! -e "$(state_home "$H")/config/manifest.json" ] && [ ! -e "$(state_home "$H")/config/installed-version" ] && echo true || echo false)"
+check "LIF-05 settings were backed up before the change" "$([ -n "$(ls "$(state_home "$H")"/backups/files/settings.json.bak.* 2>/dev/null)" ] && echo true || echo false)"
+check "LIF-05 removed commands are saved under <state>/config/removed" "$([ -n "$(ls "$(state_home "$H")"/config/removed/*/tg-start.md 2>/dev/null)" ] && echo true || echo false)"
 check "LIF-05 the notes folder and the saved answers are left alone" \
-    "$([ -d "$V/02-tickets" ] && [ -f "$H/.claude/tollgate-config" ] && echo true || echo false)"
+    "$([ -d "$V/02-tickets" ] && [ -f "$(state_home "$H")/config/tollgate-config" ] && echo true || echo false)"
 run_install "$H" --uninstall; rc=$?
 check "LIF-05 --uninstall with no manifest is a harmless no-op (exit 0)" "$([ $rc -eq 0 ] && echo true || echo false)"
 H=$(new_world lif05b); inst "$H" "$WORK/lif05b/vault"
@@ -126,18 +126,20 @@ check "LIF-05 --uninstall --dry-run changes nothing" "$([ $rc -eq 0 ] && diff "$
 # ── LIF-06 backup pruning keeps the newest 3 ─────────────────────────────────
 H=$(new_world lif06); V="$WORK/lif06/vault"
 inst "$H" "$V"
-for n in 1 2 3 4 5; do mkdir -p "$H/.claude.backup.2020010100000$n"; echo x > "$H/.claude.backup.2020010100000$n/f"; done
-mkdir -p "$H/.claude.backup.mine-keep"; mkdir -p "$H/.claude.backup.20200101"
+_FB="$(state_home "$H")/backups/claude"; _BP="$(bak_prefix "$H" "$H/.claude/commands/tg-start.md")"
+mkdir -p "$_FB" "$(dirname "$_BP")"
+for n in 1 2 3 4 5; do mkdir -p "$_FB/2020010100000$n"; echo x > "$_FB/2020010100000$n/f"; done
+mkdir -p "$_FB/mine-keep"; mkdir -p "$_FB/20200101"
 echo "changed by user" >> "$H/.claude/commands/tg-start.md"
-for n in 1 2 3 4 5; do echo old > "$H/.claude/commands/tg-start.md.bak.2020010100000$n"; done
+for n in 1 2 3 4 5; do echo old > "$_BP.bak.2020010100000$n"; done
 inst "$H" "$V"; rc=$?
-_full=$(ls -d "$H"/.claude.backup.2020010100000* 2>/dev/null | wc -l | tr -d ' ')
-check "LIF-06 only the newest 3 full backups remain (found $_full)" "$([ $rc -eq 0 ] && [ "$_full" = 3 ] && [ ! -d "$H/.claude.backup.20200101000001" ] && [ -d "$H/.claude.backup.20200101000005" ] && echo true || echo false)"
+_full=$(ls -d "$_FB"/2020010100000* 2>/dev/null | wc -l | tr -d ' ')
+check "LIF-06 only the newest 3 full backups remain (found $_full)" "$([ $rc -eq 0 ] && [ "$_full" = 3 ] && [ ! -d "$_FB/20200101000001" ] && [ -d "$_FB/20200101000005" ] && echo true || echo false)"
 check "LIF-06 backup-like folders with another name are never deleted" \
-    "$([ -d "$H/.claude.backup.mine-keep" ] && [ -d "$H/.claude.backup.20200101" ] && echo true || echo false)"
-_bak=$(ls "$H"/.claude/commands/tg-start.md.bak.* 2>/dev/null | wc -l | tr -d ' ')
+    "$([ -d "$_FB/mine-keep" ] && [ -d "$_FB/20200101" ] && echo true || echo false)"
+_bak=$(ls "$_BP".bak.* 2>/dev/null | wc -l | tr -d ' ')
 check "LIF-06 per-file .bak copies are pruned to 3 (found $_bak) and the new one is kept" \
-    "$([ "$_bak" = 3 ] && [ -z "$(ls "$H"/.claude/commands/tg-start.md.bak.20200101000001 2>/dev/null)" ] && grep -q 'changed by user' "$(ls "$H"/.claude/commands/tg-start.md.bak.* | sort | tail -1)" && echo true || echo false)"
+    "$([ "$_bak" = 3 ] && [ -z "$(ls "$_BP".bak.20200101000001 2>/dev/null)" ] && grep -q 'changed by user' "$(ls "$_BP".bak.* | sort | tail -1)" && echo true || echo false)"
 
 # ── LIF-07 cursor rules are backed up before being overwritten ───────────────
 H=$(new_world lif07); V="$WORK/lif07/vault"
@@ -146,7 +148,7 @@ _rule=$(ls "$V"/.cursor/rules/*.mdc 2>/dev/null | head -1)
 echo "my edit" >> "$_rule"
 inst "$H" "$V"; rc=$?
 check "LIF-07 an edited cursor rule is backed up (.bak) and then replaced" \
-    "$([ $rc -eq 0 ] && [ -n "$(ls "$_rule".bak.* 2>/dev/null)" ] && grep -q 'my edit' "$(ls "$_rule".bak.* | head -1)" && ! grep -q 'my edit' "$_rule" && echo true || echo false)"
+    "$([ $rc -eq 0 ] && [ -n "$(ls "$(bak_prefix "$H" "$_rule")".bak.* 2>/dev/null)" ] && grep -q 'my edit' "$(ls "$(bak_prefix "$H" "$_rule")".bak.* | head -1)" && ! grep -q 'my edit' "$_rule" && echo true || echo false)"
 
 # ── LIF-08 user memory is never copied into the repo; the link slug ──────────
 H=$(new_world lif08); V="$WORK/lif08/vault"
@@ -154,18 +156,18 @@ mkdir -p "$H/.claude/projects/some-other-project/memory"
 echo "private memory" > "$H/.claude/projects/some-other-project/memory/secret_note.md"
 R8=$(clone_repo repo-lif08)
 INSTALL_REPO="$R8" inst "$H" "$V"; rc=$?
-_slug=$(printf '%s' "$R8" | sed 's|[^A-Za-z0-9]|-|g')
-check "LIF-08 install exits 0 and no user memory file lands in the repo memory folder" \
-    "$([ $rc -eq 0 ] && [ ! -e "$R8/memory/secret_note.md" ] && [ "$(ls "$R8"/memory/*.md | wc -l | tr -d ' ')" = 1 ] && echo true || echo false)"
-check "LIF-08 the memory link uses the slug where / . and _ all become - ($_slug)" \
-    "$([ -L "$H/.claude/projects/$_slug/memory" ] && [ "$(readlink "$H/.claude/projects/$_slug/memory")" = "$R8/memory" ] && echo true || echo false)"
-check "LIF-08 .gitignore keeps memory notes out except the index" \
-    "$(grep -qx 'memory/\*.md' "$TOLLGATE_DIR/.gitignore" && grep -qx '!memory/MEMORY.md' "$TOLLGATE_DIR/.gitignore" && echo true || echo false)"
+_slug=$(printf '%s' "$(code_home "$H")" | sed 's|[^A-Za-z0-9]|-|g')
+check "LIF-08 install exits 0 and no memory file of another project lands in the state memory folder" \
+    "$([ $rc -eq 0 ] && [ ! -e "$(state_home "$H")/memory/secret_note.md" ] && [ "$(ls "$(state_home "$H")"/memory/*.md | wc -l | tr -d ' ')" = 1 ] && [ ! -e "$R8/memory" ] && echo true || echo false)"
+check "LIF-08 the memory link uses the slug where / . and _ all become - ($_slug) and points at <state>/memory" \
+    "$([ -L "$H/.claude/projects/$_slug/memory" ] && [ "$(readlink "$H/.claude/projects/$_slug/memory")" = "$(state_home "$H")/memory" ] && echo true || echo false)"
+check "LIF-08 .gitignore keeps a memory folder out of the repo, and the index template is tracked as templates/MEMORY.md" \
+    "$(grep -qx '/memory/' "$TOLLGATE_DIR/.gitignore" && [ -f "$TOLLGATE_DIR/templates/MEMORY.md" ] && [ ! -e "$TOLLGATE_DIR/memory" ] && echo true || echo false)"
 
 # ── LIF-09 vault folders come from scripts/core/paths.py ─────────────────────
 H=$(new_world lif09); V="$WORK/lif09/vault"
 inst "$H" "$V"
-echo "tickets: $V/my-tix" >> "$H/.claude/tollgate/paths.yaml"
+echo "tickets: $V/my-tix" >> "$(state_home "$H")/config/paths.yaml"
 inst "$H" "$V"; rc=$?
 check "LIF-09 a paths-file override changes the folder the installer creates" "$([ $rc -eq 0 ] && [ -d "$V/my-tix" ] && echo true || echo false)"
 check "LIF-09 install.sh no longer holds its own folder list" "$(! grep -q 'VAULT_DIRS' "$TOLLGATE_DIR/install.sh" && echo true || echo false)"
@@ -229,7 +231,7 @@ exec python3 "$@"
 STUB
 chmod +x "$H/bin/stubpy"
 TOLLGATE_BASE_PYTHON="$H/bin/stubpy" inst "$H" "$V" --with-venv; rc=$?
-_venv="$H/.tollgate/state/venv"
+_venv="$(state_home "$H")/venv"
 check "LIF-12 --with-venv exits 0 and builds the venv at the setup_venv.sh path" "$([ $rc -eq 0 ] && [ -x "$_venv/bin/python3" ] && echo true || { tail -8 "$WORK/lif12/last.out" >&2; echo false; })"
 check "LIF-12 scripts/requirements.txt is installed with the venv's pip and no model package is added" \
     "$(grep -q 'pip install --quiet -r .*scripts/requirements.txt' "$_venv/calls.log" && ! grep -q 'sentence-transformers' "$_venv/calls.log" && echo true || echo false)"
@@ -242,10 +244,10 @@ PY
 )"
 H=$(new_world lif12b)
 TOLLGATE_BASE_PYTHON=/nonexistent inst "$H" "$WORK/lif12b/vault" --skip-venv; rc=$?
-check "LIF-12 --skip-venv builds nothing and never calls pip" "$([ $rc -eq 0 ] && [ ! -e "$H/.tollgate/state/venv" ] && echo true || echo false)"
+check "LIF-12 --skip-venv builds nothing and never calls pip" "$([ $rc -eq 0 ] && [ ! -e "$(state_home "$H")/venv" ] && echo true || echo false)"
 H=$(new_world lif12c)
 inst "$H" "$WORK/lif12c/vault"
-check "LIF-12 without a flag, non-interactive mode builds no venv (the question defaults to no)" "$([ ! -e "$H/.tollgate/state/venv" ] && echo true || echo false)"
+check "LIF-12 without a flag, non-interactive mode builds no venv (the question defaults to no)" "$([ ! -e "$(state_home "$H")/venv" ] && echo true || echo false)"
 
 # ── LIF-13 nightly job offer: stub launcher only ─────────────────────────────
 if [ "$(uname -s)" = Darwin ]; then
@@ -257,7 +259,7 @@ if [ "$(uname -s)" = Darwin ]; then
     TOLLGATE_CRON_LAUNCHER="$H/bin/stub-launcher" inst "$H" "$V" --skip-venv --with-cron; rc=$?
     check "LIF-13 --with-cron writes the job file and hands it to the (stub) launcher" \
         "$([ $rc -eq 0 ] && [ -f "$H/Library/LaunchAgents/tg-job-nightly-index.plist" ] && grep -q bootstrap "$H/launcher.log" && echo true || { tail -6 "$WORK/lif13/last.out" >&2; echo false; })"
-    check "LIF-13 the manifest records the job" "$(grep -q 'nightly-index' "$H/.claude/tollgate/manifest.json" && echo true || echo false)"
+    check "LIF-13 the manifest records the job" "$(grep -q 'nightly-index' "$(state_home "$H")/config/manifest.json" && echo true || echo false)"
     TOLLGATE_CRON_LAUNCHER="$H/bin/stub-launcher" run_install "$H" --uninstall; rc=$?
     check "LIF-13 --uninstall removes the job file and unloads it through the launcher" \
         "$([ $rc -eq 0 ] && [ ! -e "$H/Library/LaunchAgents/tg-job-nightly-index.plist" ] && grep -q bootout "$H/launcher.log" && echo true || echo false)"
@@ -280,22 +282,22 @@ STUB
 }
 H=$(new_world lif14a); _model_stub "$H"
 TOLLGATE_BASE_PYTHON="$H/bin/stubpy" inst "$H" "$WORK/lif14a/vault" --with-venv; rc=$?
-_calls="$H/.tollgate/state/venv/calls.log"
+_calls="$(state_home "$H")/venv/calls.log"
 check "LIF-14 non-interactive without TOLLGATE_DOWNLOAD_MODEL: no model install, no download" \
     "$([ $rc -eq 0 ] && ! grep -q 'sentence-transformers\|download_model' "$_calls" && grep -q 'built-in embedder' "$WORK/lif14a/last.out" && echo true || echo false)"
 H=$(new_world lif14b); _model_stub "$H"
 TOLLGATE_DOWNLOAD_MODEL=1 TOLLGATE_BASE_PYTHON="$H/bin/stubpy" inst "$H" "$WORK/lif14b/vault" --with-venv; rc=$?
-_calls="$H/.tollgate/state/venv/calls.log"
+_calls="$(state_home "$H")/venv/calls.log"
 check "LIF-14 TOLLGATE_DOWNLOAD_MODEL=1 installs sentence-transformers and runs download_model.py --yes-download" \
     "$([ $rc -eq 0 ] && grep -q 'pip install --quiet sentence-transformers' "$_calls" && grep -q 'py .*scripts/search/download_model.py --yes-download' "$_calls" && echo true || echo false)"
 H=$(new_world lif14c); _model_stub "$H"
 MODEL_FAIL=1 TOLLGATE_DOWNLOAD_MODEL=1 TOLLGATE_BASE_PYTHON="$H/bin/stubpy" inst "$H" "$WORK/lif14c/vault" --with-venv; rc=$?
-_calls="$H/.tollgate/state/venv/calls.log"
+_calls="$(state_home "$H")/venv/calls.log"
 check "LIF-14 a failed model install prints one clear line and the install still finishes (exit 0, index built)" \
     "$([ $rc -eq 0 ] && grep -q 'Could not install or download the local model' "$WORK/lif14c/last.out" && ! grep -q 'download_model' "$_calls" && grep -q 'build_index.py' "$_calls" && echo true || echo false)"
 H=$(new_world lif14d); _model_stub "$H"
 TOLLGATE_DOWNLOAD_MODEL=0 TOLLGATE_BASE_PYTHON="$H/bin/stubpy" inst "$H" "$WORK/lif14d/vault" --with-venv; rc=$?
-check "LIF-14 TOLLGATE_DOWNLOAD_MODEL=0 skips the model" "$([ $rc -eq 0 ] && ! grep -q 'sentence-transformers' "$H/.tollgate/state/venv/calls.log" && echo true || echo false)"
+check "LIF-14 TOLLGATE_DOWNLOAD_MODEL=0 skips the model" "$([ $rc -eq 0 ] && ! grep -q 'sentence-transformers' "$(state_home "$H")/venv/calls.log" && echo true || echo false)"
 
 # ── LIF-15 an install made with a skill prefix is upgraded to the fixed tg- names ─
 H=$(new_world lif15); V="$WORK/lif15/vault"
@@ -304,7 +306,7 @@ mkdir -p "$H/.claude/commands"
 for n in ah-ticket ah-spec start lens setup-client; do echo "old $n" > "$H/.claude/commands/$n.md"; done
 echo "mine" > "$H/.claude/commands/mine.md"
 echo "mine too" > "$H/.claude/commands/ah-notes.md"      # prefixed look-alike the manifest never listed
-python3 -I - "$H/.claude/tollgate/manifest.json" "$H/.zshrc" <<'PY'
+python3 -I - "$(state_home "$H")/config/manifest.json" "$H/.zshrc" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
 m["commands"] = sorted(set(m["commands"]) | {"ah-ticket.md", "ah-spec.md", "start.md", "lens.md", "setup-client.md"})
@@ -319,7 +321,7 @@ check "LIF-15 old prefixed and unprefixed command files the manifest lists are r
 check "LIF-15 the user's own command files survive, even one named like an old prefixed command" \
     "$([ -f "$H/.claude/commands/mine.md" ] && [ -f "$H/.claude/commands/ah-notes.md" ] && echo true || echo false)"
 check "LIF-15 the removed files are backed up and the tg- commands are installed" \
-    "$([ -n "$(ls "$H"/.claude/tollgate/removed/*/ah-ticket.md 2>/dev/null)" ] && [ -f "$H/.claude/commands/tg-ticket.md" ] && [ -f "$H/.claude/commands/tg-start.md" ] && echo true || echo false)"
+    "$([ -n "$(ls "$(state_home "$H")"/config/removed/*/ah-ticket.md 2>/dev/null)" ] && [ -f "$H/.claude/commands/tg-ticket.md" ] && [ -f "$H/.claude/commands/tg-start.md" ] && echo true || echo false)"
 check "LIF-15 the old '# Tollgate (prefix: ah)' profile block is replaced by one block with no prefix" \
     "$([ "$(grep -c '^# Tollgate (' "$H/.zshrc")" = 1 ] && ! grep -q 'prefix: ah\|AH_SCRIPTS' "$H/.zshrc" && grep -q 'TOLLGATE_KNOWLEDGE' "$H/.zshrc" && echo true || echo false)"
 run_install "$H" --uninstall; rc=$?

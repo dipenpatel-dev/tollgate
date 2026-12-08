@@ -11,7 +11,7 @@ make_repo_copy
 echo "── VGT vault git setting ───────────────────────────────────────"
 
 vg_inst() { local h="$1" v="$2"; shift 2; run_install "$h" --non-interactive --name "Ada Tester" --vault "$v" --initials at --ticket-prefix tk "$@"; }
-vg_line() { sed -n 's/^vault_git: //p' "$1/.claude/tollgate/paths.yaml"; }
+vg_line() { sed -n 's/^vault_git: //p' "$(state_home "$1")/config/paths.yaml"; }
 vg_has_git() { [ -e "$1/.git" ] && echo true || echo false; }
 
 # VGT-01 the flag sets the mode; none leaves the vault without git
@@ -62,7 +62,7 @@ check "VGT-05 the installer never added a remote or pushed" \
 # VGT-05e a saved local setting on a vault that has no .git becomes none on an unattended re-run
 H=$(new_world vgt05e); V="$WORK/vgt05e/vault"; mkdir -p "$V"
 vg_inst "$H" "$V" --vault-git none
-sed -i.bak 's/^vault_git: .*/vault_git: local/' "$H/.claude/tollgate/paths.yaml"
+sed -i.bak 's/^vault_git: .*/vault_git: local/' "$(state_home "$H")/config/paths.yaml"
 vg_inst "$H" "$V"; rc=$?
 check "VGT-05e saved local with no .git: unattended re-run saves none, no git init" \
     "$([ $rc -eq 0 ] && [ "$(vg_line "$H")" = none ] && [ "$(vg_has_git "$V")" = false ] && echo true || echo false)"
@@ -72,7 +72,7 @@ H=$(new_world vgt06); V="$WORK/vgt06/vault"
 vg_inst "$H" "$V" --vault-git none
 vg_inst "$H" "$V"; rc=$?
 check "VGT-06 update with no flag keeps the saved value (none), one vault_git line" \
-    "$([ $rc -eq 0 ] && [ "$(vg_line "$H")" = none ] && [ "$(grep -c '^vault_git:' "$H/.claude/tollgate/paths.yaml")" = 1 ] && [ "$(vg_has_git "$V")" = false ] && echo true || echo false)"
+    "$([ $rc -eq 0 ] && [ "$(vg_line "$H")" = none ] && [ "$(grep -c '^vault_git:' "$(state_home "$H")/config/paths.yaml")" = 1 ] && [ "$(vg_has_git "$V")" = false ] && echo true || echo false)"
 vg_inst "$H" "$V" --vault-git local
 check "VGT-06 an explicit flag on update replaces the saved value" "$([ "$(vg_line "$H")" = local ] && echo true || echo false)"
 
@@ -80,16 +80,16 @@ check "VGT-06 an explicit flag on update replaces the saved value" "$([ "$(vg_li
 H=$(new_world vgt07); V="$WORK/vgt07/vault"
 vg_inst "$H" "$V" --vault-git sometimes; rc=$?
 check "VGT-07 bad --vault-git exits 2 and writes nothing" \
-    "$([ $rc -eq 2 ] && [ ! -e "$H/.claude/tollgate/paths.yaml" ] && echo true || echo false)"
+    "$([ $rc -eq 2 ] && [ ! -e "$(state_home "$H")/config/paths.yaml" ] && echo true || echo false)"
 
 # VGT-08 tg_vault_git agrees with what the installer saved
 H=$(new_world vgt08); V="$WORK/vgt08/vault"
 vg_inst "$H" "$V" --vault-git local
-_cli=$(TOLLGATE_PATHS="$H/.claude/tollgate/paths.yaml" TOLLGATE_KNOWLEDGE="$V" "$WORK/repo/scripts/core/tg_vault_git")
+_cli=$(TOLLGATE_PATHS="$(state_home "$H")/config/paths.yaml" TOLLGATE_KNOWLEDGE="$V" "$(code_home "$H")/scripts/core/tg_vault_git")
 check "VGT-08 tg_vault_git prints the saved mode" "$([ "$_cli" = local ] && echo true || echo false)"
 
 # VGT-09 dry run writes no paths file
 H=$(new_world vgt09); V="$WORK/vgt09/vault"
 vg_inst "$H" "$V" --vault-git local --dry-run; rc=$?
 check "VGT-09 --dry-run saves nothing and makes no repo" \
-    "$([ $rc -eq 0 ] && [ ! -e "$H/.claude/tollgate/paths.yaml" ] && [ "$(vg_has_git "$V")" = false ] && echo true || echo false)"
+    "$([ $rc -eq 0 ] && [ ! -e "$(state_home "$H")/config/paths.yaml" ] && [ "$(vg_has_git "$V")" = false ] && echo true || echo false)"

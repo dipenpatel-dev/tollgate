@@ -21,6 +21,7 @@ clean_inherited_env() {
 
 # make_stubs HOME: stand-ins in HOME/bin, which goes first on PATH. Each one logs its arguments.
 # security, secret-tool and launchctl succeed and do nothing. claude only reports a version.
+# id reports no full name (id -F), so the short setup has no default name to use.
 # node, npm, npx and code fail, so any call to them is visible.
 make_stubs() {
     local h="$1" t
@@ -30,11 +31,13 @@ make_stubs() {
         printf '#!/bin/sh\necho "$@" >> "%s/bin/%s.log"\n' "$h" "$t" > "$h/bin/$t"
     done
     printf '#!/bin/sh\necho "$@" >> "%s/bin/claude.log"\n[ "$1" = "--version" ] && echo "99.0.0 (Claude Code)"\nexit 0\n' "$h" > "$h/bin/claude"
+    # id: the account's full name (id -F) is blank unless a test writes its own stub, so a run never reads the real one.
+    printf '#!/bin/sh\n[ "$1" = "-F" ] && exit 0\nexec /usr/bin/id "$@"\n' > "$h/bin/id"
     for t in node npm npx code; do
         printf '#!/bin/sh\necho "%s $*" >> "%s/bin/forbidden.log"\nexit 97\n' "$t" "$h" > "$h/bin/$t"
     done
     chmod +x "$h/bin/security" "$h/bin/secret-tool" "$h/bin/launchctl" "$h/bin/claude" \
-        "$h/bin/node" "$h/bin/npm" "$h/bin/npx" "$h/bin/code"
+        "$h/bin/node" "$h/bin/npm" "$h/bin/npx" "$h/bin/code" "$h/bin/id"
 }
 
 # One private copy of the repo per run. The installer writes a few files into the
@@ -64,7 +67,7 @@ new_world() {
 
 # run_install HOME [installer args...]; stdin comes from $INSTALL_STDIN (default: closed).
 # RUN_CODE_DIR, when set (blank included), is passed in as TOLLGATE_CODE_DIR.
-# RUN_SHELL sets the login shell (default /bin/zsh). INSTALL_TRACE=1 runs the installer with bash -x.
+# RUN_SHELL sets the login shell (default /bin/zsh). INSTALL_TRACE=1 traces the installer and the copy it starts from the fixed code folder (SHELLOPTS=xtrace).
 # Output goes to HOME/../last.out. Returns the installer exit code.
 run_install() {
     local h="$1"; shift
@@ -77,22 +80,38 @@ run_install() {
         export HOME="$h" USER="$FAKE_USER" LOGNAME="$FAKE_USER" SHELL="${RUN_SHELL:-/bin/zsh}"
         export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PYTHONDONTWRITEBYTECODE=1
         export PATH="${RUN_PATH:-$h/bin:$PATH}"
+        # The installer starts itself again from the fixed code folder, which drops a bash -x flag, so the
+        # trace is switched on through SHELLOPTS, which every bash it starts inherits.
         cd "$h" || exit 99
         if [ -n "${INSTALL_STDIN:-}" ]; then
-            bash ${INSTALL_TRACE:+-x} "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < "$INSTALL_STDIN"
+            /usr/bin/env ${INSTALL_TRACE:+SHELLOPTS=xtrace} bash "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < "$INSTALL_STDIN"
         else
-            bash ${INSTALL_TRACE:+-x} "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < /dev/null
+            /usr/bin/env ${INSTALL_TRACE:+SHELLOPTS=xtrace} bash "${INSTALL_REPO:-$WORK/repo}/install.sh" "$@" < /dev/null
         fi
     ) > "$out" 2>&1
 }
 
+# code_home HOME / state_home HOME -> the fixed code folder and the state folder a run in HOME uses
+# (the default base is HOME/Developer/<login>, and run_install sets the login to FAKE_USER).
+code_home() { echo "$1/Developer/$FAKE_USER/tollgate-dotfiles"; }
+state_home() { echo "$1/Developer/$FAKE_USER/tollgate-state"; }
+
+# bak_prefix HOME PATH -> where the installer keeps backups of PATH, without ".bak.<time>":
+# <state>/backups/files/<path below HOME, or below / when outside HOME, with / as __>.
+bak_prefix() {
+    local h="$1" p="$2" rel
+    case "$p" in "$h"/*) rel="${p#"$h"/}" ;; *) rel="${p#/}" ;; esac
+    echo "$(state_home "$h")/backups/files/${rel//\//__}"
+}
+
 # snapshot HOME -> sorted "path checksum" lines for every file, leaving out the
-# backup copies the installer makes on purpose (settings.json.bak.*, .claude.backup.*,
-# profile .bak.*). Used to prove a second run changes nothing else.
+# backup copies the installer makes on purpose (settings.json.bak.*, profile .bak.*, the full
+# copies in <state>/backups/claude and the kept code copies in <state>/backups/code). Used to prove a second run changes nothing else.
 snapshot() {
     local h="$1"
     ( cd "$h" && find . -type f \
-        -not -path './.claude.backup.*' -not -name '*.bak.*' -not -name 'security.log' \
+        -not -path './.claude.backup.*' -not -path '*/backups/claude/*' -not -path '*/backups/code/*' \
+        -not -name '*.bak.*' -not -name 'security.log' \
         -not -path './bin/*' | sort | while IFS= read -r f; do
             printf '%s %s\n' "$f" "$(cksum < "$f")"
         done )

@@ -49,7 +49,7 @@ echo "── installer safety ────────────────�
 
 # 1. Failing backup in clean mode: nothing deleted, non-zero exit
 H=$(new_home t1)
-out=$( HOME="$H" CLAUDE_DIR="$H/.claude" DRY_RUN=0 INSTALL="$INSTALL" bash -c '
+out=$( HOME="$H" CLAUDE_DIR="$H/.claude" BACKUP_ROOT="$H/state/backups" DRY_RUN=0 INSTALL="$INSTALL" bash -c '
     eval "$(awk "/^_count_all_files\\(\\)/{print} /^(backup_claude_dir|clean_claude_dir)\\(\\) \\{/{p=1} p{print} p&&/^}/{p=0}" "$INSTALL")"
     cp() { return 1; }
     note() { echo "$@"; }
@@ -61,11 +61,11 @@ check "t1 failed backup: fake ~/.claude untouched" "$([ -f "$H/.claude/CLAUDE.md
 
 # 2. Successful backup then clean proceeds
 H=$(new_home t2)
-HOME="$H" CLAUDE_DIR="$H/.claude" DRY_RUN=0 INSTALL="$INSTALL" bash -c '
+HOME="$H" CLAUDE_DIR="$H/.claude" BACKUP_ROOT="$H/state/backups" DRY_RUN=0 INSTALL="$INSTALL" bash -c '
     eval "$(awk "/^_count_all_files\\(\\)/{print} /^(backup_claude_dir|clean_claude_dir)\\(\\) \\{/{p=1} p{print} p&&/^}/{p=0}" "$INSTALL")"
     backup_claude_dir && clean_claude_dir
 ' >/dev/null 2>&1; rc=$?
-bk=$(ls -d "$H"/.claude.backup.* 2>/dev/null | head -1)
+bk=$(ls -d "$H"/state/backups/claude/* 2>/dev/null | head -1)
 check "t2 backup then clean: exit 0" "$([ $rc -eq 0 ] && echo true || echo false)"
 check "t2 backup holds the original files" "$([ -n "$bk" ] && [ -f "$bk/CLAUDE.md" ] && [ -f "$bk/commands/x-ticket.md" ] && echo true || echo false)"
 check "t2 ~/.claude was emptied" "$([ -d "$H/.claude" ] && [ -z "$(ls -A "$H/.claude")" ] && echo true || echo false)"
@@ -78,11 +78,11 @@ check "t2b install.sh aborts when clean has no backup" \
 # 3. Dry run changes nothing (whole script, --advanced, answer: clean)
 H=$(new_home t3)
 before=$(find "$H" -type f -not -path "$H/bin/*" | sort | xargs cksum | cksum)
-printf 'c\n' | HOME="$H" PYTHONDONTWRITEBYTECODE=1 PATH="$H/bin:$PATH" bash "$INSTALL" --advanced --dry-run >"$WORK/t3.out" 2>&1; rc=$?
+printf '\nc\n' | HOME="$H" PYTHONDONTWRITEBYTECODE=1 PATH="$H/bin:$PATH" bash "$INSTALL" --advanced --dry-run >"$WORK/t3.out" 2>&1; rc=$?
 after=$(find "$H" -type f -not -path "$H/bin/*" | sort | xargs cksum | cksum)
 check "t3 dry-run: exit 0" "$([ $rc -eq 0 ] && echo true || echo false)"
 check "t3 dry-run: no file added, removed or changed" "$([ "$before" = "$after" ] && echo true || echo false)"
-check "t3 dry-run: no backup folder created" "$([ -z "$(ls -d "$H"/.claude.backup.* 2>/dev/null)" ] && echo true || echo false)"
+check "t3 dry-run: no backup folder created" "$([ ! -e "$H/Developer" ] && [ -z "$(ls -d "$H"/.claude.backup.* 2>/dev/null)" ] && echo true || echo false)"
 check "t3 dry-run: keychain stub never called" "$([ ! -e "$H/security.log" ] && echo true || echo false)"
 check "t3 dry-run: prints planned actions" "$(grep -q '\[dry-run\] would delete' "$WORK/t3.out" && grep -q '\[dry-run\] would copy' "$WORK/t3.out" && echo true || echo false)"
 
@@ -117,6 +117,14 @@ source "$TOLLGATE_DIR/tests/installer/test_add_jira.sh"
 # VGT: vault git setting (flag, env, default, saved value, git init)
 # shellcheck source=/dev/null
 source "$TOLLGATE_DIR/tests/installer/test_vault_git.sh"
+
+# CH: fixed code home, kept previous copy, --rollback
+# shellcheck source=/dev/null
+source "$TOLLGATE_DIR/tests/installer/test_code_home.sh"
+
+# MS: state of an earlier install copied into the state folder, links, settings, job, connectors
+# shellcheck source=/dev/null
+source "$TOLLGATE_DIR/tests/installer/test_migrate_state.sh"
 
 # Docs agree with install.sh and commands/
 echo ""
