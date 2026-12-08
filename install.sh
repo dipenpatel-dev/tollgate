@@ -452,13 +452,21 @@ if [ ! -f "$LAYOUT_FILE" ]; then
     [ -n "$_mig_vault" ] || _mig_vault="$BASE_DIR/${FOLDER_STEM}-knowledge"
     _mig_vault="${_mig_vault/#\~/$HOME}"
     mkdir -p "$STATE_ROOT" || { echo "  Could not create $STATE_ROOT." >&2; exit 1; }
+    # Notes that sit in a set-aside old code folder, or in the folder this run started from, are copied too.
+    _mig_extra=(); _mig_handoff_mem=""
+    for _mig_dir in "$STATE_ROOT"/backups/legacy-code-*/memory "${TOLLGATE_HANDOFF_FROM:+$TOLLGATE_HANDOFF_FROM/memory}"; do
+      [ -n "$_mig_dir" ] && [ -d "$_mig_dir" ] && [ ! -L "$_mig_dir" ] && _mig_extra+=(--extra-memory "$_mig_dir")
+    done
+    [ -z "${TOLLGATE_HANDOFF_FROM:-}" ] || [ ! -d "$TOLLGATE_HANDOFF_FROM/memory" ] || [ -L "$TOLLGATE_HANDOFF_FROM/memory" ] \
+      || _mig_handoff_mem="$TOLLGATE_HANDOFF_FROM"
     if ! _mig_report="$(python3 "$REPO_DIR/installer/migrate_state.py" migrate --state-root "$STATE_ROOT" \
-          --home "$HOME" --vault "$_mig_vault" --dotfiles "$DOTFILES_DIR" --model "$EMBED_MODEL" --rerank "$RERANK_MODEL")"; then
+          --home "$HOME" --vault "$_mig_vault" --dotfiles "$DOTFILES_DIR" --model "$EMBED_MODEL" --rerank "$RERANK_MODEL" ${_mig_extra[@]+"${_mig_extra[@]}"})"; then
       echo "  Copying the state of your earlier install failed, so nothing was wired. Your old folders were not changed." >&2
       echo "  Report: $_mig_report" >&2
       echo "  Fix what the report names, then run: $REPO_DIR/install.sh" >&2
       exit 1
     fi
+    _handoff_mem_copied="$_mig_handoff_mem"   # set only when this run copied and verified that folder's memory
     [ -f "$LAYOUT_FILE" ] || { echo "  The state copy did not finish (no layout marker). Run $REPO_DIR/install.sh again." >&2; exit 1; }
   fi
 fi
@@ -2377,6 +2385,9 @@ _model_folder() {   # a model name -> its folder name in the Hugging Face cache
 _old_places=()
 if [ -f "$LAYOUT_FILE" ]; then
   [ -z "${TOLLGATE_HANDOFF_FROM:-}" ] || [ ! -d "$TOLLGATE_HANDOFF_FROM" ] || [ "$TOLLGATE_HANDOFF_FROM" = "$REPO_DIR" ] \
+    || [ -e "$TOLLGATE_HANDOFF_FROM/.git" ] \
+    || { [ -d "$TOLLGATE_HANDOFF_FROM/memory" ] && [ ! -L "$TOLLGATE_HANDOFF_FROM/memory" ] \
+         && [ "${_handoff_mem_copied:-}" != "$TOLLGATE_HANDOFF_FROM" ]; } \
     || _old_places+=("$TOLLGATE_HANDOFF_FROM")
   for _old in "$HOME/.tollgate" "$CLAUDE_DIR/tollgate" "$CLAUDE_DIR/tollgate-config" "$CLAUDE_DIR/credentials.sh"; do
     # The old search environment is not copied, so ~/.tollgate is listed only once a new one exists.

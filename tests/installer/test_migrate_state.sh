@@ -192,6 +192,37 @@ _extra=$(find "$BASE" -maxdepth 1 -name '*-dotfiles' | wc -l | tr -d ' ')
 check "MS-09 after the old config is removed, a short rerun exits 0, asks nothing and keeps one code folder" \
     "$([ $rc -eq 0 ] && [ "$_asked" = 0 ] && [ "$_extra" = 1 ] && echo true || { echo "  rc=$rc asked=$_asked code folders=$_extra" >&2; tail -8 "$H/../last.out" >&2; echo false; })"
 
+# ── MS-10 an old plain install already at the fixed path, updated from a new download ──
+# The update sets the old folder aside before the copy runs, so its notes must be read from the backup.
+H=$(new_world ms-10); BASE="$H/Developer/$FAKE_USER"; DOT="$BASE/tollgate-dotfiles"; ST="$BASE/tollgate-state"
+mkdir -p "$DOT"
+ms_seed "$H" "$DOT"
+echo "plain install note" > "$DOT/memory/note.md"
+C=$(ms_put_repo "$H" tollgate-x)
+INSTALL_REPO="$C" run_install "$H" --non-interactive --name "Ada Tester" --vault "$H/vault" --skip-venv; rc=$?
+_link_code="$H/.claude/projects/$(ms_slug "$DOT")/memory"
+check "MS-10 old plain install at the fixed path, updated from a download: its notes are in the state memory and the memory link resolves there" \
+    "$([ $rc -eq 0 ] && [ -f "$ST/memory/note.md" ] && [ -f "$ST/memory/c1.md" ] && [ "$(readlink "$_link_code")" = "$ST/memory" ] \
+       && [ -f "$_link_code/note.md" ] && [ -f "$ST/config/layout-version" ] \
+       && [ "$(cat "$ST"/backups/legacy-code-*/memory/note.md)" = "plain install note" ] && ls -d "$ST"/backups/legacy-code-* >/dev/null 2>&1 \
+       && echo true || { echo "  rc=$rc link=$(readlink "$_link_code")" >&2; tail -8 "$H/../last.out" >&2; echo false; })"
+
+# ── MS-11 the folder the run started from holds memory but is not the saved code folder ──
+H=$(new_world ms-11); BASE="$H/Developer/$FAKE_USER"; ST="$BASE/tollgate-state"
+C=$(ms_put_repo "$H" tollgate-moved)
+mkdir -p "$C/memory"; echo "moved folder note" > "$C/memory/moved.md"
+INSTALL_REPO="$C" run_install "$H" --non-interactive --name "Ada Tester" --vault "$H/vault" --skip-venv; rc=$?
+check "MS-11 a starting folder with memory that is not the saved code folder: its note is copied into the state memory" \
+    "$([ $rc -eq 0 ] && [ -f "$ST/memory/moved.md" ] && [ -f "$ST/config/layout-version" ] && echo true || { echo "  rc=$rc" >&2; tail -8 "$H/../last.out" >&2; echo false; })"
+
+# ── MS-12 a starting folder that is a git clone is never listed as safe to delete ──
+H=$(new_world ms-12); BASE="$H/Developer/$FAKE_USER"; ST="$BASE/tollgate-state"
+C=$(ms_put_repo "$H" tollgate-clone)
+mkdir -p "$C/.git" "$C/memory"; echo "clone note" > "$C/memory/clone.md"
+INSTALL_REPO="$C" run_install "$H" --non-interactive --name "Ada Tester" --vault "$H/vault" --skip-venv; rc=$?
+check "MS-12 a starting folder that holds .git is copied but not listed under the safe-to-delete places" \
+    "$([ $rc -eq 0 ] && [ -f "$ST/memory/clone.md" ] && ! grep -qxF "    $C" "$H/../last.out" && echo true || { echo "  rc=$rc" >&2; tail -12 "$H/../last.out" >&2; echo false; })"
+
 # ── MS-06 --uninstall on a seeded old layout (no marker) removes what the old manifest lists ──
 H=$(new_world ms-06); BASE="$H/Developer/$FAKE_USER"; ST="$BASE/tollgate-state"
 C=$(ms_put_repo "$H" tollgate-main)

@@ -35,7 +35,7 @@ One time copy of an older install's state into the state folder, `<base>/tollgat
 2. The old saved-answers file goes to `<state>/config/tollgate-config` when absent. The values of `TOLLGATE_PATHS`, `TOLLGATE_CONNECTORS` and `TOLLGATE_HOME` are then rewritten to the new places. Only lines pointing into the old config folder, or at the old code folder, change.
 3. In `paths.yaml`, any value under the old shared folder is rewritten to the same name under the state folder.
 4. The old state folder, except its `venv`, goes to `<state>/`. The old `index`, `cache` and `logs` go to `<state>/index`, `<state>/cache` and `<state>/logs`.
-5. Memory sources go to `<state>/memory/`: the `memory` folder of the old code folder, and each real memory folder of the Claude project folders for the old code folder and the vault. `MEMORY.md` is merged: lines missing from the target are appended in order.
+5. Memory sources go to `<state>/memory/`: the `memory` folder of the old code folder, each real memory folder of the Claude project folders for the old code folder and the vault, and each real folder given with `--extra-memory` (repeatable; the installer passes the `memory` folder of each `backups/legacy-code-*` and of the folder the run started from). `MEMORY.md` is merged: lines missing from the target are appended in order.
 6. The two embedding models go from the Hugging Face cache to `<state>/cache/models/`. A name without `/` gets the `sentence-transformers` organization.
 7. Every source file must have a copy under its name or its conflict name. On success it writes `config/layout-version` with `2`. On failure it returns 1 and writes no marker.
 

@@ -300,6 +300,99 @@ class TestMergeMemory(MigrateTestCase):
         self.assertFalse((self.layout.state / "config" / "layout-version").exists())
 
 
+class TestExtraMemory(MigrateTestCase):
+    def run_with(self, *extra: Path) -> tuple[int, dict]:
+        return migrate_state.migrate(self.layout.state, self.layout.home, self.layout.vault, self.layout.dotfiles,
+                                     [MODEL, RERANK], None, list(extra))
+
+    def test_real_folder_is_copied_and_index_merged(self) -> None:
+        self.layout.seed()
+        extra = self.layout.root / "started-from" / "memory"
+        write(extra / "e1.md", "extra one")
+        write(extra / "a.md", "different text")
+        write(extra / "MEMORY.md", "- [e1](e1.md)\n")
+        code, report = self.run_with(extra)
+        self.assertEqual(code, 0, report)
+        memory = self.layout.state / "memory"
+        self.assertEqual((memory / "e1.md").read_text(), "extra one")
+        self.assertEqual((memory / "a.md").read_text(), "code a.md")
+        self.assertEqual((memory / "a.from-legacy.md").read_text(), "different text")
+        self.assertIn("- [e1](e1.md)", (memory / "MEMORY.md").read_text().splitlines())
+        self.assertEqual(report["extra_memory_sources"], 1)
+
+    def test_link_is_skipped(self) -> None:
+        self.layout.seed()
+        real = self.layout.root / "elsewhere"
+        write(real / "x.md", "x")
+        link = self.layout.root / "linked-memory"
+        link.symlink_to(real, target_is_directory=True)
+        code, report = self.run_with(link)
+        self.assertEqual(code, 0, report)
+        self.assertFalse((self.layout.state / "memory" / "x.md").exists())
+        self.assertEqual(report["extra_memory_sources"], 0)
+
+    def test_cli_flag_is_repeatable(self) -> None:
+        self.layout.seed()
+        one, two = self.layout.root / "one", self.layout.root / "two"
+        write(one / "o.md", "o")
+        write(two / "t.md", "t")
+        argv = ["migrate", "--state-root", str(self.layout.state), "--home", str(self.layout.home),
+                "--vault", str(self.layout.vault), "--dotfiles", str(self.layout.dotfiles),
+                "--model", MODEL, "--rerank", RERANK, "--extra-memory", str(one), "--extra-memory", str(two)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(migrate_state.main(argv), 0)
+        self.assertTrue((self.layout.state / "memory" / "o.md").is_file())
+        self.assertTrue((self.layout.state / "memory" / "t.md").is_file())
+
+    def test_stranded_memory_in_legacy_backup_is_recovered(self) -> None:
+        """Old plain install at the fixed path, swapped into backups before migration (F-01)."""
+        import code_home
+        base = self.layout.root / "Developer" / "u"
+        dotfiles = base / "tollgate-dotfiles"
+        write(dotfiles / "memory" / "note.md", "my note")
+        write(dotfiles / "memory" / "MEMORY.md", "- [note](note.md)\n")
+        write(self.layout.home / ".claude" / "tollgate-config", 'TOLLGATE_HOME="%s"\n' % dotfiles)
+        src = self.layout.root / "download"
+        write(src / "install.sh", "x")
+        write(src / "installer" / "code_home.py", "x")
+        write(src / "memory" / "keep-out.md", "dropped by stage")
+        backups = base / "tollgate-state" / "backups"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(code_home.main(["stage", "--src", str(src), "--dest", str(dotfiles)]), 0)
+            self.assertEqual(code_home.main(["swap", "--dest", str(dotfiles), "--backups", str(backups)]), 0)
+        state = base / "tollgate-state"
+        before, _ = migrate_state.migrate(state, self.layout.home, self.layout.vault, dotfiles, [MODEL, RERANK], None)
+        self.assertEqual(before, 0)
+        self.assertFalse((state / "memory" / "note.md").exists())
+        (state / "config" / "layout-version").unlink()
+        extras = sorted(backups.glob("legacy-code-*/memory"))
+        self.assertEqual(len(extras), 1)
+        code, report = migrate_state.migrate(state, self.layout.home, self.layout.vault, dotfiles,
+                                             [MODEL, RERANK], None, extras)
+        self.assertEqual(code, 0, report)
+        self.assertEqual((state / "memory" / "note.md").read_text(), "my note")
+        self.assertTrue((state / "config" / "layout-version").is_file())
+        self.assertEqual((extras[0] / "note.md").read_text(), "my note")
+
+    def test_unreadable_extra_file_leaves_no_marker(self) -> None:
+        self.layout.seed()
+        extra = self.layout.root / "started-from" / "memory"
+        write(extra / "locked.md", "secret")
+        os.chmod(extra / "locked.md", 0)
+        self.addCleanup(os.chmod, extra / "locked.md", 0o600)
+        code, report = self.run_with(extra)
+        self.assertEqual(code, 1)
+        self.assertTrue(report["failed"])
+        self.assertFalse((self.layout.state / "config" / "layout-version").exists())
+
+    def test_caller_list_is_not_changed(self) -> None:
+        self.layout.seed()
+        extra = [self.layout.root / "m1"]
+        write(extra[0] / "m.md", "m")
+        self.run_with(*extra)
+        self.assertEqual(extra, [self.layout.root / "m1"])
+
+
 class TestVerifyAndRerun(MigrateTestCase):
     def test_failed_copy_returns_one_without_marker(self) -> None:
         self.layout.seed()

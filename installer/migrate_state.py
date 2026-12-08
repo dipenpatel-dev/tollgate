@@ -296,11 +296,12 @@ def _real_folder(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink()
 
 
-def memory_sources(home: Path, vault: Path, legacy: str | None) -> list[Path]:
-    """C/memory plus the memory folder of each project slug, when it is a real folder."""
+def memory_sources(home: Path, vault: Path, legacy: str | None, extra: list[Path] | None = None) -> list[Path]:
+    """C/memory plus the memory folder of each project slug, then each extra folder, when it is a real folder."""
     projects = home / OLD_CLAUDE / "projects"
     folders = [Path(legacy) / MEMORY_FOLDER] if legacy else []
     folders += [projects / slug(path) / MEMORY_FOLDER for path in ([legacy] if legacy else []) + [str(vault)]]
+    folders += list(extra or [])
     seen: list[Path] = []
     for folder in folders:
         if _real_folder(folder) and folder not in seen:
@@ -345,10 +346,11 @@ def _step_state(home: Path, state: Path, report: Report) -> None:
             _copy_tree(old, state / name, report, state)
 
 
-def _step_memory(home: Path, state: Path, vault: Path, legacy: str | None, report: Report) -> None:
+def _step_memory(home: Path, state: Path, vault: Path, legacy: str | None, report: Report,
+                 extra: list[Path] | None = None) -> None:
     target = state / MEMORY_FOLDER
     target.mkdir(parents=True, exist_ok=True)
-    for folder in memory_sources(home, vault, legacy):
+    for folder in memory_sources(home, vault, legacy, extra):
         _copy_tree(folder, target, report, state, _memory_handler(report))
 
 
@@ -387,7 +389,7 @@ def verify(report: Report) -> list[str]:
 
 
 def migrate(state: Path, home: Path, vault: Path, dotfiles: Path, models: list[str],
-            legacy_arg: str | None) -> tuple[int, dict[str, object]]:
+            legacy_arg: str | None, extra_memory: list[Path] | None = None) -> tuple[int, dict[str, object]]:
     """Run steps 1 to 7. Returns the exit code and the report as a dictionary."""
     report = Report()
     legacy = find_legacy_code(home, legacy_arg)
@@ -395,7 +397,7 @@ def migrate(state: Path, home: Path, vault: Path, dotfiles: Path, models: list[s
         _step_config(home, state, report)
         _step_rewrite(home, state, legacy, str(dotfiles))
         _step_state(home, state, report)
-        _step_memory(home, state, vault, legacy, report)
+        _step_memory(home, state, vault, legacy, report, extra_memory)
         _step_models(home, state, models, report)
     except OSError as error:
         report.failed.append(error.filename and Path(str(error.filename)).name or "unknown")
@@ -413,6 +415,7 @@ def migrate(state: Path, home: Path, vault: Path, dotfiles: Path, models: list[s
         "missing": sorted(report.missing),
         "failed": sorted(set(report.failed)),
         "legacy_code_found": legacy is not None,
+        "extra_memory_sources": sum(1 for folder in (extra_memory or []) if _real_folder(folder)),
     }
 
 
@@ -449,6 +452,7 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     sub.add_argument("--model", required=True)
     sub.add_argument("--rerank", required=True)
     sub.add_argument("--legacy-code", default=None)
+    sub.add_argument("--extra-memory", action="append", default=None, type=Path)
     extra = commands.add_parser("merge-memory")
     extra.add_argument("--state-root", required=True, type=Path)
     extra.add_argument("--src", required=True, type=Path)
@@ -462,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, sort_keys=True))
         return code
     code, report = migrate(args.state_root, args.home, args.vault, args.dotfiles,
-                           [args.model, args.rerank], args.legacy_code)
+                           [args.model, args.rerank], args.legacy_code, args.extra_memory)
     print(json.dumps(report, sort_keys=True))
     return code
 
