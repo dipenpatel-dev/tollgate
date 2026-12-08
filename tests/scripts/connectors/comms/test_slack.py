@@ -3,8 +3,9 @@ module_name: test_slack.py
 description: slack connector. CON-01 to CON-04, rendering, cursor, archive mode, privacy.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.0.1
 change_log:
+  1.0.1: TG-5. Cache and state files are read from the state folder, not the old dot folder in home.
   1.0.0: Initial version. No source test existed for the Slack archive sync.
 """
 import json
@@ -155,7 +156,7 @@ class TestSlack(SlackBase):
     def test_cursor_in_state_folder_and_second_run_adds_nothing(self):
         self.turn_on()
         self.run_main(ARGS(self))
-        cur = pathlib.Path(self.home, ".tollgate", "state", "slack", "cursor.json")
+        cur = pathlib.Path(self.state, "slack", "cursor.json")
         self.assertEqual(json.loads(cur.read_text()), {"C1": float(T3)})
         before = self.note("channels", "general", "2026-03-general.md").read_text()
         self.mock.calls.clear()

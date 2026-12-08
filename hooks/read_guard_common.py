@@ -5,13 +5,16 @@ Date:
 Scope: shared helpers for the read before write guard (pattern, state dir, session log path)
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-5: no default state folder under the home. state_dir() returns an empty string and
+    read_log_path() returns None when no state folder is set.
   - Created.
 
 Used by pre-tool-write-require-read.py and post-tool-read-record.py.
 Env:
   GUARD_REGEX         regex for guarded paths (default: names ending in -state.md)
-  TOLLGATE_STATE_DIR   state directory (default: $HOME/.tollgate/state); a `state` line in the paths
-                       file wins when the path loader can be imported through TOLLGATE_HOME
+  TOLLGATE_STATE_DIR   state directory (no default); a `state` line in the paths file wins when the
+                       path loader can be imported through TOLLGATE_HOME. With neither, the read log
+                       path is None and the hooks do nothing.
 """
 
 from __future__ import annotations
@@ -21,7 +24,6 @@ import re
 import sys
 
 DEFAULT_GUARD_REGEX = r"-state\.md$"
-DEFAULT_STATE_SUBPATH = os.path.join(".tollgate", "state")
 READ_LOG_SUBDIR = "read_log"
 UNKNOWN_SESSION = "unknown"
 UNSAFE_SESSION_CHARS = re.compile(r"[^A-Za-z0-9_.-]")
@@ -48,18 +50,20 @@ def _loader_state_dir() -> str:
 
 
 def state_dir() -> str:
-    """Directory that holds per session read logs."""
+    """Directory that holds per session read logs, or "" when no state folder is set."""
     loaded = _loader_state_dir()
     if loaded:
         return loaded
-    configured = os.environ.get("TOLLGATE_STATE_DIR")
-    return configured or os.path.join(os.path.expanduser("~"), DEFAULT_STATE_SUBPATH)
+    return os.environ.get("TOLLGATE_STATE_DIR") or ""
 
 
-def read_log_path(session_id: str) -> str:
-    """Path of the read log for one session, with the id made filename safe."""
+def read_log_path(session_id: str) -> str | None:
+    """Path of the read log for one session (id made filename safe), or None when no state folder is set."""
+    state = state_dir()
+    if not state:
+        return None
     safe = UNSAFE_SESSION_CHARS.sub("_", session_id or "") or UNKNOWN_SESSION
-    return os.path.join(state_dir(), READ_LOG_SUBDIR, safe + ".log")
+    return os.path.join(state, READ_LOG_SUBDIR, safe + ".log")
 
 
 def normalize(path: str) -> str:

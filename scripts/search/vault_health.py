@@ -4,11 +4,12 @@ module_name: vault_health.py
 description: Vault dead link scanner and index health check. Prints a short report; exits 1 when links are degraded or the index is stale.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.2.0
+version: 1.3.0
 change_log:
   1.0.0: Ported from the personal vault health script. Folders come from the path loader. Prints `not set up` (exit 2) with no vault.
   1.1.0: Conversation and chat thread folders are both left out, named from the layout.
   1.2.0: TG-4. With no vault index folder and no search venv, the index is optional and does not fail the check.
+  1.3.0: TG-5. memory is no longer a vault folder, so no folder is left out by prefix.
 usage: python3 vault_health.py [--top 5] [--json]
 """
 import argparse
@@ -39,7 +40,7 @@ PLACEHOLDER_TARGETS = {
 NON_MD_EXTENSIONS = {"json", "py", "sh", "yaml", "yml", "csv", "txt", "ipynb"}
 
 # Targets that live outside the vault by design.
-OUT_OF_VAULT_PREFIXES: tuple = ("memory/",)   # replaced by the layout name in _setup()
+OUT_OF_VAULT_PREFIXES: tuple = ()   # folders left out by prefix; none today
 MEMORY_SLUG_RE = re.compile(r"^(feedback|project|reference|user)[_-][a-z0-9_-]+$")
 
 # A bare ticket reference resolves when the ID matches the ticket naming pattern.
@@ -50,9 +51,8 @@ TEMPLATE_RE = re.compile(r"YYYY|YY-MM-DD")
 
 def _setup() -> None:
     """Resolve the vault and the folders to leave out (conversation and chat thread notes are out of scope)."""
-    global VAULT, OUT_OF_VAULT_PREFIXES
+    global VAULT
     VAULT = get_path("vault")
-    OUT_OF_VAULT_PREFIXES = (config.folder_name("memory") + "/",)
     for key in ("conversations", "chat_threads"):
         try:
             EXCLUDE_DIRS.add(config.folder_name(key).split("/")[0])

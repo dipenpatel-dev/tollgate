@@ -3,8 +3,9 @@ module_name: test_internals.py
 description: Embedder, chunking, router weights, orphan clean up, index health probes and the opt in model download.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.0.1
 change_log:
+  1.0.1: TG-5. State, logs and probe files are under the state folder, not the old dot folder in home.
   1.0.0: Ported the index health test (top-K floor and probe run) and added unit checks. Probes are synthetic.
 """
 import json
@@ -148,14 +149,14 @@ class IndexMaintenance(unittest.TestCase):
         self.assertGreaterEqual(check_index_health.TOP_K, 60)
 
     def test_health_check_probes(self):
-        write(pathlib.Path(self.home) / ".tollgate" / "index_health.json", json.dumps([
+        write(pathlib.Path(self.env["TOLLGATE_PATHS"]).parent / "index_health.json", json.dumps([
             {"label": "alpha", "file_contains": "alpha", "query": "nightly load retries twice and pages the owner"},
         ]))
         self.assertEqual(run_script("build_index.py", ["--full", "--embedder", "hash"], self.env).returncode, 0)
         proc = run_script("check_index_health.py", ["--no-report"], self.env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("PASS", proc.stdout)
-        write(pathlib.Path(self.home) / ".tollgate" / "index_health.json", json.dumps([
+        write(pathlib.Path(self.env["TOLLGATE_PATHS"]).parent / "index_health.json", json.dumps([
             {"label": "absent", "file_contains": "no-such-file", "query": "nightly load"}]))
         self.assertEqual(run_script("check_index_health.py", ["--no-report"], self.env).returncode, 1)
 
@@ -167,7 +168,7 @@ class IndexMaintenance(unittest.TestCase):
         self.assertEqual(run_script("build_index.py", ["--full", "--embedder", "hash"], self.env).returncode, 0)
         proc = run_script("check_index_health.py", [], self.env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertTrue(list((pathlib.Path(self.home) / ".tollgate" / "logs").glob("index-health-*.json")))
+        self.assertTrue(list((pathlib.Path(self.env["TOLLGATE_STATE_DIR"]) / "logs").glob("index-health-*.json")))
 
     def test_rebuild_script_runs(self):
         import subprocess

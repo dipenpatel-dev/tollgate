@@ -5,6 +5,8 @@ dir. Fake ids like T-001, no real data. Runs the hook as a subprocess.
 Ticket: n/a
 
 ChangeLog:
+  - TG-5: test 27i now proves no state folder means no gate log and no ~/.tollgate folder (with and
+    without the path loader).
   - Fixed tg- command names (tg-arch, tg-dev, tg-qa); TOLLGATE_SKILL_PREFIX is not read. Test 21 now
     proves a leftover prefix variable is ignored and bare arch, dev, qa are not gated.
   - Q-08: tests 19b, 20b, 20d now expect a visible "Gate not checked" warning (still an
@@ -342,14 +344,25 @@ class NestedLayoutTests(GateHookBase):
             self.assertIn("block arch T-001", handle.read())
         self.assertFalse(os.path.exists(os.path.join(self._tmp.name, ".tollgate")))
 
-    def test_27i_gate_log_falls_back_to_the_old_default_without_the_loader(self) -> None:
+    def _run_without_state(self, drop_home: bool) -> subprocess.CompletedProcess:
         self.put("state", state("ROUTED"))
-        env = {k: v for k, v in os.environ.items() if k not in ("TOLLGATE_STATE_DIR", "TOLLGATE_PATHS")}
-        env.update({k: v for k, v in self.env.items() if k not in ("TOLLGATE_GATE_LOG", "TOLLGATE_HOME")})
+        gone = ["TOLLGATE_STATE_DIR", "TOLLGATE_PATHS", "TOLLGATE_GATE_LOG"] + (["TOLLGATE_HOME"] if drop_home else [])
+        env = {k: v for k, v in os.environ.items() if k not in gone}
+        env.update({k: v for k, v in self.env.items() if k not in gone})
         env["HOME"] = self._tmp.name
-        subprocess.run([HOOK], input=payload("arch"), capture_output=True, text=True, env=env,
-                       timeout=TIMEOUT_SECONDS)
-        self.assertTrue(os.path.exists(os.path.join(self._tmp.name, ".tollgate", "state", "gate_check.log")))
+        return subprocess.run([HOOK], input=payload("arch"), capture_output=True, text=True, env=env,
+                              timeout=TIMEOUT_SECONDS)
+
+    def test_27i_no_state_folder_and_no_loader_writes_no_log_and_no_tollgate_folder(self) -> None:
+        result = self._run_without_state(drop_home=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self._tmp.name, ".tollgate")))
+
+    def test_27j_no_state_folder_with_the_loader_writes_no_log_and_no_tollgate_folder(self) -> None:
+        result = self._run_without_state(drop_home=False)
+        self.assertEqual(result.returncode, 0)
+        self.blocked(result)
+        self.assertFalse(os.path.exists(os.path.join(self._tmp.name, ".tollgate")))
 
     def test_27g_gate_warns_when_the_path_loader_cannot_be_found(self) -> None:
         self.warned(self.run_hook(payload("arch"), drop=["TOLLGATE_HOME"]), "TOLLGATE_HOME is not set")

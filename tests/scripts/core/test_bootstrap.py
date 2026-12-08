@@ -3,8 +3,9 @@ module_name: test_bootstrap.py
 description: Tests for the bootstrap scripts, run.sh, hook helpers, session_cost and memory enums.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.1.0
+version: 1.2.0
 change_log:
+  1.2.0: TG-5. The hook log is read from the state folder, not the old dot folder in home.
   1.1.0: TG-4. Start mode skips when the session folder is not known.
   1.0.0: Initial test.
 """
@@ -143,7 +144,7 @@ class Hooks(unittest.TestCase):
             env["TOLLGATE_HOME"] = str(REPO)
             proc = run(["bash", str(CORE / "hooks" / "session_state_hook.sh")], env)
             self.assertEqual(proc.returncode, 0)
-            log = pathlib.Path(home) / ".tollgate" / "logs" / "session_state_hook.log"
+            log = pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "logs" / "session_state_hook.log"
             self.assertIn("not configured", log.read_text())
 
     def test_session_state_runs_writer(self):
@@ -154,7 +155,7 @@ class Hooks(unittest.TestCase):
             env["TOLLGATE_SESSION_STATE_WRITER"] = str(w)
             proc = run(["bash", str(CORE / "hooks" / "session_state_hook.sh")], env)
             self.assertEqual(proc.returncode, 0)
-            log = pathlib.Path(home) / ".tollgate" / "logs" / "session_state_hook.log"
+            log = pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "logs" / "session_state_hook.log"
             self.assertIn("writer ran", log.read_text())
 
 

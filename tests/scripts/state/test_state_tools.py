@@ -8,6 +8,7 @@ Purpose: Prove each tool works on synthetic data inside a throwaway home and wri
 only where it should.
 Change log:
   - First version.
+  - TG-5: the index and memory folders are under the state folder, not the old dot folder or the vault.
 """
 import json
 import os
@@ -154,7 +155,7 @@ class VaultQueryAndSessionLogs(unittest.TestCase):
 
 class IndexBackup(unittest.TestCase):
     def _index(self, env):
-        index = pathlib.Path(env["HOME"]) / ".tollgate" / "index"
+        index = pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "index"
         (index / "vault").mkdir(parents=True)
         (index / "vault" / "chroma.sqlite3").write_text("fake")
         (index / "context_cache.json").write_text('{"a": 1}')
@@ -306,16 +307,24 @@ class NestedTicketFolders(unittest.TestCase):
             self.assertIn("01-system-map/platform-learning/", prefixes)
             self.assertIn("03-knowledge-base/decisions/", prefixes)
             self.assertFalse([p for p in prefixes if "System-notes" in p or "/sql/" in p])
-            self.assertEqual(module.EXCLUDED_PATH_PREFIXES, ("memory/",))
+            self.assertEqual(module.EXCLUDED_PATH_PREFIXES, ())
 
-    def test_system_progress_reads_the_memory_folder_of_the_layout(self):
+    def test_system_progress_reads_the_memory_folder_of_the_state_folder(self):
         with throwaway_home() as (home, env):
-            memory = pathlib.Path(env["TOLLGATE_KNOWLEDGE"]) / "memory"
+            memory = pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "memory"
             memory.mkdir(parents=True)
             (memory / "MEMORY.md").write_text("x" * 2048)
             proc = run([sys.executable, str(STATE / "system_progress.py"), "--json", "--root", str(ROOT)], env)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertGreaterEqual(json.loads(proc.stdout)["layer_3"]["memory_kb"], 2.0)
+
+    def test_system_progress_says_not_set_up_without_a_state_folder(self):
+        with throwaway_home() as (home, env):
+            env.pop("TOLLGATE_STATE_DIR")
+            env.pop("TOLLGATE_PATHS")
+            proc = run([sys.executable, str(STATE / "system_progress.py"), "--root", str(ROOT)], env)
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("not set up", proc.stderr)
 
 
 if __name__ == "__main__":

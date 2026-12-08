@@ -14,8 +14,9 @@
 #              TestBuildReport, TestParseArgs, TestDefaultVaultRoot, TestRun,
 #              TestAC01MappingRows through TestAC08ReportContent, TestExitCodes,
 #              TestCommandLine (B-03); TestF01YamlCrashContainment (QA F-01 fix)
-# Version:     1.3
+# Version:     1.4
 # ChangeLog:
+#   TG-5: memory is no longer a vault folder, so no prefix is excluded
 #   Initial implementation
 #   Fixture vault builder and safety layer tests
 #   Report, CLI, AC level tests, vault fallback guard
@@ -977,15 +978,6 @@ class TestIterVaultFiles:
         touch_files(tmp_path, [rel])
         assert list(tool.iter_vault_files(tmp_path)) == [rel]
 
-    @pytest.mark.parametrize("prefix", ["memory/"])
-    def test_excluded_prefix_folders_are_pruned_at_any_depth(
-        self, tmp_path: Path, prefix: str
-    ) -> None:
-        touch_files(tmp_path, [
-            prefix + "eligible.md", prefix + "deep/er/eligible.md", "03-knowledge-base/kept.md",
-        ])
-        assert list(tool.iter_vault_files(tmp_path)) == ["03-knowledge-base/kept.md"]
-
     @pytest.mark.parametrize(
         "rel",
         [
@@ -1829,7 +1821,7 @@ COUNT_KEYS = {
     "scanned", "not_target", "classified", "already_complete", "written", "skipped",
     "writes_indexable", "needing_fields",
 }
-EXPECTED_EXCLUSIONS = ["memory/"]
+EXPECTED_EXCLUSIONS: List[str] = []
 EMPTY_ROWS = {"1": 0, "2": 0, "3": 0, "4": 0}
 SUBPROCESS_TIMEOUT_SECONDS = 60
 INTERRUPT_EXIT_CODE = 130
@@ -2035,7 +2027,7 @@ class TestBuildReport:
         assert decoded["writes"][0]["added"]["indexed"] is None
         assert decoded["writes"][0]["added"]["indexable"] is True
 
-    def test_exclusions_list_the_three_excluded_prefixes(self) -> None:
+    def test_exclusions_list_is_empty(self) -> None:
         assert tool.build_report("preview", HAND_OUTCOMES)["exclusions"] == EXPECTED_EXCLUSIONS
 
 
@@ -2736,8 +2728,6 @@ AC05_PROTECTED = {
     ".claude/worktrees/wt1/doc.md": DECISION_DOC,
     ".obsidian/note.md": DECISION_DOC,
     ".hidden/deep/doc.md": DECISION_DOC,
-    "memory/m.md": DECISION_DOC,
-    "memory/deep/er/m.md": DECISION_DOC,
 }
 AC05_NOT_TARGETS = {
     "00-landing/below-line-one.md": b"# Title\n---\ndoc_type: decision\n---\nBody.\n",

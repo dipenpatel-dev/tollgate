@@ -6,6 +6,7 @@ Date:
 Purpose: Share setup between the per-connector tests. Synthetic data only.
 Change log:
   - First version.
+  - TG-5: read_json and the run log use the state folder, not the old dot folder in home.
 """
 import contextlib
 import io
@@ -65,6 +66,7 @@ class Base(unittest.TestCase):
         self.cm = throwaway_home()
         self.home, env = self.cm.__enter__()
         self.env = dict(env, TOLLGATE_NONINTERACTIVE="1")
+        self.state = pathlib.Path(self.env["TOLLGATE_STATE_DIR"])
         self.store = FakeSecretStore()
         self.mock = RoutedClient()
         registry.set_store(self.store)
@@ -107,10 +109,10 @@ class Base(unittest.TestCase):
                 yield pathlib.Path(dp, f)
 
     def read_json(self, *parts):
-        return json.loads(pathlib.Path(self.home, *parts).read_text())
+        return json.loads(pathlib.Path(self.state, *parts).read_text())
 
     def log_text(self):
-        p = pathlib.Path(self.home, ".tollgate", "logs", "run_log.jsonl")
+        p = pathlib.Path(self.state, "logs", "run_log.jsonl")
         return p.read_text() if p.exists() else ""
 
     def assert_text_absent(self, needle, texts):

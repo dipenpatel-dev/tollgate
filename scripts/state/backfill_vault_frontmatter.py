@@ -20,8 +20,9 @@
 # Scope:       Vault markdown frontmatter; the earlier change mapping table and five row contract;
 #              the earlier change ticket policy table (14 kind rows, K14 is the absence of a row);
 #              the earlier change folder policy table (10 folder rows N1 to N10)
-# Version:     1.7
+# Version:     1.8
 # ChangeLog:
+#   TG-5: memory is no longer a vault folder; EXCLUDED_PATH_PREFIXES is empty
 #   Initial implementation
 #   Vault safety layer: scan, git snapshot, planner, atomic apply
 #   Report, CLI, run wiring; apply_edit refuses read only files
@@ -91,9 +92,8 @@ LABEL_UNPRINTABLE = "<unprintable>"
 
 MARKDOWN_SUFFIX = ".md"
 HIDDEN_DIR_PREFIX = "."
-# The memory folder is a top level layout folder. Nothing else is skipped by name.
-MEMORY_DIR = folder_name("memory")
-EXCLUDED_PATH_PREFIXES: Tuple[str, ...] = ((MEMORY_DIR + "/"),)
+# No vault folder is skipped by name.
+EXCLUDED_PATH_PREFIXES: Tuple[str, ...] = ()
 
 KIND_NOT_TARGET = "not_target"
 KIND_ALREADY_COMPLETE = "already_complete"

@@ -5,6 +5,8 @@ Date:
 Scope: tests for the read before write guard, the PR create gate and the git pre-push hook
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-5: with no state folder the read guard allows and the read recorder records nothing, and
+    neither creates ~/.tollgate (tests test_no_state_folder_*).
   - Created.
   - Added gate override file write block tests.
   - Q-09: raw and prefixed Spark SQL strings show the query in the summary (test_q09_*).
@@ -117,6 +119,28 @@ class ReadBeforeWrite(unittest.TestCase):
         env.update(self.env)
         run("post-tool-read-record.py", payload("Read", "s2", file_path=self.state_file), env)
         self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "state", "read_log", "s2.log")))
+
+    def _env_without_state(self, with_loader: bool) -> dict:
+        gone = ("TOLLGATE_STATE_DIR", "TOLLGATE_PATHS") + (() if with_loader else ("TOLLGATE_HOME",))
+        env = {k: v for k, v in os.environ.items() if k not in gone}
+        env.update({"HOME": self.tmp.name, "GUARD_REGEX": ""})
+        if with_loader:
+            env["TOLLGATE_HOME"] = REPO
+        return env
+
+    def _check_no_state_folder(self, with_loader: bool) -> None:
+        env = self._env_without_state(with_loader)
+        recorded = run("post-tool-read-record.py", payload("Read", "s1", file_path=self.state_file), env)
+        self.assertEqual(recorded.returncode, 0)
+        self.assertEqual(self.write(self.state_file, env=env).returncode, 0)
+        self.assertEqual(self.write(self.state_file, env=env).stderr, "")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, ".tollgate")))
+
+    def test_no_state_folder_without_the_loader_does_nothing(self) -> None:
+        self._check_no_state_folder(with_loader=False)
+
+    def test_no_state_folder_with_the_loader_does_nothing(self) -> None:
+        self._check_no_state_folder(with_loader=True)
 
     def test_session_id_cannot_escape_state_dir(self) -> None:
         self.record(self.state_file, "../../evil")

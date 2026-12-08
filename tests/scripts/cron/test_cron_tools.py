@@ -9,6 +9,7 @@ without --yes-install-job (the launcher is a stub), and that the nightly scripts
 only inside folders the path loader returns.
 Change log:
   - First version.
+  - TG-5: nightly logs are read from the state folder, not the old dot folder in home.
 """
 import json
 import os
@@ -181,7 +182,7 @@ class SetupCronCarriesPathsAndNightlyChecks(unittest.TestCase):
             proc = run(["bash", str(CRON / "nightly_index.sh"), "--skip-index"], env2)
             self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
             self.assertIn("the vault folder does not exist", proc.stderr)
-            logs = list((pathlib.Path(home) / ".tollgate" / "logs" / "nightly").glob("*.log"))
+            logs = list((pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "logs" / "nightly").glob("*.log"))
             self.assertEqual(len(logs), 1)
             self.assertIn("ABORT: the vault folder does not exist", logs[0].read_text())
             self.assertFalse(gone.exists())
@@ -252,7 +253,7 @@ class NightlyAndHelpers(unittest.TestCase):
             self.assertEqual(names, ["sync_conversations", "lint_wikilinks", "vault_staleness"])
             self.assertEqual(health["overall"], "PASS", health)
             self.assertFalse(osascript_marker.exists())     # no notification without --notify
-            logs = list((pathlib.Path(home) / ".tollgate" / "logs" / "nightly").glob("*.log"))
+            logs = list((pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "logs" / "nightly").glob("*.log"))
             self.assertEqual(len(logs), 1)
 
     def test_a_failed_step_is_recorded_and_the_rest_still_run(self):

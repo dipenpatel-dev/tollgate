@@ -16,8 +16,9 @@
 # Date:
 # Scope:       Vault markdown frontmatter census; the earlier change spec policy table (K1 to K14);
 #              the earlier change spec folder policy table (N1 to N10)
-# Version:     1.2
+# Version:     1.3
 # ChangeLog:
+#   TG-5: memory is no longer a vault folder; EXCLUDED_PATH_PREFIXES is empty
 #   Initial implementation
 #   Spec Q2 change: session-notes.md is a ticket summary, K10 not K9; KindRow exclusions
 #   Own copy of folder rows N1 to N10, Run 4 report check, scope A missing count
@@ -73,9 +74,8 @@ ENCODING = "utf-8"
 MARKDOWN_SUFFIX = ".md"
 PATH_SEPARATOR = "/"
 HIDDEN_DIR_PREFIX = "."
-# The memory folder is a top level layout folder. Nothing else is skipped by name.
-MEMORY_DIR = folder_name("memory")
-EXCLUDED_PATH_PREFIXES: Tuple[str, ...] = ((MEMORY_DIR + "/"),)
+# No vault folder is skipped by name.
+EXCLUDED_PATH_PREFIXES: Tuple[str, ...] = ()
 ROOT_FOLDER_LABEL = "<root>"
 
 TICKETS_FOLDER = TICKETS_DIR
@@ -737,7 +737,7 @@ def judge_entry(
 def count_scope_a_missing(root: Path) -> int:
     """Count parseable scope A notes (or notes with no block) that miss at least one field.
 
-    The walk skips hidden folders, memory, and sql. Git state is not read, so the count
+    The walk skips hidden folders and sql. Git state is not read, so the count
     stays right after an apply, when the tree is dirty. Unparseable, symlinked, and
     unreadable files are not counted: the run cannot label them.
     """

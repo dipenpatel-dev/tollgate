@@ -13,8 +13,9 @@
 #              TestScanCounts, TestInScope, TestUnreadable, TestCheckWrites, TestMain,
 #              TestCommandLine, TestCanary, TestReadOnly, TestIndependence, TestLocalOnly,
 #              TestStandards
-# Version:     1.1
+# Version:     1.2
 # ChangeLog:
+#   TG-5: memory is no longer a vault folder, so the census excludes no folder
 #   Initial implementation
 #   Spec Q2 change: session-notes.md is K10, not K9
 
@@ -172,7 +173,6 @@ FIXTURE_FILES: Dict[str, bytes] = {
     ),
     "03-knowledge-base/.hidden/h.md": b"# Hidden below the root\n",
     ".obsidian/o.md": doc(STATE_FIELDS),
-    "memory/m.md": doc(STATE_FIELDS),
 }
 FIXTURE_LINKS: Dict[str, str] = {"02-tickets/T-200/T-200-notes.md": "T-200-target.md"}
 FIXTURE_DIRTY: Dict[str, bytes] = {"02-tickets/T-100/T-100-plan.md": b"# Plan\nedited\n"}
@@ -429,7 +429,7 @@ class TestScanCounts:
     def test_the_result_holds_exactly_the_documented_keys(self, shared_vault: Path) -> None:
         result = census.scan_vault(shared_vault)
         assert sorted(result) == sorted(SCALAR_KEYS + MAP_KEYS + ("by_folder", "exclusions"))
-        assert result["exclusions"] == ["memory/"]
+        assert result["exclusions"] == []
 
     def test_every_file_lands_in_exactly_one_class_so_the_parts_sum_to_the_files(
         self, shared_vault: Path

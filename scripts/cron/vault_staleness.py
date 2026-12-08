@@ -6,9 +6,10 @@
 # Author:      Dipen Patel (dipenpatel-dev)
 # Date:
 # Scope:       Vault health report
-# Version:     1.0
+# Version:     1.1
 # ChangeLog:
 #   Initial version
+#   TG-5: memory is no longer a vault folder, so it is no longer skipped
 # Usage:       vault_staleness.py [--report-only]
 #   --report-only  exit 0 even when issues are found (exit 2 means issues were found)
 
@@ -51,7 +52,7 @@ def configure(vault=None, output=None) -> None:
 
 # Per-folder staleness thresholds (days since last git commit). The subfolders come from the layout
 # table in core.paths; a subfolder not listed in SUBDIR_THRESHOLDS gets DEFAULT_THRESHOLD.
-# Folders not in the layout are skipped. Tickets and memory are intentionally excluded.
+# Folders not in the layout are skipped. Tickets are intentionally excluded.
 DEFAULT_THRESHOLD = {"days": 60, "label": "Vault docs"}
 SUBDIR_THRESHOLDS: dict[str, dict] = {
     "clients":          {"days": 45, "label": "Client profiles"},
@@ -77,9 +78,8 @@ CONTENT_SCAN_FOLDERS: list[str] = [
 TODO_PATTERN = re.compile(r"^\s*-\s*\[\s*\]|TODO:|FIXME:", re.MULTILINE)
 WIKILINK_PATTERN = re.compile(r"\[\[([^\]|#\n]+?)(?:[|#][^\]]*?)?\]\]")
 
-# Folders skipped on purpose. Both are top level layout folders, matched by path segment.
-MEMORY_DIR = folder_name("memory")
-WIKILINK_SKIP_DIRS = (MEMORY_DIR,)
+# Folders skipped on purpose, matched by path segment. None today.
+WIKILINK_SKIP_DIRS: tuple[str, ...] = ()
 
 
 def under_folder(rel: str, folder: str) -> bool:
@@ -200,7 +200,7 @@ def scan_stale_blocked(today: datetime) -> list[dict]:
     blocked_pattern = re.compile(r"status/blocked", re.IGNORECASE)
     for md in VAULT.rglob("*.md"):
         rel = str(md.relative_to(VAULT))
-        if under_folder(rel, TICKETS_DIR) or under_folder(rel, MEMORY_DIR):
+        if under_folder(rel, TICKETS_DIR):
             continue
         try:
             first_lines = md.read_text(encoding="utf-8", errors="ignore")[:500]

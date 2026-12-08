@@ -3,8 +3,9 @@ module_name: paths.py
 description: Path loader. Resolves logical folder names to real paths from the paths file and environment.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.2.0
+version: 1.3.0
 change_log:
+  1.3.0: TG-5. State, cache, logs, index and memory all live under TOLLGATE_STATE_DIR; no ~/.tollgate default. memory leaves the vault layout.
   1.2.0: TG-4. claude_config_file() and install_manifest_file() for the setup status script.
   1.1.0: vault_git_mode() reads the vault_git setting (none, local, remote) and detects it when the line is missing or bad.
   1.0.1: whiteboard added to the knowledge subfolders so the installer creates it and the backfill finds it.
@@ -39,7 +40,6 @@ LAYOUT = {
     "conversations": "05-conversations",
     "chat_threads": "06-chat-threads",
     "reference": "08-reference",
-    "memory": "memory",
     "output": "output",
 }
 # Folders the installer creates inside a layout folder: (layout key, subfolder names).
@@ -49,12 +49,14 @@ LAYOUT_SUBDIRS = (
 )
 # name -> folder name under the vault. "vault" names are joined onto the vault folder.
 _VAULT_CHILDREN = dict(LAYOUT, meetings="meetings", references="references")
-_HOME_CHILDREN = {
+# name -> folder name under the state folder (TOLLGATE_STATE_DIR).
+_STATE_CHILDREN = {
     "cache": "cache",
     "logs": "logs",
     "index": "index",
+    "memory": "memory",
 }
-NAMES = ("vault",) + tuple(_VAULT_CHILDREN) + ("state", "cache", "logs", "index", "repos", "standards")
+NAMES = ("vault",) + tuple(_VAULT_CHILDREN) + ("state", "cache", "logs", "index", "memory", "repos", "standards")
 
 
 def _expand(value: str) -> pathlib.Path:
@@ -91,18 +93,14 @@ def _read_file(env=None) -> dict:
     return found
 
 
-def _tg_home() -> pathlib.Path:
-    return pathlib.Path(os.path.expanduser("~")) / ".tollgate"
-
-
 def claude_config_file() -> pathlib.Path:
     """Claude Code's own config file in the user's home. Read for setup status, never written."""
     return pathlib.Path.home() / ".claude.json"
 
 
 def install_manifest_file() -> pathlib.Path:
-    """The list of what the installer put in place."""
-    return pathlib.Path.home() / ".claude" / "tollgate" / "manifest.json"
+    """The list of what the installer put in place. Raises NotSetUp when there is no state folder."""
+    return get_path("state") / "config" / "manifest.json"
 
 
 def _default(name: str, explicit: dict, env=None) -> pathlib.Path:
@@ -113,9 +111,11 @@ def _default(name: str, explicit: dict, env=None) -> pathlib.Path:
         return get_path("vault", env) / _VAULT_CHILDREN[name]
     if name == "state":
         value = environ.get(_ENV_STATE, "").strip()
-        return _expand(value) if value else _tg_home() / "state"
-    if name in _HOME_CHILDREN:
-        return _tg_home() / _HOME_CHILDREN[name]
+        if value:
+            return _expand(value)
+        raise NotSetUp("not set up: " + _ENV_STATE + " is not set")
+    if name in _STATE_CHILDREN:
+        return get_path("state", env) / _STATE_CHILDREN[name]
     if name == "repos":
         value = environ.get(_ENV_CODE, "").strip()
         if value:

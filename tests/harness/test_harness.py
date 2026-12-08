@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""HAR-01..HAR-13: tests for the Tollgate test harness. Synthetic data only."""
+"""HAR-01..HAR-15: tests for the Tollgate test harness. Synthetic data only.
+
+TG-5: HAR-14 and HAR-15 check the state folder layout (no .tollgate folder in the throwaway home).
+"""
 import getpass
 import os
 import socket
@@ -154,6 +157,31 @@ class HarnessTests(unittest.TestCase):
         p = subprocess.run([bash, "-c", script], capture_output=True, text=True, env=env)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(p.stdout.strip().endswith("/vault"))
+
+    def test_HAR_14_state_folder_layout_python(self):
+        with throwaway_home() as (home, env):
+            state = os.path.join(home, "Developer", os.path.basename(home), "tollgate-state")
+            self.assertEqual(env["TOLLGATE_STATE_DIR"], state)
+            self.assertEqual(env["TOLLGATE_PATHS"], os.path.join(state, "config", "paths.yaml"))
+            self.assertEqual(env["TOLLGATE_CONNECTORS"], os.path.join(state, "config", "connectors.yaml"))
+            self.assertEqual(env["TOLLGATE_CONFIG"], os.path.join(state, "config", "tollgate-config"))
+            self.assertEqual(env["TOLLGATE_GATE_LOG"], os.path.join(state, "gate_check.log"))
+            self.assertTrue(os.path.isdir(os.path.join(state, "config")))
+            self.assertFalse(os.path.exists(os.path.join(home, ".tollgate")))
+
+    def test_HAR_15_state_folder_layout_bash(self):
+        lib = os.path.join(HERE, "throwaway_home.sh")
+        script = ('source "%s"; tg_make_home; '
+                  'tg_run_in_home bash -c \'echo "$HOME|$TOLLGATE_STATE_DIR|$TOLLGATE_PATHS"\'; '
+                  '[ -d "$TG_HOME/.tollgate" ] && echo HAS_DOT_TOLLGATE; '
+                  '[ -d "$TG_STATE/config" ] && echo HAS_CONFIG; tg_clean_home' % lib)
+        p = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        lines = p.stdout.strip().splitlines()
+        home, state, paths = lines[0].split("|")
+        self.assertEqual(state, os.path.join(home, "Developer", os.path.basename(home), "tollgate-state"))
+        self.assertEqual(paths, os.path.join(state, "config", "paths.yaml"))
+        self.assertIn("HAS_CONFIG", lines)
+        self.assertNotIn("HAS_DOT_TOLLGATE", lines)
 
 
 if __name__ == "__main__":

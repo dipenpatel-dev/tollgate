@@ -6,6 +6,7 @@ Scope: Bash side of the read-only code directory guard (TOLLGATE_CODE_DIR) and o
        protected Tollgate files list (hooks/lib/protected_paths.py)
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-5: path markers add tollgate-state and tollgate-dotfiles; message names the code and state folders.
   - Also denies writes to Tollgate's own files (hooks, settings, credentials, ~/.tollgate, shell
     profiles), sh -c bodies are checked, and python -c / node -e bodies that name a protected
     path and write. Paths compare in lower case.
@@ -61,15 +62,16 @@ INTERPRETER_RE = re.compile(r"^(python[0-9.]*|node|nodejs|perl|ruby|php)$")
 INLINE_FLAGS = {"-c", "-e", "-E", "-p", "-r", "--eval", "--command"}
 # Names a model could type to reach a protected file without the full path.
 PATH_MARKERS = (".zshrc", ".bashrc", ".bash_profile", ".profile", ".tollgate",
-                ".claude/settings.json", ".claude/credentials.sh", ".claude/tollgate")
+                ".claude/settings.json", ".claude/credentials.sh", ".claude/tollgate",
+                "tollgate-state", "tollgate-dotfiles")
 WRITE_HINT_RE = re.compile(
     r"open\s*\([^)]*,\s*['\"][rbt]*[wax+]|open\s*\([^)]*['\"]\s*\+?>|write|append|unlink|remove|rename|"
     r"replace\s*\(|shutil|copy|symlink|\blink\s*\(|\bfs\.|touch|truncate|chmod|rmtree|system\s*\(|popen|"
     r"subprocess|exec", re.IGNORECASE)
 WRAPPERS = {"sudo", "command", "env", "time", "nice", "nohup", "exec"}
 REASON = ("Bash write blocked: the command writes into TOLLGATE_CODE_DIR (read-only search source) "
-          "or into one of Tollgate's own files (hooks, settings, credentials, ~/.tollgate, shell "
-          "profiles). Work in your dev directory instead. The owner changes these from a terminal.")
+          "or into Tollgate's code or state folder, settings, credentials or a shell "
+          "profile. Work in your dev directory instead. The owner changes these from a terminal.")
 
 
 def deny() -> None:

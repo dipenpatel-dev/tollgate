@@ -1,7 +1,7 @@
 # Module:      test_backfill_nonticket_policy.py
 # Description: Tests for Run 4 of backfill_vault_frontmatter.py: the folder
 #              rows N1 to N6 and N10, the scope A planner, the walk that skips
-#              memory folder, the report contract, the apply gates, and the census check
+#              hidden folders, the report contract, the apply gates, and the census check
 #              of a Run 4 report in vault_census.py. Every input is a synthetic byte
 #              string or a fixture vault built in a pytest temp folder, so no test reaches
 #              the real vault. The expected N rows are literals here. This file never
@@ -12,9 +12,10 @@
 # Scope:       Test classes: TestFolderRows, TestRun4Classes, TestRun4Scope, TestRun4Policy,
 #              TestRun4Gates, TestRun4Report, TestRun4Census, TestRun4Regression,
 #              TestRun4Standards
-# Version:     1.0
+# Version:     1.1
 # ChangeLog:
 #   Initial implementation
+#   TG-5: memory is no longer a vault folder, so no folder is excluded by name
 
 import ast
 import hashlib
@@ -71,7 +72,6 @@ OUT_OF_SCOPE_NOTES: Dict[str, bytes] = {
     "00-landing/idea.md": b"plain note, no block\n",
     "02-tickets/T-900/T-900-state.md": b"---\nstatus: ACTIVE\n---\nbody\n",
     "02-tickets/T-900/spec.md": b"no block here\n",
-    "memory/m.md": b"---\ntags: [m]\n---\nmemory\n",
     "03-knowledge-base/sql/q.md": b"query notes\n",
     "05-conversations/c.md": b"---\ndoc_type: conversation\n---\nchat\n",
     "07-workflows/w.md": b"workflow\n",
@@ -348,9 +348,9 @@ class TestRun4Scope:
         assert report["writes"] == []
         assert report["counts"]["written"] == 0 and report["counts"]["changed"] == 0
 
-    def test_the_walk_skips_only_the_memory_folder_for_run_4(self, vault: Vault) -> None:
+    def test_the_walk_skips_only_hidden_folders_for_run_4(self, vault: Vault) -> None:
         paths = [
-            "memory/m.md", "03-knowledge-base/decisions/d.md",
+            "03-knowledge-base/decisions/d.md",
             "03-knowledge-base/sql/q.md", ".hidden/h.md", "04-education/e.md",
         ]
         vault.seed({rel: tags_only() for rel in paths})
@@ -359,26 +359,22 @@ class TestRun4Scope:
             "03-knowledge-base/decisions/d.md", "03-knowledge-base/sql/q.md", "04-education/e.md",
         ]
 
-    def test_the_default_walk_skips_the_memory_folder_and_is_the_same_for_every_run(
+    def test_the_default_walk_excludes_no_folder_and_is_the_same_for_every_run(
         self, vault: Vault
     ) -> None:
-        paths = ["memory/m.md", "04-education/e.md"]
+        assert tool.EXCLUDED_PATH_PREFIXES == ()
+        paths = ["04-education/e.md"]
         vault.seed({rel: tags_only() for rel in paths})
         assert list(tool.iter_vault_files(vault.root)) == ["04-education/e.md"]
         for run in (1, 2, 3):
             assert tool.excluded_for_run(run) == tool.EXCLUDED_PATH_PREFIXES
         assert tool.excluded_for_run(None) == tool.EXCLUDED_PATH_PREFIXES
 
-    def test_a_decision_note_is_labeled_but_the_memory_folder_is_not(self, vault: Vault) -> None:
-        vault.seed({
-            "03-knowledge-base/decisions/s.md": tags_only(),
-            "memory/m.md": tags_only(),
-        })
-        memory = vault.read("memory/m.md")
+    def test_a_decision_note_is_labeled_and_the_report_lists_no_exclusions(self, vault: Vault) -> None:
+        vault.seed({"03-knowledge-base/decisions/s.md": tags_only()})
         report = apply_run4(vault)
         assert [entry["path"] for entry in report["writes"]] == ["03-knowledge-base/decisions/s.md"]
-        assert vault.read("memory/m.md") == memory
-        assert report["exclusions"] == ["memory/"]
+        assert report["exclusions"] == []
 
     def test_a_ticket_note_is_not_a_target_even_with_no_label(self, vault: Vault) -> None:
         rel = "02-tickets/T-900/T-900-state.md"
@@ -599,7 +595,6 @@ class TestRun4Census:
             "04-education/a.md": tags_only(),
             "04-education/b.md": b"plain\n",
             "00-landing/c.md": b"outside\n",
-            "memory/m.md": b"skipped\n",
         })
         report_path = vault.out / "preview.json"
         report_path.write_text(json.dumps(preview(vault)), encoding="utf-8")
@@ -631,7 +626,7 @@ class TestRun4Census:
         assert "scope_a_missing_fields" not in result
 
     def test_the_census_default_walk_is_unchanged(self, vault: Vault) -> None:
-        vault.seed({"memory/m.md": tags_only(), "04-education/e.md": tags_only()})
+        vault.seed({"04-education/e.md": tags_only()})
         assert list(census.iter_vault_files(vault.root)) == ["04-education/e.md"]
         both = census.iter_vault_files(vault.root, census.RUN4_EXCLUDED_PATH_PREFIXES)
         assert list(both) == ["04-education/e.md"]
@@ -649,7 +644,6 @@ REGRESSION_NOTES: Dict[str, bytes] = {
         b"indexed: null\n---\nb\n"
     ),
     "03-knowledge-base/decisions/d.md": b"---\ndoc_type: decision\n---\nbody\n",
-    "memory/m.md": b"---\ndoc_type: decision\n---\nbody\n",
 }
 REGRESSION_MODES: List[Optional[int]] = [None, 1, 2, 3]
 # Source: the tool at the commit before the earlier change, run once over REGRESSION_NOTES in a clean git vault.
@@ -667,7 +661,7 @@ REGRESSION_EXPECTED: Dict[str, Any] = {'1': {'by_class': {'add': 2, 'create': 0,
                   'skipped': 0,
                   'written': 2},
        'dispositions': {},
-       'exclusions': ['memory/'],
+       'exclusions': [],
        'flips_by_status': {'cancelled': 1},
        'mode': 'preview',
        'not_labeled': ['05-conversations', '06-chat-threads'],
@@ -709,7 +703,7 @@ REGRESSION_EXPECTED: Dict[str, Any] = {'1': {'by_class': {'add': 2, 'create': 0,
                   'skipped': 0,
                   'written': 1},
        'dispositions': {},
-       'exclusions': ['memory/'],
+       'exclusions': [],
        'flips_by_status': {},
        'mode': 'preview',
        'not_labeled': ['05-conversations', '06-chat-threads'],
@@ -738,7 +732,7 @@ REGRESSION_EXPECTED: Dict[str, Any] = {'1': {'by_class': {'add': 2, 'create': 0,
                   'skipped': 0,
                   'written': 0},
        'dispositions': {'none': {'left': 0, 'resolved': 1}},
-       'exclusions': ['memory/'],
+       'exclusions': [],
        'flips_by_status': {},
        'mode': 'preview',
        'not_labeled': ['05-conversations', '06-chat-threads'],
@@ -761,7 +755,7 @@ REGRESSION_EXPECTED: Dict[str, Any] = {'1': {'by_class': {'add': 2, 'create': 0,
                      'skipped': 0,
                      'writes_indexable': 3,
                      'written': 3},
-          'exclusions': ['memory/'],
+          'exclusions': [],
           'mode': 'preview',
           'rows': {'1': 2, '2': 2, '3': 0, '4': 0},
           'skipped': [],

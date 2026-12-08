@@ -3,13 +3,14 @@ module_name: config.py
 description: Central settings for the search scripts. Folders come from the path loader, never from literals.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.2.0
 change_log:
   1.0.0: Ported from the personal vector search. Three collections (vault, tickets, references).
          Paths resolved lazily through core.paths. Embedding and re-ranking are optional and local only.
   1.1.0: Tier is a small additive tie-breaker, not a multiplier. Tier is matched on layout folders and whole
          path tokens, not word substrings. Skip folders come from the layout. The knowledge collection
          (written by sweep) is queried.
+  1.2.0: TG-5. The embedding model cache (SENTENCE_TRANSFORMERS_HOME) defaults to the state folder's cache/models.
 """
 from __future__ import annotations
 
@@ -20,6 +21,12 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from core.paths import NotSetUp, folder_name, get_path  # noqa: E402,F401
+
+# Keep downloaded embedding models in the state folder. With no state folder, leave the library default.
+try:
+    os.environ.setdefault("SENTENCE_TRANSFORMERS_HOME", str(get_path("cache") / "models"))
+except NotSetUp:
+    pass
 
 HERE: pathlib.Path = pathlib.Path(__file__).resolve().parent
 ROUTING_FILE: pathlib.Path = HERE / "routing.yaml"
