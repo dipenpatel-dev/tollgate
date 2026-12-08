@@ -24,6 +24,7 @@ OS="$(uname -s)"   # Darwin | Linux | MINGW* | CYGWIN*
 #   --vault-git none|local|remote   (or env TOLLGATE_VAULT_GIT)  how the vault is saved
 # ./install.sh --restore-settings   puts the newest settings.json backup back.
 # ./install.sh --uninstall   removes only what Tollgate installed (see the manifest below).
+# ./install.sh --rollback   puts the previous copy of the Tollgate code back, then runs the installer from it.
 # ./install.sh --with-venv / --skip-venv   build (or never build) the Python venv and search index.
 # ./install.sh --with-cron   schedule the nightly search-index job (macOS launchd).
 # ./install.sh --strict   stop, instead of warning, when Claude Code is older than the minimum.
@@ -34,6 +35,7 @@ OS="$(uname -s)"   # Darwin | Linux | MINGW* | CYGWIN*
 DRY_RUN=0
 RESTORE_SETTINGS=0
 UNINSTALL=0
+ROLLBACK=0
 WITH_CRON=0
 WITH_VENV=0
 SKIP_VENV=0
@@ -72,6 +74,9 @@ Without flags this is the short setup: it asks your name and notes folder.
                         hooks, permissions and env names listed in ~/.claude/tollgate/manifest.json,
                         plus the scheduled job it made. Your own files and settings are kept. Settings
                         are backed up first; removed command files are moved to a backup folder.
+  --rollback            Put the previous copy of the Tollgate code back (kept from the last update), then run
+                        the installer from it. Running --rollback again goes forward again. Your notes and
+                        saved state are not touched.
   --with-venv           Build the Python venv and the search index without asking.
   --skip-venv           Never build the venv or the search index.
   --with-cron           Schedule the nightly search-index job without asking (macOS only).
@@ -92,6 +97,7 @@ while [ $# -gt 0 ]; do
     --dry-run)           DRY_RUN=1 ;;
     --restore-settings)  RESTORE_SETTINGS=1 ;;
     --uninstall)         UNINSTALL=1 ;;
+    --rollback)          ROLLBACK=1 ;;
     --with-cron)         WITH_CRON=1 ;;
     --with-venv)         WITH_VENV=1 ;;
     --skip-venv)         SKIP_VENV=1 ;;
@@ -241,12 +247,6 @@ check_existing_search_python() {
   exit 1
 }
 
-# ── Restore the settings backup and stop ─────────────────────────────────────
-if [ "$RESTORE_SETTINGS" = 1 ]; then
-  python3 "$REPO_DIR/installer/merge_settings.py" --restore "$CLAUDE_DIR/settings.json"
-  exit $?
-fi
-
 # Standard skills list (used in migration analysis and custom-skill detection)
 STANDARD_SKILLS="tg-arch tg-close tg-dev tg-devops tg-doc-gen tg-draft tg-explain tg-explore tg-handoff tg-influence tg-learn tg-pr-review tg-pull-notes tg-qa tg-reference-import tg-retrieve tg-save tg-setup tg-spec tg-sre tg-start tg-status tg-support tg-sweep tg-sync tg-terraform tg-think-calibrate tg-ticket tg-weekly tg-whiteboard"
 
@@ -271,6 +271,130 @@ ask() {
     echo "$result"
   fi
 }
+
+# ── Where Tollgate lives ──────────────────────────────────────────────────────
+# The base folder holds <stem>-dotfiles (the code) and <stem>-state (config, memory, index, backups).
+# Order: TOLLGATE_STATE_DIR from the environment (taken as given, the base is its parent), then the
+# same name in settings.json env, then the base saved by an earlier run, then ~/Developer/<login>.
+# The saved config is read with sed and never sourced.
+_saved_value() {   # _saved_value NAME -> the last NAME="value" line of the saved config, unescaped
+  [ -f "$CLAUDE_DIR/tollgate-config" ] || return 0
+  sed -n "s/^$1=\"\(.*\)\"[[:space:]]*\$/\1/p" "$CLAUDE_DIR/tollgate-config" | tail -n 1 | sed 's/\\\(.\)/\1/g'
+}
+
+_settings_state_dir() {   # prints env.TOLLGATE_STATE_DIR from settings.json, or nothing
+  python3 -I -c 'import json, sys
+try:
+    value = json.load(open(sys.argv[1])).get("env", {}).get("TOLLGATE_STATE_DIR", "")
+except (OSError, ValueError, AttributeError):
+    value = ""
+print(value if isinstance(value, str) else "")' "$CLAUDE_DIR/settings.json" 2>/dev/null || true
+}
+
+_login_name="${USER:-$(id -un)}"
+_default_base="$HOME/Developer/$_login_name"
+STATE_ROOT=""
+BASE_DIR=""
+STATE_FROM_ENV=0
+if [ -n "${TOLLGATE_STATE_DIR:-}" ]; then
+  STATE_ROOT="$TOLLGATE_STATE_DIR"
+  BASE_DIR="$(dirname "$STATE_ROOT")"
+  STATE_FROM_ENV=1
+else
+  _settings_state="$(_settings_state_dir)"
+  if [ -n "$_settings_state" ]; then BASE_DIR="$(dirname "$_settings_state")"; else BASE_DIR="$(_saved_value SAVED_BASE)"; fi
+fi
+FOLDER_STEM="$(_saved_value SAVED_FOLDER_STEM)"
+[ -n "$FOLDER_STEM" ] || FOLDER_STEM="$(_saved_value SAVED_PREFIX)"
+[ -n "$FOLDER_STEM" ] || FOLDER_STEM="tollgate"
+if [ -z "$BASE_DIR" ]; then
+  BASE_DIR="$_default_base"
+  if [ "$SIMPLE_MODE" = false ]; then
+    BASE_DIR="$(ask "Base folder path (press Enter for default)" "$_default_base")"
+    BASE_DIR="${BASE_DIR/#\~/$HOME}"
+  fi
+fi
+[ "$STATE_FROM_ENV" = 1 ] || STATE_ROOT="$BASE_DIR/${FOLDER_STEM}-state"
+DOTFILES_DIR="$BASE_DIR/${FOLDER_STEM}-dotfiles"
+
+# ── Restore the settings backup and stop ─────────────────────────────────────
+if [ "$RESTORE_SETTINGS" = 1 ]; then
+  python3 "$REPO_DIR/installer/merge_settings.py" --restore "$CLAUDE_DIR/settings.json"
+  exit $?
+fi
+
+# ── Uninstall: remove only what the manifest lists ───────────────────────────
+# Runs before any copy. Until the new layout marker exists, the old manifest and backups are read.
+if [ "$UNINSTALL" = 1 ]; then
+  if [ -f "$STATE_ROOT/config/layout-version" ]; then _un_dir="$STATE_ROOT/config"; else _un_dir="$CLAUDE_DIR/tollgate"; fi
+  _un_manifest="$_un_dir/manifest.json"
+  header "Uninstall Tollgate"
+  _ts="$(date +%Y%m%d%H%M%S)"
+  _cron_launcher="${TOLLGATE_CRON_LAUNCHER:-launchctl}"
+  if [ ! -f "$_un_manifest" ]; then
+    note "No manifest at $_un_manifest. Nothing Tollgate installed is known, so nothing was removed."
+    exit 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    note "[dry-run] would remove the settings.json entries listed in $_un_manifest (settings backed up first)"
+    note "[dry-run] would move the command files listed there out of $CLAUDE_DIR/commands into $_un_dir/removed/"
+    note "[dry-run] would remove the scheduled job Tollgate made, then the manifest and installed-version files"
+    exit 0
+  fi
+  python3 "$REPO_DIR/installer/merge_settings.py" --uninstall --backup \
+    --manifest "$_un_manifest" "$CLAUDE_DIR/settings.json"
+  python3 "$REPO_DIR/installer/manifest.py" uninstall-commands --manifest "$_un_manifest" \
+    --commands-dir "$CLAUDE_DIR/commands" --backup-dir "$_un_dir/removed/removed.$_ts"
+  while IFS= read -r _job; do
+    [ -n "$_job" ] || continue
+    python3 "$REPO_DIR/scripts/cron/setup_cron.py" --home "$HOME" --job "$_job" --remove \
+      --yes-install-job --launcher "$_cron_launcher" || note "Could not remove scheduled job: $_job"
+  done < <(python3 "$REPO_DIR/installer/manifest.py" get-list --manifest "$_un_manifest" --key cron)
+  rm -f "$_un_manifest" "$_un_dir/installed-version"
+  ok "Tollgate entries removed. Your own commands, settings, notes and memory were not touched."
+  dim "Left in place on purpose: CLAUDE.md, tollgate-config, credentials.sh, the shell profile block, the memory link."
+  dim "Also kept: $_un_dir/claude-md.sha256 (it records which CLAUDE.md Tollgate wrote)."
+  dim "Removed command files are in $_un_dir/removed/. Settings backup: settings.json.bak.*"
+  exit 0
+fi
+
+# ── Roll back the code, then run the installer from the restored copy ────────
+if [ "$ROLLBACK" = 1 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "  [dry-run] would roll back the Tollgate code in $DOTFILES_DIR"
+    exit 0
+  fi
+  python3 "$REPO_DIR/installer/code_home.py" rollback --dest "$DOTFILES_DIR" --backups "$STATE_ROOT/backups" || exit 1
+  _args=()
+  for _arg in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do
+    [ "$_arg" = "--rollback" ] || _args+=("$_arg")
+  done
+  exec bash "$DOTFILES_DIR/install.sh" ${_args[@]+"${_args[@]}"}
+fi
+
+# ── Copy Tollgate to its fixed home and continue from there ──────────────────
+# Skipped when this run already is the fixed copy. A git clone or a link there is never overwritten.
+_repo_real="$(cd "$REPO_DIR" && pwd -P)"
+_home_real="$(cd "$DOTFILES_DIR" 2>/dev/null && pwd -P)" || _home_real=""
+if [ "$_repo_real" != "$_home_real" ]; then
+  if [ -e "$DOTFILES_DIR/.git" ]; then
+    echo "  Your Tollgate folder is a git clone. Update it with: git -C \"$DOTFILES_DIR\" pull, then run \"$DOTFILES_DIR/install.sh\"." >&2
+    exit 1
+  fi
+  if [ -L "$DOTFILES_DIR" ]; then
+    echo "  Your Tollgate folder is a link: $DOTFILES_DIR. Replace the link with a real folder or remove it, then run \"$DOTFILES_DIR/install.sh\"." >&2
+    exit 1
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "  [dry-run] would copy Tollgate to $DOTFILES_DIR"
+  else
+    echo "  Copying Tollgate to $DOTFILES_DIR. The previous copy is kept in $STATE_ROOT/backups/code."
+    python3 "$REPO_DIR/installer/code_home.py" stage --src "$REPO_DIR" --dest "$DOTFILES_DIR" || exit 1
+    python3 "$REPO_DIR/installer/code_home.py" swap --dest "$DOTFILES_DIR" --backups "$STATE_ROOT/backups" || exit 1
+    exec env TOLLGATE_STATE_DIR="$STATE_ROOT" TOLLGATE_HANDOFF_FROM="$REPO_DIR" \
+      bash "$DOTFILES_DIR/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
+  fi
+fi
 
 # ── Cross-platform credential read ────────────────────────────────────────────
 cred_read() {
@@ -674,38 +798,6 @@ check_claude_version() {
     exit 1
   fi
 }
-
-# ── Uninstall: remove only what the manifest lists ────────────────────────────
-if [ "$UNINSTALL" = 1 ]; then
-  header "Uninstall Tollgate"
-  _ts="$(date +%Y%m%d%H%M%S)"
-  _cron_launcher="${TOLLGATE_CRON_LAUNCHER:-launchctl}"
-  if [ ! -f "$MANIFEST" ]; then
-    note "No manifest at $MANIFEST. Nothing Tollgate installed is known, so nothing was removed."
-    exit 0
-  fi
-  if [ "$DRY_RUN" = 1 ]; then
-    note "[dry-run] would remove the settings.json entries listed in $MANIFEST (settings backed up first)"
-    note "[dry-run] would move the command files listed there out of $CLAUDE_DIR/commands into $TG_STATE_DIR/removed/"
-    note "[dry-run] would remove the scheduled job Tollgate made, then the manifest and installed-version files"
-    exit 0
-  fi
-  python3 "$REPO_DIR/installer/merge_settings.py" --uninstall --backup \
-    --manifest "$MANIFEST" "$CLAUDE_DIR/settings.json"
-  python3 "$REPO_DIR/installer/manifest.py" uninstall-commands --manifest "$MANIFEST" \
-    --commands-dir "$CLAUDE_DIR/commands" --backup-dir "$TG_STATE_DIR/removed/removed.$_ts"
-  while IFS= read -r _job; do
-    [ -n "$_job" ] || continue
-    python3 "$REPO_DIR/scripts/cron/setup_cron.py" --home "$HOME" --job "$_job" --remove \
-      --yes-install-job --launcher "$_cron_launcher" || note "Could not remove scheduled job: $_job"
-  done < <(python3 "$REPO_DIR/installer/manifest.py" get-list --manifest "$MANIFEST" --key cron)
-  rm -f "$MANIFEST" "$INSTALLED_VERSION_FILE"
-  ok "Tollgate entries removed. Your own commands, settings, notes and memory were not touched."
-  dim "Left in place on purpose: CLAUDE.md, tollgate-config, credentials.sh, the shell profile block, the memory link."
-  dim "Also kept: $TG_STATE_DIR/claude-md.sha256 (it records which CLAUDE.md Tollgate wrote)."
-  dim "Removed command files are in $TG_STATE_DIR/removed/. Settings backup: settings.json.bak.*"
-  exit 0
-fi
 
 check_claude_version
 
@@ -1117,8 +1209,6 @@ if [ "$SIMPLE_MODE" = true ]; then
   [ "$PRIOR_CODE_SET" = 0 ] || CODE_DIR="$PRIOR_CODE"
   DEV_DIR="${BASE_DIR}/${FOLDER_STEM}-dev"
 else
-  BASE_DIR=$(ask "Base folder path (press Enter for default)" "${PRIOR_BASE:-$DEFAULT_BASE}")
-  BASE_DIR="${BASE_DIR/#\~/$HOME}"
   DOTFILES_DIR="${BASE_DIR}/${FOLDER_STEM}-dotfiles"
   if [ -n "$FLAG_VAULT" ]; then
     VAULT_DIR="$FLAG_VAULT"
