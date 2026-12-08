@@ -107,7 +107,7 @@ class MigrateTestCase(unittest.TestCase):
 
 class TestSlug(unittest.TestCase):
     def test_every_non_alphanumeric_becomes_dash(self) -> None:
-        self.assertEqual(migrate_state.slug("/Users/a.b/x_y"), "-Users-a-b-x-y")
+        self.assertEqual(migrate_state.slug("/opt/a.b/x_y"), "-opt-a-b-x-y")
 
 
 class TestSteps(MigrateTestCase):
