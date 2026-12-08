@@ -35,6 +35,7 @@ The one place for search settings: collection names, folders to skip, chunk size
 - Repo file: paths (no doc yet), for `NotSetUp`, `folder_name` and `get_path` {src:scripts/search/config.py:22}.
 - Routing file `scripts/search/routing.yaml`, next to this module {src:scripts/search/config.py:25}.
 - Outside packages: `yaml` (optional, loaded only when the routing file exists) {src:scripts/search/config.py:161} and `chromadb` {src:scripts/search/config.py:242}.
+- When the module loads it also sets `SENTENCE_TRANSFORMERS_HOME` to `<state>/cache/models` unless it is already set; with no state folder it leaves the library default alone {src:scripts/search/config.py}.
 - Environment variables read when the module loads: `TOLLGATE_EMBED_MODEL` {src:scripts/search/config.py:56}, `TOLLGATE_RERANK_MODEL` {src:scripts/search/config.py:57}, `TOLLGATE_CONTEXT_PROVIDER` {src:scripts/search/config.py:110}, `TOLLGATE_CONTEXT_MODEL` {src:scripts/search/config.py:111}, `TOLLGATE_OLLAMA_MODEL` {src:scripts/search/config.py:113}, `TOLLGATE_OLLAMA_URL` {src:scripts/search/config.py:114}. Read when a function runs: `TOLLGATE_INDEX_SKIP` {src:scripts/search/config.py:148}. Only the names are stored here, and read by the callers: `TOLLGATE_EMBEDDER` {src:scripts/search/config.py:59}, `TOLLGATE_EMBED_QUERY_PROMPT` {src:scripts/search/config.py:62}, `TOLLGATE_EMBED_TRUST_REMOTE_CODE` {src:scripts/search/config.py:64}, `TOLLGATE_RERANK` {src:scripts/search/config.py:65}.
 
 **Used by.**

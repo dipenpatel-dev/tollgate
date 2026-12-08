@@ -35,7 +35,7 @@ This is a Claude Code PostToolUse hook for the Read tool. When Claude reads a fi
 - Standard library: `json`, `os`, `sys`.
 - `read_guard_common` (no doc yet): imported inside `main`, not at the top of the file {src:hooks/post-tool-read-record.py:23-24}. It supplies `guard_pattern`, `normalize` and `read_log_path` {src:hooks/read_guard_common.py:30} {src:hooks/read_guard_common.py:59} {src:hooks/read_guard_common.py:65}. [[read_guard_common]] (no doc yet)
 - Environment variables read through that module: `GUARD_REGEX` {src:hooks/read_guard_common.py:32}, `TOLLGATE_STATE_DIR` {src:hooks/read_guard_common.py:55}, `TOLLGATE_HOME` {src:hooks/read_guard_common.py:37}, and `HOME` through `~` expansion {src:hooks/read_guard_common.py:56}.
-- When `TOLLGATE_HOME` is set, the state folder comes from `core.paths` under `$TOLLGATE_HOME/scripts` {src:hooks/read_guard_common.py:40-45}. There a `state` line in the paths file wins, then `TOLLGATE_STATE_DIR`, then `~/.tollgate/state` {src:scripts/core/paths.py:126-127} {src:scripts/core/paths.py:103-105}.
+- When `TOLLGATE_HOME` is set, the state folder comes from `core.paths` under `$TOLLGATE_HOME/scripts` {src:hooks/read_guard_common.py:40-45}. There a `state` line in the paths file wins, then `TOLLGATE_STATE_DIR`. With neither, the hook records nothing {src:scripts/core/paths.py:126-127} {src:scripts/core/paths.py:103-105}.
 
 **Used by.**
 - Product code: `settings.json` runs it after every Read (matcher `Read`) and sets no `onFailure` {src:settings.json:218-225}. The log it writes is read by `hooks/pre-tool-write-require-read.py` {src:hooks/read_guard_common.py:10} (no doc yet: [[pre-tool-write-require-read]]).

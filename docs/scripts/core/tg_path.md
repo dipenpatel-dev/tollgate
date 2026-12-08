@@ -52,7 +52,7 @@ Tests: {src:tests/scripts/core/test_paths.py:23} {src:tests/scripts/cron/test_cr
 
 - Exactly one argument is required. Otherwise it writes `usage: tg_path <name>` and exits 2 {src:scripts/core/tg_path:19-21}.
 - It prints `get_path(name)` followed by a newline and exits 0 {src:scripts/core/tg_path:23} {src:scripts/core/tg_path:30}.
-- A `NotSetUp` error writes the error text to stderr and exits 1 {src:scripts/core/tg_path:24-26}.
+- A `NotSetUp` error writes the error text to stderr and exits 1 {src:scripts/core/tg_path:24-26}. For `state`, with `TOLLGATE_STATE_DIR` unset, the text starts `not set up`: there is no home folder default any more.
 - An unknown name (a `KeyError`) writes `not set up: unknown name <name>` to stderr and exits 1 {src:scripts/core/tg_path:27-29}. Unknown names therefore share exit code 1 and the words "not set up" with the unset case; callers cannot tell them apart by exit code.
 - The `__main__` guard exits with the return value of `main` {src:scripts/core/tg_path:33-34}.
 

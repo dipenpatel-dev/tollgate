@@ -9,8 +9,10 @@ Run: `bash tests/installer/run.sh`. Every case uses a throwaway home made with `
 | INS-03 | A second install changes no file, adds no settings backup, leaves one shell block and one copy of each hook. The user's model, env, plugins, status line, permissions and own hooks survive both runs. |
 | INS-04 | The config holds the vault folder, initials and ticket prefix as plain `NAME="value"` lines. Fake secrets set in the environment (built at run time) appear nowhere in the config, settings, profile, paths or connectors files. |
 | INS-05 | A settings backup exists and equals the file as it was before the merge. `--restore-settings` brings that state back exactly and keeps a copy of the replaced file. A broken settings file is backed up byte for byte. |
+| CH | `tests/installer/test_code_home.sh` and `test_code_home.py`: the code is copied to `<base>/tollgate-dotfiles` with no `.git` or top level `memory/`, the previous copy is kept, `--rollback` goes back and forward, a git clone or a read-only parent changes nothing. See [code_home](code_home.md). |
+| MS | `tests/installer/test_migrate_state.sh` and `test_migrate_state.py`: an old layout is copied into the state folder without overwriting, memory is linked from both Claude project folders, no old path is left in the wiring, the nightly job and connectors are set up again, the old places are listed as safe to delete. See [migrate_state](migrate_state.md). |
 | MRG | `tests/installer/test_merge_settings.py`: ownership rules, mixed groups, extra fragments, `--set`, `--backup`, `--restore`, file mode, symlinks. |
 
 The old checks t1 to t4 (backup before clean, dry run changes nothing, no secret on a command line) still run first.
 
-The snapshot used for INS-03 leaves out the backup copies the installer makes on purpose (`*.bak.*`, `~/.claude.backup.*`).
+The snapshot used for INS-03 leaves out the backup copies the installer makes on purpose (`*.bak.*`, the `backups` folder of the state folder).

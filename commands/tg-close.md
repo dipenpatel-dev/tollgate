@@ -6,7 +6,7 @@
 Run at the end of every work block - even short ones.
 
 **Vault:** `{vault}/`
-**Dotfiles:** `$CLAUDE_DOTFILES/`
+**Dotfiles:** read only. Changes are proposed in a note, never made here.
 
 ---
 
@@ -27,7 +27,7 @@ CLOSE CHECKLIST
   [ ] Memory    - corrections + validations drafted → memory files
   [ ] Health    - dead link delta + vault health check
   ─── PAUSE - review session log entry; confirm or adjust ───────────────────────
-  [ ] Dotfiles  - baseline check; print the commit text if changed
+  [ ] Dotfiles  - baseline check; write a change note if one is needed
   [ ] Commit    - write all vault files + security scan; print the commit text for the user
 ```
 
@@ -242,19 +242,17 @@ Examples:
 - A Databricks/Unity Catalog pattern → `commands/tg-dev.md`
 - A skill step that was missing or wrong → the relevant skill file
 
-If yes - make the edit, then check what changed (read only):
-```bash
-git -C $CLAUDE_DOTFILES status
-```
+If yes, do not edit Tollgate. The code folder is read only. Write the proposed change to
+`$TOLLGATE_KNOWLEDGE/00-landing/tollgate-change-YYYY-MM-DD-<topic>.md`. The note holds:
+1. The file to change.
+2. The reason, in one or two sentences.
+3. The exact new text.
 
-Do not commit or push. Print the commit text for the user to run:
-```
-git -C $CLAUDE_DOTFILES add -A
-git -C $CLAUDE_DOTFILES commit -m "chore(skills): [what changed and why]"
-```
+Tell the user to apply it in their own working copy of Tollgate, on a branch. Never edit
+`$TOLLGATE_HOME` or `$CLAUDE_DOTFILES`, and never run git against them.
 
-**This runs every /tg-close without exception.** Even if nothing changed, run `status`
-to confirm the working tree is clean.
+**This runs every /tg-close without exception.** Even if nothing changed, say so in one line:
+no Tollgate change proposed.
 
 ---
 
@@ -296,7 +294,7 @@ Checklist:     Review ✓ | Log ✓ | Vault ✓ | Memory ✓ | Health ✓ | Dotf
 Session log:   {landing}/session-log.md updated
 Vault entries: [list of files written, or "none"]
 Memory:        [list of memory files written, or "none"]
-Dotfiles:      [commit text printed / nothing to commit]
+Dotfiles:      [change note written to {landing} / no change proposed]
 Vault commit:  [none: files listed / local or remote: commit text printed / nothing written]
 
 Next session:
@@ -360,6 +358,6 @@ The fallback `/tg-start` block is the floor - even when the chain has no obvious
 - Items 6–7 run automatically after pause confirmation
 - Only create vault entries for genuine signal
 - PHI never enters vault, memory files, session log, or commit messages
-- Never skip the dotfiles check - a clean tree is a confirmed state
+- Never skip the dotfiles check - "no change proposed" is a confirmed state
 - All git commands use `-C /full/path` - never `cd` + git
 - Step 7 always ends with a next-session starter prompt - no exceptions; the close-then-restart-with-context habit prevents drift

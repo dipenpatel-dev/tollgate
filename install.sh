@@ -1103,7 +1103,7 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
       echo "    - Modified skills: new installed, old saved to $BACKUP_DIR for manual review"
     [ "${#CUSTOM_SKILLS[@]}" -gt 0 ] && \
       echo "    - Custom skills: left where they are in ~/.claude/commands"
-    echo "    - Memory files: left where they are (never copied into this repo)"
+    echo "    - Memory files: copied once into the state folder's memory folder; the originals stay where they are"
     echo ""
     read -rp "  Proceed with this migration plan? [Y/n]: " _confirm
     echo ""

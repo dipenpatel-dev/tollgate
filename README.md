@@ -75,7 +75,6 @@ treeView-beta
         hooks/ ## guardrails
         scripts/ ## vault search (scripts/search), path loader, state and cron tools
         standards/ ## writing and code rules
-        memory/ ## feedback that accumulates
         templates/
         cursor-rules/ ## second review policy
         installer/

@@ -306,7 +306,7 @@ Before writing or changing code, read `$CLAUDE_DOTFILES/standards/coding-standar
 |---|---|
 | `/tg-start` | Beginning of every session: ticket sync, vault health, blockers |
 | `/tg-save` | Mid-session checkpoint: snapshot current state without closing the session |
-| `/tg-close` | End of every work block: session log, memory, dotfiles update, prints the vault commit text |
+| `/tg-close` | End of every work block: session log, memory, a Tollgate change note when one is needed, prints the vault commit text |
 
 ### Daily work
 | Skill | When |

@@ -31,18 +31,19 @@ Merges the repo `settings.json` template into the user's `~/.claude/settings.jso
 Command line:
 
 ```text
-merge_settings.py [--backup] [--set KEY=VALUE]... [--template FILE]... [--manifest FILE]
+merge_settings.py [--backup] [--backup-dir DIR] [--set KEY=VALUE]... [--template FILE]... [--manifest FILE]
                   TEMPLATE TARGET REPO_DIR VAULT_DIR SCRIPTS_DIR CODE_DIR
-merge_settings.py --restore TARGET [BACKUP_FILE]
+merge_settings.py [--backup-dir DIR] --restore TARGET [BACKUP_FILE]
 merge_settings.py --uninstall --manifest FILE [--backup] TARGET
 ```
 
 There is no skill prefix argument any more: commands have the fixed `tg-` names. {src:installer/merge_settings.py:9}
 
-- `--set KEY=VALUE` (repeatable): adds the value to the `env` block and also fills `$KEY` in the template. The installer uses it for `TOLLGATE_INITIALS`, `TOLLGATE_TICKET_PREFIX`, `TOLLGATE_HOME`, `TOLLGATE_PATHS`, `TOLLGATE_CONNECTORS`, and `TOLLGATE_PYTHON` when a venv exists. {src:install.sh:1768} {src:install.sh:1771}
+- `--set KEY=VALUE` (repeatable): adds the value to the `env` block and also fills `$KEY` in the template. The installer uses it for `TOLLGATE_INITIALS`, `TOLLGATE_TICKET_PREFIX`, `TOLLGATE_HOME`, `TOLLGATE_PATHS`, `TOLLGATE_CONNECTORS`, `TOLLGATE_STATE_DIR`, and `TOLLGATE_PYTHON` when a venv exists. {src:install.sh:1768} {src:install.sh:1771}
 - `--template FILE` (repeatable): another repo settings fragment, folded into the template before the merge. Hook groups are added without duplicates, list permissions are unioned, env keys are overlaid, and any other key is added only when the base lacks it. {src:installer/merge_settings.py:156}
 - `--manifest FILE`: the owned entries manifest. The merge removes entries it added earlier that the template no longer has, then writes the new list of what it owns. {src:installer/merge_settings.py:421} {src:installer/merge_settings.py:423}
 - `--backup`: when the file exists and the merge would change it, copy it to `settings.json.bak.<time>` first. When the merge changes nothing, nothing is written and no backup is made. Only the newest 3 `settings.json.bak.*` files are kept. {src:installer/merge_settings.py:427} {src:installer/merge_settings.py:424} {src:installer/merge_settings.py:73} {src:installer/merge_settings.py:302}
+- `--backup-dir DIR`: write the backups to `DIR/settings.json.bak.<time>` instead of beside the settings file, prune there, and make `--restore` look in `DIR` first, then beside the file. The installer passes `<state>/backups/files`. {src:installer/merge_settings.py:297-330}
 - `--restore`: copy the newest `settings.json.bak.*` (or the named file) back. The file it replaces is kept as `settings.json.before-restore.<time>`. Exit 1 when there is no backup. {src:installer/merge_settings.py:312} {src:installer/merge_settings.py:325}
 - `--uninstall`: remove every entry the manifest lists from the settings file and keep the user's own. With `--backup` the file is copied first. With no manifest, or when no listed entry is present, nothing is written and the exit code is 0. {src:installer/merge_settings.py:362} {src:installer/merge_settings.py:364} {src:installer/merge_settings.py:369}
 - Wrong number of positional arguments: it prints the usage line and returns 2. {src:installer/merge_settings.py:404}

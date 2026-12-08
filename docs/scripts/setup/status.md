@@ -19,7 +19,7 @@ A read only status of the optional parts: Jira, vault search and the nightly ind
 
 ## Behavior
 
-Command line: `python3 status.py [--config FILE] [--manifest FILE] [--only jira]`. By default it prints exactly three lines, `jira: <state>`, `search: <state>` and `nightly: <state>`. `--only jira` prints the Jira word alone. Any state exits 0. Bad arguments exit 2.
+Command line: `python3 status.py [--config FILE] [--manifest FILE] [--only jira]`. By default it prints exactly three lines, `jira: <state>`, `search: <state>` and `nightly: <state>`. `--only jira` prints the Jira word alone. Any state exits 0. With no `--manifest` and no state folder (`TOLLGATE_STATE_DIR` unset) it prints `not set up` and exits 1. Bad arguments exit 2.
 
 | Line | States |
 |---|---|
@@ -27,7 +27,7 @@ Command line: `python3 status.py [--config FILE] [--manifest FILE] [--only jira]
 | `search` | `set up` when both `<state folder>/venv` and the vault index folder exist. `not set up` when either is absent. `unknown` when the paths cannot be resolved |
 | `nightly` | `set up` when the manifest `cron` list holds `nightly-index`. `not set up` when the manifest or entry is absent. `unknown` when the manifest cannot be read or parsed, or `cron` is not a list |
 
-The two default file paths come from `claude_config_file()` and `install_manifest_file()` in `scripts/core/paths.py`.
+The two default file paths come from `claude_config_file()` and `install_manifest_file()` in `scripts/core/paths.py`. The manifest default is `<state>/config/manifest.json`.
 
 ## Limits
 

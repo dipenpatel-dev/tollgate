@@ -32,7 +32,7 @@ Takes a dated snapshot of the search index so a bad rebuild can be undone. It ke
 
 **Depends on.**
 - `scripts/core/tg_path`, called twice to find the index folder and the output folder; either failure prints "not set up" and exits 2 {src:scripts/state/backup_index.sh:19-22}. Page: [[tg_path]] and [tg_path](../core/tg_path.md).
-- The logical names `index` and `output` come from the path loader {src:scripts/core/paths.py:42} {src:scripts/core/paths.py:54}. By default `output` sits inside the vault and `index` inside `~/.tollgate` {src:scripts/core/paths.py:101-102} {src:scripts/core/paths.py:106-107}.
+- The logical names `index` and `output` come from the path loader {src:scripts/core/paths.py:42} {src:scripts/core/paths.py:54}. By default `output` sits inside the vault and `index` inside the state folder {src:scripts/core/paths.py:101-102} {src:scripts/core/paths.py:108-109}.
 - Commands: `date`, `mkdir`, `cp`, `du`, `cut`, `find`, `ls`, `wc`, `tr`, `sort`, `head`, `rm`, `basename`, `python3` (used to count cache entries) {src:scripts/state/backup_index.sh:74}.
 - Files: `$INDEX_DIR/context_cache.json` {src:scripts/state/backup_index.sh:70} and any `chroma.sqlite3` under the index folder {src:scripts/state/backup_index.sh:59}.
 

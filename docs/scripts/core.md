@@ -10,7 +10,7 @@ How it decides, in order:
 
 1. The paths file named by `TOLLGATE_PATHS`. Simple `name: path` lines; a line with an empty value is dropped, and a later duplicate line replaces an earlier one. `~` and `$VARS` are expanded. {src:scripts/core/paths.py:72} {src:scripts/core/paths.py:88-89} {src:scripts/core/paths.py:60}
 2. For the vault only, `TOLLGATE_KNOWLEDGE`. {src:scripts/core/paths.py:128-131}
-3. A default for the name: a folder inside the vault, a folder in the Tollgate home (`~/.tollgate`), or an environment variable. {src:scripts/core/paths.py:101-112}
+3. A default for the name: a folder inside the vault, a folder inside the state folder (`TOLLGATE_STATE_DIR`), or an environment variable. There is no home folder fallback. {src:scripts/core/paths.py:101-112}
 4. If none answers, it raises `NotSetUp`. {src:scripts/core/paths.py:100} {src:scripts/core/paths.py:115}
 
 The vault layout comes from one table, `LAYOUT`, in `paths.py`. Every script, hook and the installer takes folder names from it, or from a paths-file line of the same name. {src:scripts/core/paths.py:29-32}
@@ -26,12 +26,12 @@ The vault layout comes from one table, `LAYOUT`, in `paths.py`. Every script, ho
 | `conversations` | `05-conversations` inside the vault {src:scripts/core/paths.py:38} |
 | `chat_threads` | `06-chat-threads` inside the vault {src:scripts/core/paths.py:39} |
 | `reference` | `08-reference` inside the vault {src:scripts/core/paths.py:40} |
-| `memory`, `output` | `memory` and `output` inside the vault {src:scripts/core/paths.py:41-42} |
+| `output` | `output` inside the vault {src:scripts/core/paths.py:41-42} |
 | `meetings` | `meetings` inside the vault {src:scripts/core/paths.py:50} |
 | `references` | `references` inside the vault. The installer writes a `references:` line pointing at the `-library` folder, so it normally lives outside the vault {src:scripts/core/paths.py:50} {src:install.sh:945-946} |
 | `standards` | no default. Unset means the optional standards search collection is off {src:scripts/core/paths.py:113-115} |
-| `state` | `$TOLLGATE_STATE_DIR`, else `state` in the Tollgate home {src:scripts/core/paths.py:103-105} |
-| `cache`, `logs`, `index` | in the Tollgate home {src:scripts/core/paths.py:51-55} {src:scripts/core/paths.py:106-107} |
+| `state` | `$TOLLGATE_STATE_DIR` (no default; `NotSetUp` if unset) {src:scripts/core/paths.py:100-107} |
+| `cache`, `logs`, `index`, `memory` | the folder of that name inside the state folder {src:scripts/core/paths.py:51-55} {src:scripts/core/paths.py:108-109} |
 | `repos` | `$TOLLGATE_CODE_DIR` (`NotSetUp` if unset) {src:scripts/core/paths.py:108-112} |
 
 Example: `echo "output: ~/notes/out" > "$TOLLGATE_PATHS"`, then `tg_path output` prints the expanded path.
