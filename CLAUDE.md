@@ -68,7 +68,7 @@ If a request seems off, contradicts something established, or has a risk not yet
 When a Databricks or Unity Catalog concept appears in the work:
 - Explain it briefly in context (one paragraph, plain language)
 - Don't assume platform-specific behavior is known. Explain it.
-- Add significant concepts to the vault (`01-system-map/databricks-learning/`) via `/tg-explore`
+- Add significant concepts to the vault (`01-system-map/platform-learning/`) via `/tg-explore`
 
 ### Be direct
 No filler. No flattery. No "Great question!" No padding. Say what needs to be said.
@@ -372,7 +372,7 @@ Recommended folder structure:
     pipelines/            <- PIPELINE-NAME.md (one file per pipeline)
     architecture/         <- how things connect at the system level
     data-model/           <- schemas, Unity Catalog, Bronze/Silver layers
-    databricks-learning/  <- Databricks concepts explained in context
+    platform-learning/    <- Databricks concepts explained in context
 02-tickets/
     JIRA-ID/
         JIRA-ID-state.md              <- handoff state, updated by every skill

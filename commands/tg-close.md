@@ -1,6 +1,6 @@
 # /tg-close - Session Closer
 
-**Folders:** `{vault}`, `{landing}`, `{system_map}`, `{tickets}`, `{knowledge}`, `{conversations}` name vault folders. Look each one up when the command runs with `$TOLLGATE_HOME/scripts/core/tg_path <name>` (for example `$TOLLGATE_HOME/scripts/core/tg_path tickets`). If it prints `not set up`, stop and tell the user to run setup. `{ticket}` means the folder of one ticket: look it up when the command runs with `$TOLLGATE_HOME/scripts/core/tg_ticket_dir <KEY>` (it prints the folder, flat or under its prefix folder). If it exits 1 with `not found`, that ticket has no folder: say so and stop, unless this command's own steps create the ticket folder.
+**Folders:** `{vault}`, `{landing}`, `{system_map}`, `{tickets}`, `{knowledge}`, `{conversations}` name vault folders, and `{memory}` names the memory folder. Look each one up when the command runs with `$TOLLGATE_HOME/scripts/core/tg_path <name>` (for example `$TOLLGATE_HOME/scripts/core/tg_path tickets`). If it prints `not set up`, stop and tell the user to run setup. `{ticket}` means the folder of one ticket: look it up when the command runs with `$TOLLGATE_HOME/scripts/core/tg_ticket_dir <KEY>` (it prints the folder, flat or under its prefix folder). If it exits 1 with `not found`, that ticket has no folder: say so and stop, unless this command's own steps create the ticket folder.
 
 **Role:** Capture what happened, compound knowledge, update the system, close the loop.
 Run at the end of every work block - even short ones.
@@ -183,7 +183,7 @@ Scan the session for corrections and validations.
 - WHAT the choice was, WHY it was non-obvious, that it should be repeated
 
 Draft each as a memory file for
-`~/.claude/projects/[your-project-hash]/memory/`:
+the memory folder `{memory}`, found with `$TOLLGATE_HOME/scripts/core/tg_path memory`:
 
 ```
 ---

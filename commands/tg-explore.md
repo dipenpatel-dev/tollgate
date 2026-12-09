@@ -121,7 +121,7 @@ Tags: #system-map #[area]
 ```
 
 ### Databricks Learning (if new concepts encountered)
-Create or update `{system_map}/databricks-learning/[concept].md`:
+Create or update `{system_map}/platform-learning/[concept].md`:
 
 ```markdown
 # [Concept Name]

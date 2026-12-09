@@ -45,8 +45,8 @@ HELP="$(env -i HOME="$WORK" PATH="$PATH" /bin/bash "$ROOT/install.sh" --help)" \
 check "no /start command in the three pages or install.sh" \
     "$(grep -nE '(^|[^A-Za-z0-9_./}-])/start([^A-Za-z0-9_/-]|$)' "${PAGES[@]}" "$ROOT/install.sh" | cut -c1-120)"
 
-check "setup.md names the five add-on flags" \
-    "$(missing "$SETUP" --advanced '--add jira' --replace-claude-md --with-venv --with-cron)"
+check "setup.md names the six add-on flags" \
+    "$(missing "$SETUP" --advanced '--add jira' --replace-claude-md --replace-commands --with-venv --with-cron)"
 
 check "setup.md holds the optional Claude check" \
     "$(missing "$SETUP" '## Check with Claude before installing (optional)' 'not a guarantee' \
