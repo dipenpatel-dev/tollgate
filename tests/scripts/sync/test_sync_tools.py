@@ -8,6 +8,7 @@ Purpose: Prove each sync tool writes only into the folders the path loader retur
 sweep never opens the index without --yes, and that the real state is unchanged.
 Change log:
   - First version.
+  - TG-5: the index folder is under the state folder, not the old dot folder in home.
   - Added a test that the real index step writes the build_index chunk fields.
 """
 import contextlib
@@ -214,7 +215,7 @@ class SweepTests(unittest.TestCase):
                 proc = run([str(SYNC / "sweep")], env)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(tree_files(env["TOLLGATE_KNOWLEDGE"]), before)
-            self.assertFalse((pathlib.Path(home) / ".tollgate" / "index").exists())
+            self.assertFalse((pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "index").exists())
 
 
 class LintAndConversations(unittest.TestCase):

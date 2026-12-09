@@ -3,8 +3,9 @@ module_name: test_python_choice.py
 description: Which python rebuild.sh and nightly_index.sh run: TOLLGATE_PYTHON, then the state folder venv, then python3.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.0.1
 change_log:
+  1.0.1: TG-5. State, logs and probe files are under the state folder, not the old dot folder in home.
   1.0.0: Initial version.
 """
 import os
@@ -43,7 +44,7 @@ class PythonChoice(unittest.TestCase):
     def nightly_log(self):
         proc = subprocess.run(["bash", str(CRON), "--skip-index"], capture_output=True, text=True,
                               env=self.env, timeout=120)
-        logs = list((pathlib.Path(self.home) / ".tollgate" / "logs" / "nightly").glob("*.log"))
+        logs = list((pathlib.Path(self.env["TOLLGATE_STATE_DIR"]) / "logs" / "nightly").glob("*.log"))
         self.assertTrue(logs, proc.stdout + proc.stderr)
         return logs[0].read_text()
 

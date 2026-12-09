@@ -3,8 +3,9 @@ module_name: test_paths.py
 description: Tests for the path loader and the tg_path command.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 change_log:
+  1.1.0: TG-5. State, cache, logs, index and memory resolve under TOLLGATE_STATE_DIR; no state means NotSetUp.
   1.0.0: Initial test.
 """
 import os
@@ -56,17 +57,82 @@ class LoaderDefaults(unittest.TestCase):
                 self.assertEqual(paths.get_path("references"), vault / "references")
                 self.assertEqual(paths.get_path("state"), pathlib.Path(env["TOLLGATE_STATE_DIR"]))
                 self.assertEqual(paths.get_path("repos"), pathlib.Path(env["TOLLGATE_CODE_DIR"]))
-                base = pathlib.Path(home) / ".tollgate"
+                base = pathlib.Path(env["TOLLGATE_STATE_DIR"])
                 self.assertEqual(paths.get_path("cache"), base / "cache")
                 self.assertEqual(paths.get_path("logs"), base / "logs")
                 self.assertEqual(paths.get_path("index"), base / "index")
+                self.assertEqual(paths.get_path("memory"), base / "memory")
 
-    def test_state_default_without_env(self):
+    def test_state_without_env_is_not_set_up(self):
         with throwaway_home() as (home, env):
             env.pop("TOLLGATE_STATE_DIR")
+            env.pop("TOLLGATE_PATHS")
             with with_env(env):
-                self.assertEqual(paths.get_path("state"),
-                                 pathlib.Path(home) / ".tollgate" / "state")
+                for name in ("state", "cache", "logs", "index", "memory"):
+                    with self.assertRaises(paths.NotSetUp) as ctx:
+                        paths.get_path(name)
+                    self.assertEqual(str(ctx.exception), "not set up: TOLLGATE_STATE_DIR is not set")
+            self.assertFalse(os.path.exists(os.path.join(home, ".tollgate")))
+
+    def test_cli_state_without_env_says_not_set_up(self):
+        with throwaway_home() as (home, env):
+            env.pop("TOLLGATE_STATE_DIR")
+            env.pop("TOLLGATE_PATHS")
+            proc = run_cli(env, "state")
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("not set up: TOLLGATE_STATE_DIR is not set", proc.stderr + proc.stdout)
+            self.assertFalse(os.path.exists(os.path.join(home, ".tollgate")))
+
+    def test_state_children_follow_the_state_dir(self):
+        with throwaway_home() as (home, env):
+            env["TOLLGATE_STATE_DIR"] = os.path.join(home, "elsewhere", "st")
+            env.pop("TOLLGATE_PATHS")
+            with with_env(env):
+                base = pathlib.Path(home) / "elsewhere" / "st"
+                self.assertEqual(paths.get_path("state"), base)
+                for name in ("cache", "logs", "index", "memory"):
+                    self.assertEqual(paths.get_path(name), base / name)
+
+    def test_a_paths_file_line_wins_for_a_state_child(self):
+        with throwaway_home() as (home, env):
+            pathlib.Path(env["TOLLGATE_PATHS"]).write_text(
+                "memory: %s/mem\ncache: %s/c\n" % (home, home))
+            with with_env(env):
+                self.assertEqual(paths.get_path("memory"), pathlib.Path(home) / "mem")
+                self.assertEqual(paths.get_path("cache"), pathlib.Path(home) / "c")
+                self.assertEqual(paths.get_path("logs"), pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "logs")
+
+    def test_memory_is_not_a_vault_folder(self):
+        self.assertNotIn("memory", paths.LAYOUT)
+        self.assertNotIn("memory", paths.layout_dirs())
+        self.assertIn("memory", paths.NAMES)
+        self.assertEqual(paths.NAMES.index("memory"), paths.NAMES.index("index") + 1)
+        with self.assertRaises(KeyError):
+            paths.folder_name("memory")
+
+    def test_search_config_points_the_model_cache_at_the_state_folder(self):
+        code = "import sys; sys.path.insert(0, %r); import config, os; print(os.environ.get('SENTENCE_TRANSFORMERS_HOME', 'unset'))" % str(REPO / "scripts" / "search")
+        with throwaway_home() as (home, env):
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout.strip(), os.path.join(env["TOLLGATE_STATE_DIR"], "cache", "models"))
+            env.pop("TOLLGATE_STATE_DIR")
+            env.pop("TOLLGATE_PATHS")
+            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
+            self.assertEqual(proc.stdout.strip(), "unset", proc.stderr)
+            self.assertFalse(os.path.exists(os.path.join(home, ".tollgate")))
+
+    def test_install_manifest_file_follows_the_state_dir(self):
+        with throwaway_home() as (home, env):
+            with with_env(env):
+                self.assertEqual(paths.install_manifest_file(),
+                                 pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "config" / "manifest.json")
+            env.pop("TOLLGATE_STATE_DIR")
+            env.pop("TOLLGATE_PATHS")
+            with with_env(env):
+                with self.assertRaises(paths.NotSetUp):
+                    paths.install_manifest_file()
 
     def test_get_all_lists_names(self):
         with throwaway_home() as (home, env):

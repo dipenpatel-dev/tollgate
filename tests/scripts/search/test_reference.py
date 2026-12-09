@@ -3,8 +3,9 @@ module_name: test_reference.py
 description: reference_add.py and reference_query.py: tags, situation to tag map, no match, not set up, no network.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.0.1
 change_log:
+  1.0.1: TG-5. State, logs and probe files are under the state folder, not the old dot folder in home.
   1.0.0: Initial version. Documents are synthetic and name nothing real.
 """
 import pathlib
@@ -62,7 +63,7 @@ class ReferenceStore(unittest.TestCase):
     def test_situation_maps_to_tags_from_references_yaml(self):
         self.add("design", "design")
         self.add("security", "security")
-        write(pathlib.Path(self.home) / ".tollgate" / "references.yaml",
+        write(pathlib.Path(self.env["TOLLGATE_PATHS"]).parent / "references.yaml",
               "# situation to tag map\ndev_implement: [security]\nspec_define: [design]\n")
         out = self.query("--query", "credential key secret store", "--situation", "dev_implement", "--top", "3")
         self.assertIn("secrets.md", out.stdout)
@@ -156,7 +157,7 @@ class ReferenceStore(unittest.TestCase):
     def test_tag_filter_finds_a_library_file_once(self):
         lib = self.make_library()
         self.assertEqual(run_script("reference_add.py", [str(lib), "--tag", "design"], self.env).returncode, 0)
-        write(pathlib.Path(self.home) / ".tollgate" / "references.yaml", "arch_design: [design]\n")
+        write(pathlib.Path(self.env["TOLLGATE_PATHS"]).parent / "references.yaml", "arch_design: [design]\n")
         import build_index
         with in_env(self.env):
             build_index.build(embedder_name="hash")

@@ -80,7 +80,7 @@ That last line is for a setup Tollgate has not installed before. On an update of
 
 | | Migrate | Clean |
 |---|---|---|
-| Existing memory files | Left where they are. Nothing is copied into the repo. A memory folder at the link path is moved aside as `memory.bak.<time>` | Lost from `~/.claude` (backup only) |
+| Existing memory files | Copied into `<state>/memory` (never overwritten). The old folders are left where they are. A real memory folder at a link path is moved whole into `<state>/backups/files` | Lost from `~/.claude` (backup only) |
 | Custom command files | Left where they are in `~/.claude/commands`. An update never removes them | Lost (backup only) |
 | Standard commands | Replaced with the new `tg-*` versions | Installed fresh |
 | Knowledge vault | Kept at existing path | Not touched: it lives outside `~/.claude`. The old path is offered as the default |
@@ -98,7 +98,7 @@ Replace your CLAUDE.md? A backup is made first. [y/N]
 
 Only `y` or `yes` replaces it. Any other answer, Enter included, stops with exit 1 and changes nothing. An unattended run does not ask: it stops the same way unless you pass `--replace-claude-md`. That flag approves the replacement without a question. A `--dry-run` only prints that it would ask.
 
-Tollgate counts the file as its own only when it is a regular file whose SHA-256 equals the one in `~/.claude/tollgate/claude-md.sha256`. So an install made before this record existed is asked once. A file you edited is kept, as described above. A symbolic link, dangling or not, is never counted as Tollgate's. On approval, the file or the link itself is moved to `~/.claude/CLAUDE.md.pre-tollgate.<time>`. In clean mode the same name is left in the emptied `~/.claude` after the wipe. A link's target is not written, and the new `CLAUDE.md` is a regular file. The installer never prunes that copy.
+Tollgate counts the file as its own only when it is a regular file whose SHA-256 equals the one in `<state>/config/claude-md.sha256`. So an install made before this record existed is asked once. A file you edited is kept, as described above. A symbolic link, dangling or not, is never counted as Tollgate's. On approval, the file or the link itself is moved to `~/.claude/CLAUDE.md.pre-tollgate.<time>`. In clean mode the same name is left in the emptied `~/.claude` after the wipe. A link's target is not written, and the new `CLAUDE.md` is a regular file. The installer never prunes that copy.
 
 **The migration analysis (advanced mode):**
 
@@ -121,28 +121,28 @@ Migration plan:
   - All standard skills: install new versions
   - Modified skills: new installed, old saved to backup for manual review
   - Custom skills: left where they are in ~/.claude/commands
-  - Memory files: left where they are (never copied into this repo)
+  - Memory files: copied once into the state folder's memory folder; the originals stay where they are
 ```
 
 You confirm the plan before anything changes.
 
 **The backup:**
 
-The installer copies the whole `~/.claude/` to `~/.claude.backup.{timestamp}` and compares the file counts on a first install over an existing setup, and on a clean start. A link inside `~/.claude` that points nowhere is copied as a link and does not make the copy fail. If the copy still fails, the run removes only the partial copy it made, changes nothing else, says nothing was changed and exits 1. It says the setup was backed up only after a copy succeeds. If you have a good full copy, this restores the files in it:
+The installer copies the whole `~/.claude/` to `<state>/backups/claude/{timestamp}` and compares the file counts on a first install over an existing setup, and on a clean start. A link inside `~/.claude` that points nowhere is copied as a link and does not make the copy fail. If the copy still fails, the run removes only the partial copy it made, changes nothing else, says nothing was changed and exits 1. It says the setup was backed up only after a copy succeeds. If you have a good full copy, this restores the files in it:
 
 ```bash
-cp -r ~/.claude.backup.20260614120000/. ~/.claude/
+cp -r <state>/backups/claude/20260614120000/. ~/.claude/
 ```
 
-An update of an install Tollgate made earlier does not copy the whole folder. It keeps a `<name>.bak.<time>` copy of many of the files it replaces. Not every change has a backup. For example, the saved answers in `~/.claude/tollgate-config` have none, and a symbolic link gets no `.bak` copy (an approved `CLAUDE.md` link is kept under the `pre-tollgate` name). The installer keeps only the newest 3 full copies and the newest 3 `.bak` copies of each file. `settings.json` has its own backups (`./install.sh --restore-settings` puts the newest back).
+An update of an install Tollgate made earlier does not copy the whole folder. It keeps a `<name>.bak.<time>` copy of many of the files it replaces, in `<state>/backups/files`. Not every change has a backup. For example, the saved answers in `<state>/config/tollgate-config` have none, and a symbolic link gets no `.bak` copy (an approved `CLAUDE.md` link is kept under the `pre-tollgate` name). The installer keeps only the newest 3 full copies and the newest 3 `.bak` copies of each file. `settings.json` has its own backups (`./install.sh --restore-settings` puts the newest back).
 
-To remove what Tollgate installed, run `./install.sh --uninstall`. It removes the command files, hooks, permission rules, settings names and scheduled job that Tollgate recorded in `~/.claude/tollgate/manifest.json`, and leaves your own. It leaves these behind:
+To remove what Tollgate installed, run `./install.sh --uninstall`. It removes the command files, hooks, permission rules, settings names and scheduled job that Tollgate recorded in `<state>/config/manifest.json`, and leaves your own. It leaves these behind:
 
 - Service registrations in Claude Code, including one made by `--add jira`
 - The search environment and the search index
 - Keys stored in your OS credential store
-- The record `~/.claude/tollgate/claude-md.sha256`
-- `CLAUDE.md`, `tollgate-config`, `credentials.sh`, the shell profile block, the memory link and your notes
+- The state folder, with its search environment, index, config files (`tollgate-config`, `credentials.sh`) and the record `<state>/config/claude-md.sha256`
+- `CLAUDE.md`, the shell profile block, the memory links and your notes
 
 ---
 
@@ -237,7 +237,7 @@ On a rerun, the code folder question shows the saved value. Enter keeps it, `non
 
 There is no prompt for a command prefix. Commands always install as `tg-*.md`.
 
-**The vault git setting.** The question "How should your vault be saved?" takes one of three answers. It is saved as `vault_git:` in `~/.claude/tollgate/paths.yaml`.
+**The vault git setting.** The question "How should your vault be saved?" takes one of three answers. It is saved as `vault_git:` in `<state>/config/paths.yaml`.
 
 | Answer | What it means |
 |---|---|
@@ -251,11 +251,12 @@ To answer without prompts, pass flags: `./install.sh --non-interactive --vault ~
 
 After answering, the installer:
 
+- Copies Tollgate to `tollgate-dotfiles/` (when it is not already running from there) and creates `tollgate-state/`, which holds your config, memory, search index and backups
 - Creates `tollgate-knowledge/` with all vault subfolders, and `tollgate-scripts/`, `tollgate-code/`, `tollgate-dev/` and `tollgate-library/`
 - Saves your vault git setting, and runs `git init` on the vault only for `local` or `remote`, as described above. An unattended run with no mode given does not run it
 - Copies the command files into `~/.claude/commands/` as `tg-*.md`, with your name and company filled in. In each installed command it also rewrites every `$TOLLGATE_HOME/` to the absolute path of the repo copy, because Claude Code refuses a command holding an unresolved variable before it reads any permission rule {src:install.sh:1303}. The installer refuses a repo path that contains a space, since the rewritten calls hold the path unquoted {src:install.sh:217-222}. See [Install](install.md) and [Variables](variables.md)
-- Writes your identity into `~/.claude/CLAUDE.md` and records its SHA-256 in `~/.claude/tollgate/claude-md.sha256`
-- Merges Tollgate's hooks, permissions and env block into `~/.claude/settings.json` with `installer/merge_settings.py`. Your own hooks, permissions and env entries are kept. What it added is recorded in `~/.claude/tollgate/manifest.json`
+- Writes your identity into `~/.claude/CLAUDE.md` and records its SHA-256 in `<state>/config/claude-md.sha256`
+- Merges Tollgate's hooks, permissions and env block into `~/.claude/settings.json` with `installer/merge_settings.py`. Your own hooks, permissions and env entries are kept. What it added is recorded in `<state>/config/manifest.json`
 - In advanced setup, stores API tokens in the OS credential store (macOS Keychain, Linux Secret Service, or Windows Credential Manager). On Linux without `secret-tool`, the installer refuses to store a token and prints `sudo apt install libsecret-tools`. It never writes a secrets file.
 - In advanced setup, registers the MCP servers you choose at user scope with `claude mcp add --scope user` (stored in `~/.claude.json`). The key based servers run through `npx -y` on exact pinned package versions, not on whatever was published last {src:install.sh:1665} {src:install.sh:1645} {src:install.sh:1646} {src:install.sh:1647}. See [Install](install.md)
 - Adds `$TOLLGATE_KNOWLEDGE`, `$TOLLGATE_MEETINGS`, `$TOLLGATE_SCRIPTS`, `$CLAUDE_DOTFILES` and the other Tollgate names to your shell profile
@@ -327,9 +328,18 @@ Here is the complete picture with `dipen` as the base and `tollgate` as the stem
 │   ├── standards/                   voice, technical, pipeline, coding, skill rules
 │   ├── CLAUDE.md                    behavior rules template
 │   ├── settings.json                hook and permission template
-│   ├── memory/                      feedback memories
+│   ├── templates/                   includes MEMORY.md, the memory index template
 │   ├── install.sh
 │   └── docs/
+│
+├── tollgate-state/                  your config, memory, index and backups; not in git
+│   ├── config/                      paths.yaml, connectors.yaml, tollgate-config, credentials.sh, manifest.json
+│   ├── memory/                      feedback memories, linked from ~/.claude/projects/...
+│   ├── venv/
+│   ├── index/
+│   ├── cache/                       cache/models holds the embedding models
+│   ├── logs/
+│   └── backups/                     files/, claude/, code/
 │
 ├── tollgate-knowledge/              your vault; git only if you chose local or remote
 │   ├── 00-landing/
@@ -355,7 +365,6 @@ Here is the complete picture with `dipen` as the base and `tollgate` as the stem
 │   ├── 06-chat-threads/
 │   ├── 08-reference/
 │   ├── meetings/                    ← $TOLLGATE_MEETINGS points here, made on first sync
-│   ├── memory/
 │   └── output/
 │
 ├── tollgate-code/                   read-only mirror of the repos Claude reads
@@ -367,7 +376,7 @@ Here is the complete picture with `dipen` as the base and `tollgate` as the stem
     └── schema_diff.py
 ```
 
-The vault folder names come from one table in `scripts/core/paths.py`. A line of the same name in `~/.claude/tollgate/paths.yaml` changes a folder name.
+The vault folder names come from one table in `scripts/core/paths.py`. A line of the same name in `<state>/config/paths.yaml` changes a folder name.
 
 The same layout as a tree:
 
@@ -388,19 +397,19 @@ treeView-beta
             "05-conversations"
             "06-chat-threads"
             "08-reference"
-            "memory"
             "output"
         "tollgate-code (read-only mirror)"
         "tollgate-dev (active checkouts)"
         "tollgate-scripts"
         "tollgate-library (epubs and documents)"
-    "~/.claude"
-        "tollgate"
-            "paths.yaml"
-            "connectors.yaml"
-            "manifest.json"
-            "installed-version"
-    "~/.tollgate (default state, venv and search index)"
+        "tollgate-state"
+            "config (paths.yaml, connectors.yaml, manifest.json)"
+            "memory"
+            "venv"
+            "index"
+            "cache"
+            "logs"
+            "backups"
 ```
 
 And what Claude Code reads at runtime:
@@ -408,10 +417,7 @@ And what Claude Code reads at runtime:
 ```
 ~/.claude/
 ├── CLAUDE.md                        your identity written in
-├── credentials.sh                   reads tokens from Keychain at runtime
 ├── settings.json
-├── tollgate-config                  your saved answers (names and folders only)
-├── tollgate/                        paths.yaml, connectors.yaml, manifest.json
 └── commands/
     ├── tg-ticket.md                 /tg-ticket
     ├── tg-spec.md                   /tg-spec
@@ -449,10 +455,9 @@ And what Claude Code reads at runtime:
 | `06-chat-threads/` | Saved chat threads (low search weight) | You, or a chat connector |
 | `08-reference/` | Doc mirrors of your repos, under `repos/`. `/tg-doc-gen` writes the vault copy only when `08-reference/repos/` already exists, and the installer makes `08-reference/` but not `repos/`, so create `repos/` yourself to turn the mirror on {src:commands/tg-doc-gen.md:237} | `/tg-doc-gen` |
 | `meetings/` | Meeting transcripts and summaries (`$TOLLGATE_MEETINGS` points here). Not made at install; the sync script makes it on first run | `/tg-pull-notes` after each meeting |
-| `memory/` | Claude feedback memories for this vault context | `/tg-close` with your approval |
 | `output/` | Files the scripts write for you | Scripts |
 
-Outside the vault: `tollgate-library/` holds epubs and documents. The installer writes `references: <path to tollgate-library>` into the paths file, only if there is no `references:` line yet, and never changes an existing line. Without that line, the `references` folder defaults to `references/` inside the vault. The search index is not in the vault either: it lives in the `index` folder from the paths file, `~/.tollgate/index` by default.
+Outside the vault: `tollgate-library/` holds epubs and documents. The installer writes `references: <path to tollgate-library>` into the paths file, only if there is no `references:` line yet, and never changes an existing line. Without that line, the `references` folder defaults to `references/` inside the vault. The search index is not in the vault either: it lives in the `index` folder from the paths file, `<state>/index` by default.
 
 ---
 
@@ -513,7 +518,8 @@ Every name is listed in [variables](variables.md). The installer sets these:
 | `$TOLLGATE_HOME` | The Tollgate repo. Command files in the repo call `$TOLLGATE_HOME/scripts/...`; the installer writes the absolute repo path in its place in each installed copy | install.sh (shell profile), and the `env` block of settings |
 | `$TOLLGATE_CODE_DIR` | The read only code folder the write guards protect. Empty if you did not set one | install.sh (shell profile), and the `env` block of settings |
 | `$TOLLGATE_INITIALS`, `$TOLLGATE_TICKET_PREFIX` | Your initials and ticket prefix | install.sh (shell profile), and the `env` block of settings |
-| `$TOLLGATE_PATHS`, `$TOLLGATE_CONNECTORS` | `~/.claude/tollgate/paths.yaml` and `connectors.yaml` | install.sh (shell profile), and the `env` block of settings |
+| `$TOLLGATE_STATE_DIR` | `~/Developer/{base}/{stem}-state`. Everything Tollgate keeps: config, memory, venv, index, cache, logs, backups | install.sh (shell profile), and the `env` block of settings |
+| `$TOLLGATE_PATHS`, `$TOLLGATE_CONNECTORS` | `<state>/config/paths.yaml` and `connectors.yaml` | install.sh (shell profile), and the `env` block of settings |
 | `$TOLLGATE_PYTHON` | The Python environment the search tools use, when you chose search | `installer/merge_settings.py`, in the `env` block of `~/.claude/settings.json` |
 
 `{base}` is your base folder name and `{stem}` is the folder stem (`tollgate` for a new install). A command looks up a vault folder when it runs, with `$TOLLGATE_HOME/scripts/core/tg_path <name>`, and the vault git mode with `$TOLLGATE_HOME/scripts/core/tg_vault_git`. It runs search only through `$TOLLGATE_HOME/scripts/search/tg-search`. These are the texts in the repo files; in the installed copy each `$TOLLGATE_HOME/` is already the absolute repo path, so the script does not read the variable when it runs. See [tg_vault_git](scripts/core/tg_vault_git.md) and [tg-search](scripts/search/tg-search.md).
@@ -547,7 +553,7 @@ Each saved script follows the coding standards: type hints, named constants, fil
 | Atlassian OAuth loop | Disconnect in MCP settings and reconnect |
 | Skill commands not found | Run `ls ~/.claude/commands/` and re-run `./install.sh` if no `tg-*.md` files are there |
 | Search says `not set up` | Run `./install.sh --with-venv`. If you never added search, `/tg-start` reports it as a skip |
-| A command prints the wrong vault git lines | Run `$TOLLGATE_HOME/scripts/core/tg_vault_git`. To change it, edit the `vault_git:` line in `~/.claude/tollgate/paths.yaml` to `none`, `local` or `remote` |
+| A command prints the wrong vault git lines | Run `$TOLLGATE_HOME/scripts/core/tg_vault_git`. To change it, edit the `vault_git:` line in `<state>/config/paths.yaml` to `none`, `local` or `remote` |
 | Installer stops with `Tollgate needs Python 3.12 or newer` | Put a Python 3.12 folder first on `PATH` so `python3 --version` prints 3.12 or newer, then re-run. Steps per system are in [Prerequisites](prerequisites.md) {src:install.sh:178} {src:install.sh:179} |
 | Installer warns Claude Code is older than 2.1.295 | Upgrade Claude Code and re-run `./install.sh`. Until then a hook that cannot start lets the action through |
 | `settings.local.json` was committed | Run `git rm --cached settings.local.json`, add to `.gitignore`, rotate exposed tokens |
@@ -560,10 +566,10 @@ Each saved script follows the coding standards: type hints, named constants, fil
 These steps are for a machine where the new installer has run, after this change is merged. "Dated before the run" means the copy made by the first run of the new installer or older. A copy may not exist, and only the newest 3 `.bak` copies of a file are kept.
 
 1. In the repo, run `git revert -m 1 <merge commit>`, then `./install.sh` (the earlier installer).
-2. Settings: pick the `~/.claude/settings.json.bak.<time>` dated before the first new run and copy it over `settings.json`. `--restore-settings` takes only the newest, which may be too new.
+2. Settings: pick the `settings.json.bak.<time>` in `<state>/backups/files` (older runs left it in `~/.claude`) dated before the first new run and copy it over `settings.json`. `--restore-settings` takes only the newest, which may be too new.
 3. Profile: move the oldest `~/.claude/CLAUDE.md.pre-tollgate.<time>` back to `~/.claude/CLAUDE.md`. For an update of a recorded file, use the `CLAUDE.md.bak.<time>` dated before the run.
 4. Shell profile, commands, Cursor rules and workspace file: restore the `.bak.<time>` copy dated before the run, where one exists. The saved config has no backup. The earlier installer rewrites it from its questions.
-5. Remove `~/.claude/tollgate/claude-md.sha256`.
+5. Remove `<state>/config/claude-md.sha256`.
 6. Only if you added Jira with `--add jira`: run `claude mcp remove --scope user atlassian`.
 
 ---

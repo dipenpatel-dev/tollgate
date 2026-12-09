@@ -3,8 +3,9 @@ module_name: test_ticket_flags.py
 description: The flags the ticket command passes to query_index.py and vault_health.py, plus the not set up paths.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.1.0
+version: 1.1.1
 change_log:
+  1.1.1: TG-5. The index folder is under the state folder, not the old dot folder in home.
   1.1.0: TG-4. Cases for search never set up and for a half set up search.
   1.0.1: Read commands/tg-ticket.md and match the tg-search query and health calls.
   1.0.0: Initial version.
@@ -28,7 +29,7 @@ class VaultHealthOptionalSearch(unittest.TestCase):
         self.vault = pathlib.Path(self.home) / "vault"
         support.write(self.vault / "note.md", "# Note\n\nNo links here.\n")
         self.env = script_env(env, TOLLGATE_KNOWLEDGE=str(self.vault))
-        self.collection = pathlib.Path(self.home) / ".tollgate" / "index" / "vault"
+        self.collection = pathlib.Path(self.env["TOLLGATE_STATE_DIR"]) / "index" / "vault"
         self.venv = pathlib.Path(self.env["TOLLGATE_STATE_DIR"]) / "venv"
 
     def tearDown(self) -> None:

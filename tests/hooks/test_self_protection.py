@@ -6,6 +6,8 @@ Scope: tests that the Write/Edit and Bash guards protect Tollgate's own files, a
        gate override Bash guard catches names built from pieces
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-5: state folder (TOLLGATE_STATE_DIR) and the whole code folder are protected; <state>/memory
+    stays writable, typed or through a link. The old ~/.tollgate state folder is no longer created.
   - Created.
 
 Run: python3 -m unittest tests/hooks/test_self_protection.py
@@ -50,9 +52,18 @@ class Home(unittest.TestCase):
         self.repo = os.path.join(self.home, "tollgate-repo")
         os.makedirs(os.path.join(self.repo, "hooks"))
         os.makedirs(os.path.join(self.home, ".claude"))
-        os.makedirs(os.path.join(self.home, ".tollgate", "state"))
-        self.env = {**os.environ, "HOME": self.home, "TOLLGATE_HOME": self.repo}
-        self.env.pop("TOLLGATE_CODE_DIR", None)
+        self.state = os.path.join(self.home, "Developer", "u", "tollgate-state")
+        os.makedirs(os.path.join(self.state, "config"))
+        os.makedirs(os.path.join(self.state, "memory"))
+        self.env = {**os.environ, "HOME": self.home, "TOLLGATE_HOME": self.repo,
+                    "TOLLGATE_STATE_DIR": self.state}
+        for name in ("TOLLGATE_CODE_DIR", "CLAUDE_DOTFILES", "TOLLGATE_PATHS", "TOLLGATE_CONFIG",
+                     "TOLLGATE_CONNECTORS"):
+            self.env.pop(name, None)
+        slug = os.path.join(self.home, ".claude", "projects", "slug")
+        os.makedirs(slug)
+        self.memory_link = os.path.join(slug, "memory")
+        os.symlink(os.path.join(self.state, "memory"), self.memory_link)
 
     def p(self, *parts: str) -> str:
         return os.path.join(self.home, *parts)
@@ -67,10 +78,41 @@ class WriteGuardProtectsOwnFiles(Home):
                  self.p(".tollgate", "config.json"), self.p(".tollgate", "state", "a.log"),
                  self.p(".zshrc"), self.p(".bashrc"), self.p(".bash_profile"), self.p(".profile"),
                  os.path.join(self.repo, "hooks", "x.py"), os.path.join(self.repo, "settings.json"),
+                 os.path.join(self.state, "config", "x"), os.path.join(self.state, "gate_check.log"),
+                 os.path.join(self.repo, "README.md"),
                  self.p(".ZSHRC"), self.p(".Claude", "Settings.JSON"), self.p(".TOLLGATE", "x")]
         for case in cases:
             with self.subTest(case=case):
                 self.assertTrue(is_deny(self.write(case)))
+
+    def test_memory_folder_is_allowed_typed_and_through_a_link(self) -> None:
+        for case in [os.path.join(self.state, "memory", "note.md"),
+                     os.path.join(self.memory_link, "note.md")]:
+            with self.subTest(case=case):
+                proc = self.write(case)
+                self.assertEqual(proc.returncode, 0)
+                self.assertFalse(is_deny(proc))
+
+    def test_link_inside_memory_to_the_config_folder_is_denied(self) -> None:
+        link = os.path.join(self.state, "memory", "sneaky")
+        os.symlink(os.path.join(self.state, "config"), link)
+        self.assertTrue(is_deny(self.write(os.path.join(link, "x"))))
+
+    def test_memory_replaced_by_a_link_to_config_is_denied(self) -> None:
+        memory = os.path.join(self.state, "memory")
+        os.rmdir(memory)
+        os.symlink(os.path.join(self.state, "config"), memory)
+        for case in [os.path.join(memory, "x"), os.path.join(self.memory_link, "x")]:
+            with self.subTest(case=case):
+                self.assertTrue(is_deny(self.write(case)))
+
+    def test_protected_link_into_memory_is_denied(self) -> None:
+        link = os.path.join(self.repo, "inmem")
+        os.symlink(os.path.join(self.state, "memory", "a.md"), link)
+        self.assertTrue(is_deny(self.write(link)))
+
+    def test_memory_folder_itself_is_denied(self) -> None:
+        self.assertTrue(is_deny(self.write(os.path.join(self.state, "memory"))))
 
     def test_symlink_to_protected_file_is_denied(self) -> None:
         link = self.p("innocent.txt")
@@ -82,7 +124,8 @@ class WriteGuardProtectsOwnFiles(Home):
 
     def test_ordinary_paths_are_allowed(self) -> None:
         for case in [self.p("project", "notes.md"), self.p(".claude", "other.md"),
-                     self.p(".tollgatefoo"), os.path.join(self.repo, "docs", "a.md")]:
+                     self.p(".tollgatefoo"), self.p("project", "docs", "a.md"),
+                     os.path.join(self.home, "Developer", "u", "tollgate-state-other", "a.md")]:
             with self.subTest(case=case):
                 proc = self.write(case)
                 self.assertEqual(proc.returncode, 0)
@@ -117,8 +160,18 @@ class BashGuardProtectsOwnFiles(Home):
             "python3 -c \"open('x/.tollgate/config.json','a').write('x')\"",
             "node -e \"require('fs').writeFileSync(process.env.HOME+'/.bashrc','x')\"",
             "bash -c 'echo x > ~/.zshrc'", "cd ~ && echo x > .zshrc",
+            "echo x > $TOLLGATE_STATE_DIR/config/y", "echo x > ${TOLLGATE_STATE_DIR}/gate_check.log",
+            "echo x > $TOLLGATE_HOME/README.md", "touch %s/README.md" % self.repo,
+            "rm -rf $TOLLGATE_STATE_DIR/memory", "ln -sfn %s/config %s/memory" % (self.state, self.state),
         ]
         for case in cases:
+            with self.subTest(case=case):
+                self.assertTrue(is_deny(self.bash(case)), case)
+
+    def test_protected_link_into_memory_cannot_be_replaced(self) -> None:
+        os.symlink(os.path.join(self.state, "memory", "a.md"), os.path.join(self.repo, "inmem"))
+        for case in ["ln -sf /etc/hosts $TOLLGATE_HOME/inmem", "rm $TOLLGATE_HOME/inmem",
+                     "ln -sfn %s/config $TOLLGATE_HOME/inmem" % self.state]:
             with self.subTest(case=case):
                 self.assertTrue(is_deny(self.bash(case)), case)
 
@@ -129,6 +182,8 @@ class BashGuardProtectsOwnFiles(Home):
             "cp ~/.zshrc /tmp/backup", "diff ~/.zshrc /tmp/a", "git status", "echo x > /tmp/x.txt",
             "python3 -c \"print(open('%s/.zshrc').read())\"" % h, "ls %s/hooks" % self.repo,
             "cat %s/hooks/scrub_secrets.py > /tmp/copy.py" % self.repo,
+            "ls $TOLLGATE_STATE_DIR/config", "cat %s/config/x" % self.state,
+            "echo x > $TOLLGATE_STATE_DIR/memory/note.md", "echo x > %s/note.md" % self.memory_link,
         ]
         for case in cases:
             with self.subTest(case=case):

@@ -3,8 +3,9 @@ module_name: test_commits.py
 description: git-commits connector. CON-01 to CON-04, repo discovery, parsing, privacy.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.0.1
 change_log:
+  1.0.1: TG-5. Cache and state files are read from the state folder, not the old dot folder in home.
   1.0.0: Initial version. No source test existed for the commits puller.
 """
 import json
@@ -61,7 +62,7 @@ class TestCommits(GitBase):
     def test_writes_cache_and_uses_local_word_as_key(self):
         self.assertEqual(self.turn_on(key="local"), 0)
         self.run_roots(self.repo)
-        data = self.read_json(".tollgate", "cache", "commits.json")
+        data = self.read_json("cache", "commits.json")
         self.assertEqual(data["data"][0]["repo"], "alpha")
         self.assertEqual(data["_meta"]["result"], "success")
         self.assertEqual(self.mock.calls, [])
@@ -104,7 +105,7 @@ class TestCommits(GitBase):
         def bad(argv, **kw):
             return subprocess.CompletedProcess(argv, 128, "", "boom")
         self.run_main(["--root", str(self.repo)], runner=bad)
-        self.assertFalse(pathlib.Path(self.home, ".tollgate", "cache", "commits.json").exists())
+        self.assertFalse(pathlib.Path(self.state, "cache", "commits.json").exists())
         self.assertIn("api_4xx", self.log_text())
 
     def test_one_bad_repo_is_degraded(self):
@@ -115,7 +116,7 @@ class TestCommits(GitBase):
             rc = 1 if argv[2].endswith("beta") else 0
             return subprocess.CompletedProcess(argv, rc, line(), "")
         self.run_main(["--root", str(self.repo.parent)], runner=mixed)
-        data = self.read_json(".tollgate", "cache", "commits.json")
+        data = self.read_json("cache", "commits.json")
         self.assertEqual(data["_meta"]["result"], "degraded")
         self.assertEqual(len(data["data"]), 1)
 
@@ -125,7 +126,7 @@ class TestCommits(GitBase):
         self.turn_on()
         code, out, err = self.run_roots(self.repo)
         self.assertEqual(code, 0, err)
-        raw = pathlib.Path(self.home, ".tollgate", "cache", "commits.json").read_text()
+        raw = pathlib.Path(self.state, "cache", "commits.json").read_text()
         subjects = [r["subject"] for r in json.loads(raw)["data"]]
         self.assertEqual(subjects, ["fix [REDACTED:SLACK_TOKEN] now", "login [REDACTED:CREDENTIAL] ok"])
         self.assertIn("2 secrets redacted (CREDENTIAL 1, SLACK_TOKEN 1)", out)
@@ -142,7 +143,7 @@ class TestCommits(GitBase):
         self.turn_on()
         self.run_main(["--dry-run"], runner=self.runner)
         self.assertEqual(self.runner_calls, [])
-        self.assertEqual(len(self.read_json(".tollgate", "cache", "commits.json")["data"]), 2)
+        self.assertEqual(len(self.read_json("cache", "commits.json")["data"]), 2)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ The command lists seven checklist items with a pause between the fifth and sixth
 4. **Memory.** Drafts one memory file per correction or confirmed choice, plus a pointer line for `MEMORY.md` {src:commands/tg-close.md:177-202}.
 5. **Health.** Checks that the vault is reachable and was clean at session open. It runs no script {src:commands/tg-close.md:208}.
 6. **Pause.** Shows the session log entry and asks "Does this accurately capture the session?". Nothing is on disk yet at this point {src:commands/tg-close.md:214-220}.
-7. **Dotfiles.** After you confirm, it checks whether the session created a new baseline for Tollgate, makes the edit if so, and runs the read-only `git -C $CLAUDE_DOTFILES status`. This runs on every close, even when nothing changed {src:commands/tg-close.md:237-257}.
+7. **Dotfiles.** After you confirm, it checks whether the session created a new baseline for Tollgate. If so, it does not edit Tollgate: it writes the proposed change (the file, the reason and the exact new text) to `$TOLLGATE_KNOWLEDGE/00-landing/tollgate-change-YYYY-MM-DD-<topic>.md` and tells you to apply it in your own working copy, on a branch. This runs on every close, even when nothing changed {src:commands/tg-close.md:237-257}.
 8. **Commit.** Writes the vault files, scans them, then prints the commit text {src:commands/tg-close.md:263-285}.
 
 ## What it reads and writes
@@ -33,7 +33,7 @@ Folders are looked up at run time with `$TOLLGATE_HOME/scripts/core/tg_path <nam
 
 The command prints the commit text and you commit. It never runs a git write {src:commands/tg-close.md:250} {src:commands/tg-close.md:277}.
 
-- Dotfiles: it only runs `git -C $CLAUDE_DOTFILES status`, then prints the `add -A` and `commit` lines {src:commands/tg-close.md:245-254}.
+- Dotfiles: it never edits `$TOLLGATE_HOME` or `$CLAUDE_DOTFILES` and runs no git command against them. It only writes the change note into the vault {src:commands/tg-close.md:245-254}.
 - Vault: it looks up the mode with `tg_vault_git` {src:commands/tg-close.md:272}.
   - `none`: skip git and list the files written {src:commands/tg-close.md:273}.
   - `local`: print the add and commit lines {src:commands/tg-close.md:274}.
@@ -59,7 +59,7 @@ The command prints the commit text and you commit. It never runs a git write {sr
 - It says items 1 to 5 run without waiting for input, yet the review step waits for your answer to "what could still go wrong" {src:commands/tg-close.md:34} {src:commands/tg-close.md:52}.
 - The health item is listed as "dead link delta + vault health check" and the pause shows "new dead links", yet step 5 runs no script and gives no way to measure a delta {src:commands/tg-close.md:28} {src:commands/tg-close.md:208} {src:commands/tg-close.md:228}.
 - Memory files are drafted with "Do not write yet", and the commit step writes "all staged vault files". Memory lives outside the vault, so no step says when it is written, yet the final summary lists "memory files written" {src:commands/tg-close.md:202} {src:commands/tg-close.md:263} {src:commands/tg-close.md:298}.
-- The checklist says dotfiles prints commit text "if changed", while step 6 says the status check runs every time {src:commands/tg-close.md:30} {src:commands/tg-close.md:256}.
+- The checklist says dotfiles prints commit text "if changed", while step 6 says the check runs every time and prints a one line answer when nothing changed {src:commands/tg-close.md:30} {src:commands/tg-close.md:256}.
 
 ## Example
 

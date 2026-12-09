@@ -5,6 +5,7 @@ Date:
 Scope: record reads of guarded files so the write guard can allow later edits
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-5: records nothing when no state folder is set.
   - Created.
 
 Trigger: PostToolUse - Read
@@ -30,6 +31,8 @@ def main() -> None:
     if not file_path or not guard_pattern().search(file_path):
         return
     log_path = read_log_path(str(payload.get("session_id") or ""))
+    if log_path is None:
+        return
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     with open(log_path, "a", encoding="utf-8") as handle:
         handle.write(normalize(file_path) + "\n")

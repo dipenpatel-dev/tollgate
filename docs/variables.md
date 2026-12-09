@@ -16,8 +16,8 @@ Rules:
 | `TOLLGATE_KNOWLEDGE` | The user's vault folder (tickets, notes, state). | installer; `env` block of settings |
 | `TOLLGATE_CODE_DIR` | Read-only code folder the write guards protect. Empty means no protection and a visible warning. | installer; `env` block of settings |
 | `TOLLGATE_MEETINGS` | The meetings folder. The installer writes what `scripts/core/tg_path meetings` prints for the vault: the `meetings:` line of the paths file when there is one, else `<vault>/meetings`; if that helper fails it writes `<vault>/meetings`. Written to the shell profile only. Scripts read this folder through the path loader (`meetings`), not from this variable. {src:install.sh:908-909} {src:install.sh:1525} | installer |
-| `TOLLGATE_STATE_DIR` | Folder for per-session hook state. Default `$HOME/.tollgate/state`. | hooks; optional override |
-| `TOLLGATE_CONFIG` | The saved-answers file written by the installer. Default `$HOME/.claude/tollgate-config`. Holds answers only, never a secret. | installer |
+| `TOLLGATE_STATE_DIR` | The state folder: config, memory, venv, index, cache, logs and backups. No default: when it is unset, `scripts/core/tg_path state` prints `not set up`. The hooks refuse model writes to it, except files below `memory`. | installer; shell profile; `env` block of settings |
+| `TOLLGATE_CONFIG` | The saved-answers file written by the installer. Default `<state>/config/tollgate-config`. Holds answers only, never a secret. | installer |
 | `CLAUDE_DOTFILES` | Root folder of the installed Tollgate repo. Used to resolve hook paths. | installer; `env` block of settings |
 
 ## Existing variables used by hooks (unchanged)

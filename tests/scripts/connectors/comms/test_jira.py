@@ -3,8 +3,9 @@ module_name: test_jira.py
 description: jira connector. CON-01 to CON-04, paging, projection, caps, privacy.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.0.1
 change_log:
+  1.0.1: TG-5. Cache and state files are read from the state folder, not the old dot folder in home.
   1.0.0: Initial version. The source test file for this area covers a different
     report script that is not part of this port; these cases follow the puller.
 """
@@ -65,7 +66,7 @@ class TestJira(JiraBase):
         self.turn_on()
         code, out, err = self.run_main([])
         self.assertEqual(code, 0)
-        data = self.read_json(".tollgate", "cache", "jira.json")
+        data = self.read_json("cache", "jira.json")
         self.assertEqual(set(data["_meta"]), {"pulled_at", "result", "reason", "reject_count"})
         self.assertEqual(data["_meta"]["result"], "success")
         self.assertEqual(data["data"][0], {
@@ -80,7 +81,7 @@ class TestJira(JiraBase):
         self.assertEqual(len(self.mock.calls), 3)
         sent = json.loads(self.mock.calls[1]["kwargs"]["data"])
         self.assertEqual(sent["nextPageToken"], "tok1")
-        self.assertEqual(len(self.read_json(".tollgate", "cache", "jira.json")["data"]), 3)
+        self.assertEqual(len(self.read_json("cache", "jira.json")["data"]), 3)
 
     def test_query_comes_from_flag(self):
         self.turn_on()
@@ -109,7 +110,7 @@ class TestJira(JiraBase):
             self.run_main([])
         finally:
             jira.MAX_TOTAL = old
-        data = self.read_json(".tollgate", "cache", "jira.json")
+        data = self.read_json("cache", "jira.json")
         self.assertEqual(data["_meta"]["result"], "degraded")
         self.assertEqual(len(data["data"]), 2)
 
@@ -118,7 +119,7 @@ class TestJira(JiraBase):
         self.turn_on()
         code, out, err = self.run_main([])
         self.assertEqual(code, 0)
-        self.assertFalse((__import__("pathlib").Path(self.home) / ".tollgate" / "cache" / "jira.json").exists())
+        self.assertFalse((__import__("pathlib").Path(self.state) / "cache" / "jira.json").exists())
         self.assertIn("schema_invalid", self.log_text())
 
     def test_wrong_type_in_nested_field_is_schema_failure(self):
@@ -132,7 +133,7 @@ class TestJira(JiraBase):
         self.mock.handler = pages([issue(1), issue(2, summary="has " + ssn)])
         self.turn_on()
         self.run_main([])
-        data = self.read_json(".tollgate", "cache", "jira.json")
+        data = self.read_json("cache", "jira.json")
         self.assertEqual(data["_meta"]["reject_count"], 1)
         self.assertEqual(data["_meta"]["result"], "degraded")
         self.assertEqual(len(data["data"]), 1)
@@ -144,7 +145,7 @@ class TestJira(JiraBase):
         self.turn_on()
         code, out, err = self.run_main([])
         self.assertEqual(code, 0, err)
-        raw = pathlib.Path(self.home, ".tollgate", "cache", "jira.json").read_text()
+        raw = pathlib.Path(self.state, "cache", "jira.json").read_text()
         data = json.loads(raw)
         self.assertEqual([r["summary"] for r in data["data"]],
                          ["see [REDACTED:SLACK_TOKEN] now", "login [REDACTED:CREDENTIAL] ok"])
@@ -164,7 +165,7 @@ class TestJira(JiraBase):
         self.mock.calls.clear()
         self.run_main(["--dry-run"])
         self.assertEqual(self.mock.calls, [])
-        self.assertEqual(len(self.read_json(".tollgate", "cache", "jira.json")["data"]), 2)
+        self.assertEqual(len(self.read_json("cache", "jira.json")["data"]), 2)
 
     def test_error_status_logs_reason_only(self):
         class Bad(RoutedClient):

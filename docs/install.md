@@ -25,7 +25,9 @@ One time setup for a new machine, and the same script updates and removes an ins
 |---|---|
 | `python3` 3.12 or newer | Checked by running it, not by `command -v`, because the macOS stub exists but fails. Exit 1 if it fails {src:install.sh:175} {src:install.sh:182}. The message says what was found (or that no working `python3` exists) {src:install.sh:177}, that `python3 --version` must print 3.12 or newer {src:install.sh:178}, to put the 3.12 folder first on `PATH` and re-run {src:install.sh:179}, then gives a macOS line (`brew install python@3.12`, then use the `python3` in brew's bin folder) {src:install.sh:180} and a Linux line (install `python3.12`; deadsnakes on Ubuntu, pyenv or uv elsewhere; see [prerequisites](prerequisites.md)) {src:install.sh:181}. The installer does not take `TOLLGATE_PYTHON` as an input to choose its Python: it checks the `python3` on `PATH` {src:install.sh:175}. It only writes the name for the venv python it finds, see Environment variables below {src:install.sh:1946}. The test runners do read it, see Notes |
 | `installer/merge_settings.py` and `settings.json` | The settings merge {src:install.sh:1947}. See [merge_settings](installer/merge_settings.md) and [settings](settings.md) |
-| `installer/manifest.py` | Records the installed command files, the scheduled job and the version in `~/.claude/tollgate/manifest.json` {src:install.sh:1312} |
+| `installer/manifest.py` | Records the installed command files, the scheduled job and the version in `<state>/config/manifest.json` {src:install.sh:1312} |
+| `installer/code_home.py` | Copies Tollgate into its fixed code folder, keeps the previous copy and rolls back to it. See [code_home](installer/code_home.md) |
+| `installer/migrate_state.py` | Copies the state of an older install into the state folder, once. See [migrate_state](installer/migrate_state.md) |
 | `scripts/core/paths.py` | The one table of vault folder names. The installer takes the folder list from it {src:install.sh:1164} |
 | `scripts/core/tg_path` | Prints the meetings folder written to the profile and `CLAUDE.md` {src:install.sh:1053-1054}, and the state folder used to find an existing venv {src:install.sh:231-232} {src:install.sh:1750-1751}. See [tg_path](scripts/core/tg_path.md) |
 | `git` | Optional. Scripts folder tracking, repo cloning and `git init` on the vault. Skipped with a note if missing {src:install.sh:1191} |
@@ -45,8 +47,9 @@ Answers it asks for: the notes folder (`TOLLGATE_KNOWLEDGE`), your initials (`TO
 Flags and environment:
 
 - `--vault PATH`, `--vault-git none|local|remote`, `--initials AB`, `--ticket-prefix T`, `--name "Full Name"`: give the answer up front, so that question is not asked. With `--non-interactive` the result is the same as typing the same answers. `--flag=value` also works. `TOLLGATE_VAULT_GIT` gives the vault git answer too; the flag wins. {src:install.sh:24} {src:install.sh:143}
-- `--restore-settings`: puts the newest `settings.json.bak.*` back and exits. The file it replaces is kept as `settings.json.before-restore.<time>`. {src:install.sh:243}
+- `--restore-settings`: puts the newest `settings.json.bak.*` back and exits. It looks in `<state>/backups/files` first, then beside the file. The file it replaces is kept as `settings.json.before-restore.<time>`. {src:install.sh:243}
 - `--uninstall`: removes only what the manifest lists, then exits. See Uninstall below. {src:install.sh:604}
+- `--rollback`: puts the previous copy of the Tollgate code back and runs the installer from it. A second `--rollback` goes forward again. See Rollback below. {src:install.sh:97}
 - `--with-venv` or `--skip-venv`: build, or never build, the Python environment and the search index without asking. {src:install.sh:1816} {src:install.sh:1818}
 - `--with-cron`: schedule the nightly index job without asking (macOS only). {src:install.sh:1857}
 - `--strict`: stop with exit 1, instead of a warning, when Claude Code is older than 2.1.295 or not found. {src:install.sh:597}
@@ -79,15 +82,15 @@ Prompts with `--advanced`, in order. The same `CLAUDE.md` question applies, afte
 9. Vault search is not asked: it is built unless `--skip-venv`. After the environment is built it offers the local embedding model (default yes). {src:install.sh:1774}
 10. Nightly index job, asked on macOS only (default no). `--with-cron` schedules it without asking, in both setups. {src:install.sh:1859} {src:install.sh:1863}
 
-Saved answers: name, title, company, domain, the folder stem, the base folder, the code folder, the three answers above and the paths of the folder map and connector files go to `~/.claude/tollgate-config` and are read back on the next run. {src:install.sh:983} {src:install.sh:1064} {src:install.sh:1074} {src:install.sh:1486} The folder stem names the folders beside the vault (`<stem>-scripts`, `<stem>-code`, `<stem>-dev`, `<stem>-library`). A new install uses `tollgate`. A re-run of an older install keeps the stem it saved, so its folders are not renamed. {src:install.sh:975}
+Saved answers: name, title, company, domain, the folder stem, the base folder, the code folder, the three answers above and the paths of the folder map and connector files go to `<state>/config/tollgate-config` and are read back on the next run. {src:install.sh:983} {src:install.sh:1064} {src:install.sh:1074} {src:install.sh:1486} The folder stem names the folders beside the vault (`<stem>-scripts`, `<stem>-code`, `<stem>-dev`, `<stem>-library`). A new install uses `tollgate`. A re-run of an older install keeps the stem it saved, so its folders are not renamed. {src:install.sh:975}
 
 Claude Code version check: before any question it reads `claude --version`. If Claude Code is older than 2.1.295, or cannot be found, it warns that the PHI and secret hooks will not fail closed (a hook that cannot start would let the action through). With `--strict` it exits 1 instead. {src:install.sh:8} {src:install.sh:581} {src:install.sh:589}
 
-Existing setup handling: on a first install over an existing `~/.claude`, a migration and a clean start, the whole `~/.claude` folder is copied to `~/.claude.backup.<timestamp>` and the file counts are compared. On an update of an install Tollgate made earlier (a manifest exists) there is no full copy: files are backed up one at a time as `<name>.bak.<time>`. {src:install.sh:433} {src:install.sh:760} Only the newest 3 full copies and the newest 3 per file backups are kept; only names with the 14 digit time stamp are ever deleted. {src:install.sh:12} {src:install.sh:411} {src:install.sh:420} A link inside `~/.claude` that points nowhere is copied as a link and does not fail the copy. If a required full copy still fails, in any mode, the run removes only the partial folder it created, changes nothing else and exits 1; it prints "Backed up" only after a copy succeeds. Clean mode wipes `~/.claude` only after a verified backup, and leaves an approved earlier `CLAUDE.md` (file or link, target unchanged) as `CLAUDE.md.pre-tollgate.<time>` after the wipe. {src:install.sh:765} {src:install.sh:460} Migrate mode keeps memory files and leaves custom commands exactly where they are in `~/.claude/commands`: nothing is copied into this repo, and they are not in the manifest, so an update or `--uninstall` never removes them. A re-run with a custom command present no longer stops. {src:install.sh:1402} {src:install.sh:863}
+Existing setup handling: on a first install over an existing `~/.claude`, a migration and a clean start, the whole `~/.claude` folder is copied to `<state>/backups/claude/<timestamp>` and the file counts are compared. On an update of an install Tollgate made earlier (a manifest exists) there is no full copy: files are backed up one at a time into `<state>/backups/files` as `<path below home, with / written as __>.bak.<time>`. {src:install.sh:433} {src:install.sh:760} Only the newest 3 full copies and the newest 3 per file backups are kept; only names with the 14 digit time stamp are ever deleted. {src:install.sh:12} {src:install.sh:411} {src:install.sh:420} A link inside `~/.claude` that points nowhere is copied as a link and does not fail the copy. If a required full copy still fails, in any mode, the run removes only the partial folder it created, changes nothing else and exits 1; it prints "Backed up" only after a copy succeeds. Clean mode wipes `~/.claude` only after a verified backup, and leaves an approved earlier `CLAUDE.md` (file or link, target unchanged) as `CLAUDE.md.pre-tollgate.<time>` after the wipe. {src:install.sh:765} {src:install.sh:460} Migrate mode keeps memory files and leaves custom commands exactly where they are in `~/.claude/commands`: nothing is copied into this repo, and they are not in the manifest, so an update or `--uninstall` never removes them. A re-run with a custom command present no longer stops. {src:install.sh:1402} {src:install.sh:863}
 
 Folders it creates, under the base folder (default `$HOME/Developer/<name-slug>`): {src:install.sh:999}
 
-- The notes vault, which sits in the base folder unless you type another path in the short setup or reuse a detected vault. {src:install.sh:1003} {src:install.sh:1027} The folder list comes from `scripts/core/paths.py dirs`, not from a list in the installer: `00-landing`, `01-system-map` (with `clients`, `pipelines`, `architecture`, `data-model`, `platform-learning`), `02-tickets`, `03-knowledge-base` (with `decisions`, `learnings`, `patterns`, `whiteboard`), `04-education`, `05-conversations`, `06-chat-threads`, `08-reference`, `memory`, `output`. A line of the same name in the paths file changes a folder name. {src:install.sh:1164} {src:install.sh:1174} {src:scripts/core/paths.py:308-313}
+- The notes vault, which sits in the base folder unless you type another path in the short setup or reuse a detected vault. {src:install.sh:1003} {src:install.sh:1027} The folder list comes from `scripts/core/paths.py dirs`, not from a list in the installer: `00-landing`, `01-system-map` (with `clients`, `pipelines`, `architecture`, `data-model`, `platform-learning`), `02-tickets`, `03-knowledge-base` (with `decisions`, `learnings`, `patterns`, `whiteboard`), `04-education`, `05-conversations`, `06-chat-threads`, `08-reference`, `output`. There is no `memory` folder in the vault: memory lives in the state folder. A line of the same name in the paths file changes a folder name. {src:install.sh:1164} {src:install.sh:1174} {src:scripts/core/paths.py:308-313}
 - No `meetings` folder is made at install: the folder list leaves it out {src:scripts/core/paths.py:310-312}, and the sync script makes the folder on first use {src:scripts/sync/sync_meetings.py:237}. `TOLLGATE_MEETINGS` and the `{MEETINGS_DIR}` text in `CLAUDE.md` hold whatever `scripts/core/tg_path meetings` prints for this vault: a `meetings:` line in the paths file when there is one, else `<vault>/meetings`. If that helper fails, the installer falls back to `<vault>/meetings`. {src:install.sh:1053-1054} {src:scripts/core/paths.py:126-127} {src:scripts/core/paths.py:102} {src:install.sh:1421} {src:install.sh:1704}
 - `<stem>-scripts`, `<stem>-code` (read only mirror) and `<stem>-dev` (working checkouts). {src:install.sh:1061} {src:install.sh:1179}
 - `<stem>-library`, beside the vault and outside it, for epubs and documents. The installer adds one `references: <that path>` line to the paths file, only if the file has no `references:` line yet. It never changes or reorders existing lines. {src:install.sh:1088} {src:install.sh:1090}
@@ -99,33 +102,34 @@ Files it writes or changes:
 | Target | What |
 |---|---|
 | `~/.claude/commands/` | The shipped `tg-*.md` command files, copied under the same name, with name and company filled in. Every `$TOLLGATE_HOME/` in a command, whatever script follows it, is replaced with the absolute repo path, so an installed command never reads `$TOLLGATE_HOME` when it runs. For `tg-search` this is the same path the settings permission rule holds. A guard (`_LEGACY_SED`) maps leftover per-install prefix text to `tg-`. No file is renamed or prefixed {src:install.sh:1296} {src:install.sh:1291} {src:install.sh:1303} |
-| `~/.claude/tollgate/claude-md.sha256` | The SHA-256 of the `CLAUDE.md` the installer wrote. The file counts as Tollgate's only when it is a regular file with that hash. `--uninstall` keeps the record {src:install.sh:498} {src:install.sh:546} {src:install.sh:630} |
+| `<state>/config/claude-md.sha256` | The SHA-256 of the `CLAUDE.md` the installer wrote. The file counts as Tollgate's only when it is a regular file with that hash. `--uninstall` keeps the record {src:install.sh:498} {src:install.sh:546} {src:install.sh:630} |
 | `~/.claude/CLAUDE.md.pre-tollgate.<time>` | The earlier file or link, moved here after you approve its replacement. A link target is not written. The installer never prunes it {src:install.sh:526} |
 | `~/.claude/CLAUDE.md` | Rendered from the repo `CLAUDE.md` with identity and paths filled in. The workspace path is escaped like the other values {src:install.sh:1424} {src:install.sh:1436} |
-| `~/.claude/projects/<slug>/memory` | A symlink to the repo `memory` folder. A real folder already there is moved aside as `memory.bak.<time>` {src:install.sh:1280} |
+| `~/.claude/projects/<slug>/memory` | Two links, one for the code folder and one for the vault, both pointing at `<state>/memory`. The folder is made first and gets the index from `templates/MEMORY.md` when it has none. A real folder at a link path is first copied into `<state>/memory`, then moved whole into `<state>/backups/files`, and never pruned {src:install.sh:1567} |
 | `<vault>/.cursor/rules` and `rules-disabled` | Cursor rules, enabled or disabled {src:install.sh:1321} |
-| `~/.claude/credentials.sh` | A loader script that reads tokens from the OS store and exports them. It holds no token values {src:install.sh:1581} |
+| `<state>/config/credentials.sh` | A loader script that reads tokens from the OS store and exports them. It holds no token values {src:install.sh:1581} |
 | Shell profile | A block marked `# Tollgate (managed block)`. Blocks from older installs, which start with `# Tollgate (`, in `.zshrc`, `.bash_profile`, `.bashrc` and `.profile` are removed first, with a dated backup {src:install.sh:1703} {src:install.sh:1718} |
 | `<base>/<stem>.code-workspace` | VS Code workspace with the vault, repo and scripts folders {src:install.sh:1909} |
 | `~/.claude/settings.json` | Merged hooks and permissions, after a dated copy (`settings.json.bak.<time>`, made by `merge_settings.py --backup`). Undo with `--restore-settings` {src:install.sh:1947} |
-| `~/.claude/tollgate-config` | The saved answers. Names and folders only, never a secret {src:install.sh:983} |
-| `~/.claude/tollgate/paths.yaml`, `connectors.yaml` | Created empty if missing. The installer then adds the `references:` and `vault_git:` lines to the paths file {src:install.sh:1081} |
-| `~/.claude/tollgate/manifest.json`, `installed-version` | What Tollgate installed (command files, hooks, permission rules, env names, scheduled job) and the version that did it {src:install.sh:1312} {src:install.sh:1961} |
-| `~/.claude/tollgate/removed/removed.<time>` | Copies of command files an update or uninstall removed {src:install.sh:1314} |
-| `<state folder>/venv`, the index folder | The Python environment and the search index, if chosen. The folders come from the path loader (`state` and `index`; defaults `~/.tollgate/state` and `~/.tollgate/index`) {src:install.sh:1751} {src:install.sh:1807} |
+| `<state>/config/tollgate-config` | The saved answers. Names and folders only, never a secret {src:install.sh:983} |
+| `<state>/config/paths.yaml`, `connectors.yaml` | Created empty if missing. The installer then adds the `references:` and `vault_git:` lines to the paths file {src:install.sh:1081} |
+| `<state>/config/manifest.json`, `installed-version`, `layout-version` | What Tollgate installed (command files, hooks, permission rules, env names, scheduled job) and the version that did it {src:install.sh:1312} {src:install.sh:1961} |
+| `<state>/config/removed/removed.<time>` | Copies of command files an update or uninstall removed {src:install.sh:1314} |
+| `<state>/venv`, `<state>/index`, `<state>/cache`, `<state>/logs` | The Python environment and the search index, if chosen. `cache/models` holds the embedding models; `SENTENCE_TRANSFORMERS_HOME` points there {src:install.sh:1751} {src:install.sh:1807} |
+| `<base>/tollgate-dotfiles` | The code folder. A run from any other folder copies Tollgate here first. See Where Tollgate lives |
 | `~/Library/LaunchAgents/` job file | The nightly index job, only after a yes or `--with-cron` {src:install.sh:1847} |
 
 Repo path with whitespace: the installer exits 1 before it writes anything when the repo folder path holds a space, tab or newline, and tells you to move the repo. The reason is that the rewritten command calls hold the repo path unquoted, because a quoted path would no longer match the permission rule. The check sits right after the Python check and before the backup, the prompts and every write. {src:install.sh:217-222} {src:install.sh:175}
 
-New files (empty, created once, never overwritten): `~/.claude/tollgate/paths.yaml` (`TOLLGATE_PATHS`, read by the path loader) and `~/.claude/tollgate/connectors.yaml` (`TOLLGATE_CONNECTORS`, filled in when a connector is first used). They sit under `~/.claude` because they are per machine and the vault may be shared or synced. `TOLLGATE_HOME` is the repo folder; its `scripts/` folder holds the scripts tree. {src:install.sh:1070} {src:install.sh:1083}
+New files (empty, created once, never overwritten): `<state>/config/paths.yaml` (`TOLLGATE_PATHS`, read by the path loader) and `<state>/config/connectors.yaml` (`TOLLGATE_CONNECTORS`, filled in when a connector is first used). They sit in the state folder because they are per machine and the vault may be shared or synced. `TOLLGATE_HOME` is the code folder; its `scripts/` folder holds the scripts tree. {src:install.sh:1070} {src:install.sh:1083}
 
 Update and manifest: after the commands are installed, `manifest.py sync-commands` records their names. A command file the manifest lists that this version no longer ships (dropped, or installed earlier under a prefixed name such as an old `ab-ticket.md`) is moved to the `removed` folder. Only names the manifest lists are ever removed; a command file of your own is never touched. {src:install.sh:1312} The settings merge records the hook entries, permission rules and env names it added in the same manifest, and removes any it added earlier that the template no longer has. {src:install.sh:1947} The version is written to `installed-version` only when it changes. {src:install.sh:1960}
 
-Running it twice: the second run changes no file, the manifest included. Rendered commands and `CLAUDE.md` are replaced only when the content differs (then the old one is backed up). The shell profile block is rewritten only when it differs. The settings file is written, and backed up, only when the merge changes it. The one thing an install over an existing `~/.claude` adds on purpose is the full `~/.claude.backup.<time>` copy, and only when there is no manifest yet. {src:install.sh:472} {src:install.sh:1731} {src:install.sh:760}
+Running it twice: the second run changes no file, the manifest included. Rendered commands and `CLAUDE.md` are replaced only when the content differs (then the old one is backed up). The shell profile block is rewritten only when it differs. The settings file is written, and backed up, only when the merge changes it. The one thing an install over an existing `~/.claude` adds on purpose is the full `<state>/backups/claude/<time>` copy, and only when there is no manifest yet. {src:install.sh:472} {src:install.sh:1731} {src:install.sh:760}
 
-Uninstall: `./install.sh --uninstall` reads the manifest, backs up `settings.json`, removes the hooks, permission rules and env names it lists, moves the command files it lists into `~/.claude/tollgate/removed/`, removes the scheduled job it made, then deletes the manifest and `installed-version`. With no manifest it removes nothing and exits 0. It leaves service registrations, the search environment and index, stored keys, the `claude-md.sha256` record, `CLAUDE.md`, `tollgate-config`, `credentials.sh`, the shell profile block, the memory link, your notes and your own commands and settings. `--dry-run` with it prints the plan and changes nothing. {src:install.sh:604} {src:install.sh:618} {src:install.sh:629}
+Uninstall: `./install.sh --uninstall` reads the manifest, backs up `settings.json`, removes the hooks, permission rules and env names it lists, moves the command files it lists into `<state>/config/removed/`, removes the scheduled job it made, then deletes the manifest and `installed-version`. With no manifest it removes nothing and exits 0. It leaves service registrations, the state folder with its search environment, index, config files and `credentials.sh`, stored keys, the `claude-md.sha256` record, `CLAUDE.md`, the shell profile block, the memory links, your notes and your own commands and settings. `--dry-run` with it prints the plan and changes nothing. {src:install.sh:604} {src:install.sh:618} {src:install.sh:629}
 
-Environment variables written to the shell profile: `TOLLGATE_MEETINGS`, `TOLLGATE_SCRIPTS`, `TOLLGATE_KNOWLEDGE`, `CLAUDE_DOTFILES`, `TOLLGATE_CODE_DIR`, `TOLLGATE_INITIALS`, `TOLLGATE_TICKET_PREFIX`, `TOLLGATE_HOME`, `TOLLGATE_PATHS` and `TOLLGATE_CONNECTORS`, plus a line that sources `credentials.sh`. There are no per install prefix variables and no `TOLLGATE_SKILL_PREFIX`. {src:install.sh:1703} {src:install.sh:1714} The paths and the three folder values go through `_dq`, which puts a backslash before a backslash, a double quote, a dollar sign or a backtick and turns line breaks into spaces, so a path with those characters still sources back to the same text and cannot add a line. The initials and the ticket prefix are not passed through it, since they are letters only. {src:install.sh:676} {src:install.sh:1704-1708} {src:install.sh:1711-1713} {src:install.sh:1709} The profile file is `.zshrc` for zsh, `.bash_profile` or `.bashrc` for bash, `.profile` otherwise. {src:install.sh:1694} The settings `env` block gets `TOLLGATE_KNOWLEDGE`, `TOLLGATE_CODE_DIR`, `CLAUDE_DOTFILES`, `TOLLGATE_INITIALS`, `TOLLGATE_TICKET_PREFIX`, `TOLLGATE_HOME`, `TOLLGATE_PATHS` and `TOLLGATE_CONNECTORS`, and `TOLLGATE_PYTHON` (the venv python) when a venv exists, so editors started without the shell profile still work. An old `TOLLGATE_SKILL_PREFIX` in the settings is removed. {src:install.sh:1946} {src:install.sh:1947} {src:installer/merge_settings.py:418} {src:installer/merge_settings.py:219}
+Environment variables written to the shell profile: `TOLLGATE_MEETINGS`, `TOLLGATE_SCRIPTS`, `TOLLGATE_KNOWLEDGE`, `CLAUDE_DOTFILES`, `TOLLGATE_CODE_DIR`, `TOLLGATE_INITIALS`, `TOLLGATE_TICKET_PREFIX`, `TOLLGATE_HOME`, `TOLLGATE_PATHS` and `TOLLGATE_CONNECTORS`, `TOLLGATE_STATE_DIR` and a line that sources `<state>/config/credentials.sh`. There are no per install prefix variables and no `TOLLGATE_SKILL_PREFIX`. {src:install.sh:1703} {src:install.sh:1714} The paths and the three folder values go through `_dq`, which puts a backslash before a backslash, a double quote, a dollar sign or a backtick and turns line breaks into spaces, so a path with those characters still sources back to the same text and cannot add a line. The initials and the ticket prefix are not passed through it, since they are letters only. {src:install.sh:676} {src:install.sh:1704-1708} {src:install.sh:1711-1713} {src:install.sh:1709} The profile file is `.zshrc` for zsh, `.bash_profile` or `.bashrc` for bash, `.profile` otherwise. {src:install.sh:1694} The settings `env` block gets `TOLLGATE_KNOWLEDGE`, `TOLLGATE_CODE_DIR`, `CLAUDE_DOTFILES`, `TOLLGATE_INITIALS`, `TOLLGATE_TICKET_PREFIX`, `TOLLGATE_HOME`, `TOLLGATE_PATHS`, `TOLLGATE_CONNECTORS` and `TOLLGATE_STATE_DIR`, and `TOLLGATE_PYTHON` (the venv python) when a venv exists, so editors started without the shell profile still work. An old `TOLLGATE_SKILL_PREFIX` in the settings is removed. {src:install.sh:1946} {src:install.sh:1947} {src:installer/merge_settings.py:418} {src:installer/merge_settings.py:219}
 
 Tokens: they are never written to a file by the script's normal path. On macOS the `security` tool prompts on the terminal, so the value is not in the process list. {src:install.sh:314} On Linux they go to Secret Service through `secret-tool`. Without it the installer refuses to store a token, writes no file, and prints `sudo apt install libsecret-tools`. {src:install.sh:319} {src:install.sh:323} {src:install.sh:324} On Windows shells they go to Credential Manager through `cmdkey`, which receives the token on its command line, where other processes on the machine can see it. {src:install.sh:328} The loader reads from the same store at shell start. {src:install.sh:1595}
 
@@ -145,6 +149,8 @@ Exit behavior:
 |---|---|
 | 1 | `python3` missing or older than 3.12 {src:install.sh:182} |
 | 1 | The repo folder path contains whitespace {src:install.sh:221} |
+| 1 | The code folder is a git clone or a link and the run started from another folder; the message gives the `git pull` line. Nothing is changed |
+| 1 | `--rollback` and no previous copy from this layout exists, or copying the state of an older install failed |
 | 1 | An existing search environment (venv) runs on Python older than 3.12 {src:install.sh:239} |
 | 1 | A required full copy of `~/.claude` failed (any mode); nothing was changed {src:install.sh:766} |
 | 1 | Clean aborted because no verified backup exists {src:install.sh:462} {src:install.sh:774} |
@@ -163,17 +169,82 @@ What it does NOT do:
 - It does not post to Jira, Notion or Slack. It only stores credentials and registers servers. {src:install.sh:1675}
 - It does not run `git add`, `git commit` or `git push` on the vault, and it never adds a remote. It runs `git init` on the vault only for a vault mode other than `none`. {src:install.sh:1134} {src:install.sh:1143}
 - It does not install the git hooks into other repos. It prints the copy command only in advanced mode. {src:install.sh:1873}
-- It does not move the repo folder. It suggests a `mv` command in advanced mode. {src:install.sh:1045}
+- It does not delete the folder it was started from, and it does not delete any old place. It lists the old places that are safe to delete and leaves the choice to you.
 - It does not install Node, git or the Claude CLI. It prints a note when they are missing. {src:install.sh:1662} {src:install.sh:1671}
 - It does not download a model or schedule a job unless you say yes (or pass the flag or variable that says so). {src:install.sh:1766} {src:install.sh:1857}
 - It does nothing at all to disk in dry run. {src:install.sh:879}
+
+## Where Tollgate lives
+
+Two folders sit side by side in the base folder. The base folder defaults to `~/Developer/<login>`. A base folder saved by an earlier run wins, and so does `TOLLGATE_STATE_DIR` when it is set (the base is then its parent).
+
+| Folder | What it holds |
+|---|---|
+| `<base>/tollgate-dotfiles` | The code: commands, hooks, scripts, installer. Read only for the model |
+| `<base>/tollgate-state` | Everything Tollgate keeps for you. `TOLLGATE_STATE_DIR` points here |
+
+Inside the state folder:
+
+| Folder | What it holds |
+|---|---|
+| `config/` | `paths.yaml`, `connectors.yaml`, `tollgate-config`, `credentials.sh`, `manifest.json`, `layout-version`, `installed-version`, `claude-md.sha256` |
+| `memory/` | Your memory notes. `~/.claude/projects/<slug>/memory` for the code folder and for the vault both link here |
+| `venv/` | The Python environment |
+| `index/` | The vault search index |
+| `cache/` | Caches. `cache/models` holds the embedding models (`SENTENCE_TRANSFORMERS_HOME`) |
+| `logs/` | Logs |
+| `backups/` | `files/` (one file at a time), `claude/` (full copies of `~/.claude`), `code/` (the previous code copy) |
+
+When you run `install.sh` from any folder other than the code folder, it copies Tollgate to the code folder and continues from there. The previous copy of the code is kept in `<state>/backups/code/previous`. A code folder that is a git clone, or a link, is never replaced. The run stops and tells you to run `git pull` there, then `./install.sh`. With `--dry-run` it prints `would copy Tollgate to <folder>` and changes nothing. See [code_home](installer/code_home.md).
+
+The hooks refuse model writes to the whole code folder and to the state folder. The one exception is the files below `<state>/memory`, so Claude can still save memory notes. See [protected_paths](hooks/lib/protected_paths.md).
+
+The memory index template is `templates/MEMORY.md`. The installer copies it to `<state>/memory/MEMORY.md` only when that file is missing.
+
+## Updating
+
+Run the installer again. You can run it from any folder, for example a fresh download.
+
+1. If you run it from a folder that is not the code folder, it copies Tollgate to `<base>/tollgate-dotfiles`, keeps the old copy in `<state>/backups/code/previous`, and carries on from the new copy.
+2. If the code folder is a git clone, run `git pull` in it, then `./install.sh` from it.
+3. The first run on an install from the older layout copies the old state into the state folder once. See Moved from below. The old places are not deleted. The run lists them at the end as safe to delete.
+
+## Rollback
+
+`./install.sh --rollback` puts the previous copy of the code back and runs the installer from it. The copy it replaces becomes the new previous copy, so a second `--rollback` goes forward again. State is not rolled back: the move of state is one way. Without a previous copy from this layout it prints `no backup from the new layout; nothing changed` and exits 1. It also refuses when the code folder is a git clone or a link.
+
+## Undo the first upgrade
+
+The first upgrade copies the old layout and does not change it. To go back:
+
+1. Run `./install.sh --restore-settings` from the new code folder. It puts the newest `settings.json` backup back, so `settings.json` points at the old places again.
+2. Run the old installer again from its old folder.
+
+The old layout was left intact, so the old install works as before. You can delete the new `tollgate-dotfiles` and `tollgate-state` folders after that if you want.
+
+## Moved from
+
+| Old place | New place |
+|---|---|
+| `~/.tollgate/state` (without `venv`) | `<state>` |
+| `~/.tollgate/index`, `cache`, `logs` | `<state>/index`, `<state>/cache`, `<state>/logs` |
+| `~/.claude/tollgate/` (`paths.yaml`, `connectors.yaml`, `manifest.json`, `installed-version`, `claude-md.sha256`, `removed/`) | `<state>/config/` |
+| `~/.claude/tollgate-config` | `<state>/config/tollgate-config` |
+| `~/.claude/credentials.sh` | `<state>/config/credentials.sh` |
+| `memory/` in the repo, and the real memory folders of the code folder and the vault | `<state>/memory` |
+| `~/.cache/huggingface/hub/models--<org>--<name>` for the two models | `<state>/cache/models` |
+| The folder the installer was started from | `<base>/tollgate-dotfiles` |
+
+Nothing is moved. Each old place is copied once. A file that already exists with different content is copied beside it as `<name>.from-legacy<ext>`. The old search environment is not copied: the installer builds a new one in `<state>/venv`. See [migrate_state](installer/migrate_state.md).
 
 ## Diagram
 
 ```mermaid
 flowchart TD
   A["Check Python and Claude Code version"] --> A2["Refuse a repo path with spaces"]
-  A2 --> C["Existing setup found"]
+  A2 --> A3["Copy Tollgate to its code folder, then continue from it"]
+  A3 --> A4["Copy state of an older install, once"]
+  A4 --> C["Existing setup found"]
   C -->|yes| B["CLAUDE.md question if not ours"]
   B --> D["Back up"]
   C -->|no| E["Ask your details"]

@@ -118,7 +118,7 @@ security add-generic-password -s "databricks-pat" -a "$USER" -w "dapi..."
 secret-tool store --label="Databricks PAT" service databricks-pat username "$USER"
 ```
 
-**Expose it to Claude at runtime.** Add to `~/.claude/credentials.sh`:
+**Expose it to Claude at runtime.** Add to `<state>/config/credentials.sh` (in the state folder `TOLLGATE_STATE_DIR`):
 
 ```bash
 export DATABRICKS_TOKEN=$(security find-generic-password -s "databricks-pat" -a "$USER" -w 2>/dev/null)
@@ -285,7 +285,7 @@ Any other host needs the approval step, run by you in a real terminal. It is ref
 python3 scripts/connectors/connect.py on jira --address https://jira.corp.example --allow-host jira.corp.example --key-from-env JIRA_KEY
 ```
 
-The approval is saved in the connector's entry in the connectors file and covers that exact host and port only {src:scripts/connectors/registry.py:375-379} {src:scripts/connectors/registry.py:207}. Turning the connector off clears it {src:scripts/connectors/registry.py:388}. The connectors file (`~/.claude/tollgate/connectors.yaml` by default {src:install.sh:1072}, or the file named by `TOLLGATE_CONNECTORS`) is protected from model writes by the Write, Edit and Bash guards {src:hooks/lib/protected_paths.py:30} {src:hooks/lib/protected_paths.py:69-70}, so a recorded host can only be added from your own terminal.
+The approval is saved in the connector's entry in the connectors file and covers that exact host and port only {src:scripts/connectors/registry.py:375-379} {src:scripts/connectors/registry.py:207}. Turning the connector off clears it {src:scripts/connectors/registry.py:388}. The connectors file (`<state>/config/connectors.yaml` by default {src:install.sh:1360}, or the file named by `TOLLGATE_CONNECTORS`) is protected from model writes by the Write, Edit and Bash guards {src:hooks/lib/protected_paths.py:40} {src:hooks/lib/protected_paths.py:69-70}, so a recorded host can only be added from your own terminal.
 
 **If you update Tollgate and use self-hosted Jira, Plane or a custom Databricks host, run this step once for each connector.** Until you do, the connector refuses the host and no key is sent. Plane always needs it, because it has no built-in host.
 

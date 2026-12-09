@@ -14,7 +14,7 @@ scores: []         # list of: {model, system, score, scored_on}
                    # score: 0.0-1.0, scored_on: YYYY-MM-DD
 language: "python"       # e.g., python
 imports: [os, re, sys]        # modules this file imports, as written in the import statement
-exports: [guard_pattern, state_dir, read_log_path, normalize, DEFAULT_GUARD_REGEX, DEFAULT_STATE_SUBPATH, READ_LOG_SUBDIR, UNKNOWN_SESSION, UNSAFE_SESSION_CHARS]        # public functions and classes; constants per the doc-gen exports rule
+exports: [guard_pattern, state_dir, read_log_path, normalize, DEFAULT_GUARD_REGEX, READ_LOG_SUBDIR, UNKNOWN_SESSION, UNSAFE_SESSION_CHARS]        # public functions and classes; constants per the doc-gen exports rule
 tags: []
 links: []
 # classifier:        # machine-authored by post-write hooks; never fill manually
@@ -43,7 +43,7 @@ This is the shared helper for the read-before-write guard. Two hooks need to agr
 ## Behavior
 
 - `guard_pattern()` compiles the regular expression in `GUARD_REGEX`, or the default `-state\.md$` when the variable is unset or empty {src:hooks/read_guard_common.py:23} and {src:hooks/read_guard_common.py:32}. An invalid expression raises an error here.
-- `state_dir()` returns the folder that holds the logs. It asks the path loader first and uses the answer when there is one {src:hooks/read_guard_common.py:52-54}. Otherwise it uses `TOLLGATE_STATE_DIR`, and if that is also unset, `~/.tollgate/state` {src:hooks/read_guard_common.py:55-56} and {src:hooks/read_guard_common.py:24}.
+- `state_dir()` returns the folder that holds the logs. It asks the path loader first and uses the answer when there is one {src:hooks/read_guard_common.py:52-54}. Otherwise it uses `TOLLGATE_STATE_DIR`, and if that is also unset it returns an empty string, so there is no read log and the hooks do nothing {src:hooks/read_guard_common.py:55-56}.
 - The loader step `_loader_state_dir()` returns an empty string when `TOLLGATE_HOME` is unset {src:hooks/read_guard_common.py:37-39}. Otherwise it puts `<TOLLGATE_HOME>/scripts` at the front of the import path if missing {src:hooks/read_guard_common.py:40-42}, imports `core.paths` and returns `paths.get_path("state")` as text {src:hooks/read_guard_common.py:44-45}. Any exception gives an empty string {src:hooks/read_guard_common.py:46-47}. The loader itself reads `TOLLGATE_STATE_DIR` when the paths file has no `state` entry {src:scripts/core/paths.py:103-105}.
 - `read_log_path(session_id)` replaces every character other than letters, digits, `_`, `.`, `-` with `_`, uses `unknown` when the result is empty, and returns `<state dir>/read_log/<name>.log` {src:hooks/read_guard_common.py:27} and {src:hooks/read_guard_common.py:61-62} and {src:hooks/read_guard_common.py:25-26}.
 - `normalize(path)` expands `~` and resolves symlinks and relative parts with `realpath` {src:hooks/read_guard_common.py:67}. It does not change letter case.
@@ -55,7 +55,7 @@ flowchart TD
   Env["Environment settings"] --> Pattern["Guard pattern"]
   Env --> Loader["Path loader lookup"]
   Loader -->|found| Dir["State folder"]
-  Loader -->|empty| Fallback["Variable or home default"]
+  Loader -->|empty| Fallback["Variable, or no state folder"]
   Fallback --> Dir
   Session["Session id"] --> Clean["Make filename safe"]
   Clean --> Log["Read log path"]
@@ -69,10 +69,10 @@ None: no function has branching that the signature does not show. The state fold
 
 ## Notes
 
-**Where the code and its own description disagree.** None found. The header says a `state` line in the paths file wins when the loader can be imported through `TOLLGATE_HOME` {src:hooks/read_guard_common.py:13-14}, and the code does take the loader answer first {src:hooks/read_guard_common.py:52-54}. A test confirms the order {src:tests/hooks/test_guard_hooks.py:102-113}. The default folder matches the loader's own default {src:scripts/core/paths.py:93-94} and {src:scripts/core/paths.py:105}.
+**Where the code and its own description disagree.** None found. The header says a `state` line in the paths file wins when the loader can be imported through `TOLLGATE_HOME` {src:hooks/read_guard_common.py:13-14}, and the code does take the loader answer first {src:hooks/read_guard_common.py:52-54}. A test confirms the order {src:tests/hooks/test_guard_hooks.py:102-113}. There is no default folder any more: with no loader answer and no variable, `state_dir()` is empty and `read_log_path()` returns `None` {src:hooks/read_guard_common.py:52-56} {src:hooks/read_guard_common.py:59-62}.
 
 **Behaviors worth knowing.**
-- A loader that fails to import or to answer is hidden by the blanket exception handler {src:hooks/read_guard_common.py:46-47}, and the folder silently falls back to the variable or the home default. Both hooks call the same function, so they agree unless the failure comes and goes between two calls.
+- A loader that fails to import or to answer is hidden by the blanket exception handler {src:hooks/read_guard_common.py:46-47}, and the folder silently falls back to the variable, or to no folder at all. Both hooks call the same function, so they agree unless the failure comes and goes between two calls.
 - When no session id is sent, all such sessions share the log `unknown.log` {src:hooks/read_guard_common.py:26} and {src:hooks/read_guard_common.py:61}.
 - The log is never trimmed by this file.
 

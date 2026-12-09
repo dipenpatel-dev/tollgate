@@ -27,7 +27,7 @@ links: []
 
 ## Purpose
 
-A PreToolUse hook for Bash. It denies a command that writes into the read-only code directory named by `TOLLGATE_CODE_DIR`, or into one of Tollgate's own files (user settings, credentials, the installer's `~/.claude/tollgate-config` file, `~/.tollgate` and `~/.claude/tollgate`, the files named by `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG`, shell profiles, the repo's `hooks` folder and `settings.json`). It is the Bash side of a pair: the Write, Edit and NotebookEdit side is [[pre-tool-write-guard-path]] ([pre-tool-write-guard-path](pre-tool-write-guard-path.md)). The file list is shared through [[protected_paths]] ([protected_paths](lib/protected_paths.md)). The hook reads the command text; it is a speed bump and not a sandbox.
+A PreToolUse hook for Bash. It denies a command that writes into the read-only code directory named by `TOLLGATE_CODE_DIR`, or into one of Tollgate's own files (user settings, shell profiles, the files named by `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG`, the whole code folder, and the state folder named by `TOLLGATE_STATE_DIR`, except files below `<state>/memory`). It is the Bash side of a pair: the Write, Edit and NotebookEdit side is [[pre-tool-write-guard-path]] ([pre-tool-write-guard-path](pre-tool-write-guard-path.md)). The file list is shared through [[protected_paths]] ([protected_paths](lib/protected_paths.md)). The hook reads the command text; it is a speed bump and not a sandbox.
 
 ## Dependencies
 
@@ -78,7 +78,7 @@ None: no function has branching that the signature does not show.
 **Where the code and its own description disagree.**
 - The header lists command substitution as not caught {src:hooks/pre-tool-bash-guard-code-dir.py:24-25}. The code now splits at `$(` and a backtick, so a write inside a substitution is caught {src:hooks/pre-tool-bash-guard-code-dir.py:111-112}. The header limit list was not updated.
 - The header says git subcommands other than a read-only one are denied when the target is in the code folder {src:hooks/pre-tool-bash-guard-code-dir.py:15-20}. The read-only list includes `config` and `remote`, which can write the repository's own config {src:hooks/pre-tool-bash-guard-code-dir.py:57-58}. Run on 2026-11-21: `git -C <code dir> config user.name x` was allowed.
-- The header says the protected Tollgate files are always active {src:hooks/pre-tool-bash-guard-code-dir.py:28-29}. That holds for the write verbs, redirects and inline bodies. The git check still applies only to the code folder, so `git -C ~/.tollgate commit` is not checked {src:hooks/pre-tool-bash-guard-code-dir.py:227}.
+- The header says the protected Tollgate files are always active {src:hooks/pre-tool-bash-guard-code-dir.py:28-29}. That holds for the write verbs, redirects and inline bodies. The git check still applies only to the code folder, so a `git` command run inside the state folder is not checked {src:hooks/pre-tool-bash-guard-code-dir.py:227}.
 - The docstring says the helper drops "wrapper commands such as sudo" {src:hooks/pre-tool-bash-guard-code-dir.py:149}. Only the wrapper word itself is skipped, not its options, so `sudo -n rm <protected file>` leaves `-n` as the command word and is allowed {src:hooks/pre-tool-bash-guard-code-dir.py:151}. Run on 2026-11-21 with a test home folder: allowed.
 
 **Limits found by running the hook on 2026-11-21 (all allowed).** These go beyond the header's own limit list {src:hooks/pre-tool-bash-guard-code-dir.py:24-27}:

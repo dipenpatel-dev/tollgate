@@ -6,6 +6,8 @@ Scope: merge Tollgate's settings.json template into ~/.claude/settings.json with
        destroying the user's own settings; back the file up first; restore it on request
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-5: --backup-dir DIR makes backups in DIR (settings.json.bak.<time>) instead of beside the file. --restore reads
+    the newest backup from DIR first, then beside the file.
   - Removed the SKILL_PREFIX argument and env.TOLLGATE_SKILL_PREFIX: commands have fixed tg- names. An old
     TOLLGATE_SKILL_PREFIX in the user's settings is removed on the next run (the manifest lists it).
   - Added the literal dollar escape: "$$" in a template string stays a single "$" and is never substituted,
@@ -51,9 +53,10 @@ Rules:
 
 Usage:
   merge_settings.py [OPTIONS] TEMPLATE TARGET REPO_DIR VAULT_DIR SCRIPTS_DIR CODE_DIR
-  merge_settings.py --restore TARGET [BACKUP_FILE]
+  merge_settings.py [--backup-dir DIR] --restore TARGET [BACKUP_FILE]   (--restore-settings means the same)
   merge_settings.py --uninstall --manifest FILE [--backup] TARGET
 Options: --set KEY=VALUE (repeatable), --template FILE (repeatable), --backup,
+         --backup-dir DIR (where backups are written and where --restore looks first; default: beside TARGET),
          --manifest FILE (owned-entries manifest; see installer/manifest.py)
 """
 
@@ -291,17 +294,24 @@ def unique_path(base: str) -> str:
     return path
 
 
-def make_backup(target: str) -> str:
-    """Copy the settings file (symlinks followed) beside it. Returns the backup path."""
-    path = unique_path(target + ".bak")
+def backup_base(target: str, backup_dir: str | None) -> str:
+    """The name the backups share: beside the file, or DIR/<file name> when a backup folder is given."""
+    return os.path.join(backup_dir, os.path.basename(target)) if backup_dir else target
+
+
+def make_backup(target: str, backup_dir: str | None = None) -> str:
+    """Copy the settings file (symlinks followed) beside it, or into backup_dir. Returns the backup path."""
+    if backup_dir:
+        os.makedirs(backup_dir, exist_ok=True)
+    path = unique_path(backup_base(target, backup_dir) + ".bak")
     shutil.copyfile(target, path)
-    prune_backups(target)
+    prune_backups(target, backup_dir=backup_dir)
     return path
 
 
-def prune_backups(target: str, keep: int = KEEP_BACKUPS) -> None:
+def prune_backups(target: str, keep: int = KEEP_BACKUPS, backup_dir: str | None = None) -> None:
     """Keep only the newest `keep` settings.json.bak.<time> files (the ones this tool makes)."""
-    found = sorted(glob.glob(target + ".bak.*"))
+    found = sorted(glob.glob(glob.escape(backup_base(target, backup_dir)) + ".bak.*"))
     for old in found[:-keep] if len(found) > keep else []:
         try:
             os.remove(old)
@@ -309,13 +319,23 @@ def prune_backups(target: str, keep: int = KEEP_BACKUPS) -> None:
             pass
 
 
-def restore(target: str, backup: str | None) -> int:
+def newest_backup(target: str, backup_dir: str | None) -> str | None:
+    """The newest settings backup: from backup_dir when it holds one, else beside the file."""
+    places = [backup_base(target, backup_dir)] if backup_dir else []
+    places.append(target)
+    for base in places:
+        found = glob.glob(glob.escape(base) + ".bak.*")
+        if found:
+            return max(found, key=lambda p: (os.stat(p).st_mtime_ns, p))
+    return None
+
+
+def restore(target: str, backup: str | None, backup_dir: str | None = None) -> int:
     if backup is None:
-        found = glob.glob(target + ".bak.*")
-        if not found:
-            print(f"  No settings backup found next to {target}.", file=sys.stderr)
+        backup = newest_backup(target, backup_dir)
+        if backup is None:
+            print(f"  No settings backup found for {target}.", file=sys.stderr)
             return 1
-        backup = max(found, key=lambda p: (os.stat(p).st_mtime_ns, p))
     if not os.path.isfile(backup):
         print(f"  Backup file not found: {backup}", file=sys.stderr)
         return 1
@@ -359,7 +379,22 @@ def parse_options(args: list[str]) -> tuple[list[str], dict[str, str], list[str]
     return positional, sets, templates, backup, manifest, uninstall
 
 
-def uninstall(target: str, manifest_path: str, do_backup: bool) -> int:
+def take_backup_dir(argv: list[str]) -> tuple[list[str], str | None]:
+    """Remove --backup-dir DIR from the arguments. Returns the rest and DIR (None when not given)."""
+    rest: list[str] = []
+    folder: str | None = None
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--backup-dir" and i + 1 < len(argv):
+            folder = argv[i + 1] or None
+            i += 2
+            continue
+        rest.append(argv[i])
+        i += 1
+    return rest, folder
+
+
+def uninstall(target: str, manifest_path: str, do_backup: bool, backup_dir: str | None = None) -> int:
     manifest = load_manifest(manifest_path)
     if not manifest:
         print("  No Tollgate manifest found; no settings entries removed.")
@@ -370,7 +405,7 @@ def uninstall(target: str, manifest_path: str, do_backup: bool) -> int:
         print("  No Tollgate entries found in settings.")
         return 0
     if do_backup:
-        print(f"  Backed up settings to {make_backup(target)}")
+        print(f"  Backed up settings to {make_backup(target, backup_dir)}")
     write_atomic(target, cleaned)
     print("  Removed Tollgate hooks, permissions and env entries from settings.")
     return 0
@@ -393,14 +428,16 @@ def save_manifest(path: str, owned: dict) -> None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) >= 3 and argv[1] == "--restore":
-        return restore(argv[2], argv[3] if len(argv) > 3 else None)
+    rest, backup_dir = take_backup_dir(argv[1:])
+    argv = [argv[0]] + rest
+    if len(argv) >= 3 and argv[1] in ("--restore", "--restore-settings"):
+        return restore(argv[2], argv[3] if len(argv) > 3 else None, backup_dir)
     positional, sets, extra_templates, do_backup, manifest_path, do_uninstall = parse_options(argv[1:])
     if do_uninstall:
         if len(positional) != 1:
             print(USAGE, file=sys.stderr)
             return 2
-        return uninstall(positional[0], manifest_path, do_backup)
+        return uninstall(positional[0], manifest_path, do_backup, backup_dir)
     if len(positional) != N_ARGS:
         print(USAGE, file=sys.stderr)
         return 2
@@ -425,7 +462,7 @@ def main(argv: list[str]) -> int:
         print("  Settings already up to date; nothing written.")
         return 0
     if do_backup and os.path.exists(target):
-        print(f"  Backed up settings to {make_backup(target)}")
+        print(f"  Backed up settings to {make_backup(target, backup_dir)}")
     write_atomic(target, merged)
     return 0
 

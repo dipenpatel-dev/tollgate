@@ -14,7 +14,7 @@ scores: []         # list of: {model, system, score, scored_on}
                    # score: 0.0-1.0, scored_on: YYYY-MM-DD
 language: "python"       # e.g., python
 imports: [os, sys, typing]        # modules this file imports, as written in the import statement
-exports: [protected_roots, dir_root, is_protected, expand_vars, main, PROTECTED_EXIT, HOME_FILES, HOME_DIRS, REPO_FILES, REPO_DIRS, ENV_HOME, ENV_REPO_VARS, ENV_FILE_VARS, EXPANDED_VARS]        # public functions and classes; constants per the doc-gen exports rule
+exports: [protected_roots, dir_root, is_protected, exempt_roots, expand_vars, main, PROTECTED_EXIT, HOME_FILES, HOME_DIRS, REPO_FILES, ENV_DIR_VARS, EXEMPT_SUBDIRS, ENV_HOME, ENV_REPO_VARS, ENV_FILE_VARS, EXPANDED_VARS]        # public functions and classes; constants per the doc-gen exports rule
 tags: [hooks, guard, protected-files]
 links: []
 # classifier:        # machine-authored by post-write hooks; never fill manually
@@ -27,11 +27,11 @@ links: []
 
 ## Purpose
 
-The one shared list of Tollgate's own files that the model must not write: the user settings file, the credentials file, the installer's `~/.claude/tollgate-config` file, the `~/.tollgate` and `~/.claude/tollgate` folders (the second holds the connector state file), the shell profiles, the files named by three environment variables, and the hooks folder and settings file of the Tollgate repo. Two guards use it, one for the Write and Edit tools and one for Bash, so the list lives in one place and cannot drift. It sits in `hooks/lib` because it is a helper, not a hook entry. It decides from a path alone; it never looks at what is written.
+The one shared list of Tollgate's own files that the model must not write: the user settings file, the shell profiles, the files named by three environment variables, the whole Tollgate code folder, and the state folder named by `TOLLGATE_STATE_DIR` (which holds the connector state file). Files below `<state>/memory` are the one exception, so Claude can save memory notes. The files and folders of the older layout stay on the list too (see [install](../../install.md), Moved from). Two guards use it, one for the Write and Edit tools and one for Bash, so the list lives in one place and cannot drift. It sits in `hooks/lib` because it is a helper, not a hook entry. It decides from a path alone; it never looks at what is written.
 
 ## Dependencies
 
-**Depends on.** Standard library only: `os`, `sys`, `typing`. It reads the environment variables `HOME`, `TOLLGATE_HOME` and `CLAUDE_DOTFILES` {src:hooks/lib/protected_paths.py:33-34}, and `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG` {src:hooks/lib/protected_paths.py:35}. It reads no file.
+**Depends on.** Standard library only: `os`, `sys`, `typing`. It reads the environment variables `HOME`, `TOLLGATE_HOME` and `CLAUDE_DOTFILES` {src:hooks/lib/protected_paths.py:33-34}, `TOLLGATE_STATE_DIR` {src:hooks/lib/protected_paths.py:40}, and `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG` {src:hooks/lib/protected_paths.py:35}. It reads no file.
 
 **Used by.** Product code:
 - [pre-tool-write-guard-path](../pre-tool-write-guard-path.md) runs it as a command, once per write, with the target path {src:hooks/pre-tool-write-guard-path.sh:59}.
@@ -41,7 +41,9 @@ Tests: no test imports the module. [test_self_protection](../../tests/hooks/test
 
 ## Behavior
 
-**What is protected.** Four lists name the files. Under the home folder: `.claude/settings.json`, `.claude/credentials.sh`, `.claude/tollgate-config`, `.zshrc`, `.bashrc`, `.bash_profile` and `.profile` as files {src:hooks/lib/protected_paths.py:28-29}, and `.tollgate` and `.claude/tollgate` as folders {src:hooks/lib/protected_paths.py:30}. Under each Tollgate repo folder: `settings.json` as a file {src:hooks/lib/protected_paths.py:31} and `hooks` as a folder {src:hooks/lib/protected_paths.py:32}. A folder protects everything inside it, so `hooks/lib/protected_paths.py` guards itself, and the installer's `~/.claude/tollgate/connectors.yaml` and `paths.yaml` are covered by the folder rule.
+**What is protected.** Under the home folder: `.claude/settings.json`, `.zshrc`, `.bashrc`, `.bash_profile` and `.profile` as files, plus the files and folders of the older layout {src:hooks/lib/protected_paths.py:36-38}. Each Tollgate code folder (found from where the helper sits, `TOLLGATE_HOME` and `CLAUDE_DOTFILES`) is protected whole, and so is its `settings.json` {src:hooks/lib/protected_paths.py:39} {src:hooks/lib/protected_paths.py:80-83}. The state folder named by `TOLLGATE_STATE_DIR` is protected whole {src:hooks/lib/protected_paths.py:40} {src:hooks/lib/protected_paths.py:84-85}. A folder protects everything inside it, so `hooks/lib/protected_paths.py` guards itself, and `<state>/config/connectors.yaml` and `paths.yaml` are covered by the folder rule.
+
+**The memory exception.** Files below `<state>/memory` stay writable {src:hooks/lib/protected_paths.py:41} {src:hooks/lib/protected_paths.py:89-100}. A path is allowed only when its own entry (the resolved parent folder plus the last name) and its final target both sit below the resolved memory folder {src:hooks/lib/protected_paths.py:112-120}. So a typed path, or a path through the `~/.claude/projects/<slug>/memory` link, is allowed; a link inside memory that points at a protected path, and a protected link that points into memory, stay protected. The memory folder itself is not exempt. The exemption is built from the resolved state folder, so replacing `memory` with a link to a protected folder exempts nothing. `$TOLLGATE_STATE_DIR` is expanded in Bash commands like `$HOME` and the code folder variables {src:hooks/lib/protected_paths.py:45} {src:hooks/lib/protected_paths.py:140-147}.
 
 **Files named by variables.** When `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` or `TOLLGATE_CONFIG` is set and not empty, the file it names is protected too, in both spellings, wherever it lives {src:hooks/lib/protected_paths.py:35} {src:hooks/lib/protected_paths.py:69-70}. An unset or empty variable adds nothing {src:hooks/lib/protected_paths.py:70}. The variable value is used as typed, with no `~` expansion and no check that it points at a real file.
 
@@ -78,7 +80,7 @@ None: no function has branching that the signature does not show.
 
 ## Notes
 
-**Where the code and its own description disagree.** None found. The header says the typed and resolved paths are both checked and reads are never blocked, and the code does both {src:hooks/lib/protected_paths.py:14-16} {src:hooks/lib/protected_paths.py:90}. The header's list of protected files does not name `~/.claude/tollgate-config`, the `~/.claude/tollgate` folder or the three variable files {src:hooks/lib/protected_paths.py:11-13}; the code protects them {src:hooks/lib/protected_paths.py:28-30} {src:hooks/lib/protected_paths.py:35}.
+**Where the code and its own description disagree.** None found. The header says the typed and resolved paths are both checked and reads are never blocked, and the code does both {src:hooks/lib/protected_paths.py:14-16} {src:hooks/lib/protected_paths.py:90}. The header's list of protected files does not name the config file and the folder of the older layout, or the three variable files {src:hooks/lib/protected_paths.py:19-20}; the code protects them {src:hooks/lib/protected_paths.py:36-38} {src:hooks/lib/protected_paths.py:44}.
 
 **What is not on the list.** Only the entries at lines 28-32 and the three variable files are protected. `~/.claude/commands`, `~/.claude/CLAUDE.md` and other shell startup files such as `.zshenv` and `.zprofile` are not there, so the model can still write them. A hard link to a protected file is not caught either, because `realpath` follows symlinks and not hard links {src:hooks/lib/protected_paths.py:46}. A variable file is protected only while the variable is set in the hook's environment {src:hooks/lib/protected_paths.py:70}; a file set up through a different variable is not.
 

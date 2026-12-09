@@ -5,6 +5,7 @@ Date:
 Scope: block writes to guarded files that were not read earlier in this session
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-5: allows the write, silently, when no state folder is set (Tollgate is not set up).
   - Created.
 
 Trigger: PreToolUse - Write|Edit
@@ -47,6 +48,8 @@ def main() -> int:
     if not os.path.exists(os.path.expanduser(file_path)):
         return 0
     log_path = read_log_path(str(payload.get("session_id") or ""))
+    if log_path is None:
+        return 0
     if was_read(log_path, normalize(file_path)):
         return 0
     sys.stderr.write(

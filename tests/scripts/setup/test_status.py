@@ -3,9 +3,10 @@ module_name: test_status.py
 description: Tests for scripts/setup/status.py. Every run uses a throwaway home.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 ticket: TG-4
 change_log:
+  1.1.0: TG-5. The install manifest is read from <state>/config/manifest.json; no state folder prints "not set up" and exits 1.
   1.0.0: Initial test.
 """
 import json
@@ -102,6 +103,17 @@ class Report(unittest.TestCase):
             self.assertEqual(result.stderr, "")
             self.assertEqual(tree(home), before)
 
+    def test_no_state_folder_says_not_set_up_and_exits_1(self):
+        with throwaway_home() as (home, env):
+            env = {k: v for k, v in env.items() if k != "TOLLGATE_STATE_DIR"}
+            before = tree(home)
+            result = run(env)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "not set up\n")
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(tree(home), before)
+            self.assertEqual(run(env, "--only", "jira").returncode, 0)
+
     def test_no_file_value_is_printed(self):
         with throwaway_home() as (home, env):
             config = os.path.join(home, "fake.json")
@@ -136,7 +148,7 @@ class Report(unittest.TestCase):
     def nightly_line(self, text):
         with throwaway_home() as (home, env):
             if text is not None:
-                write(os.path.join(home, ".claude", "tollgate", "manifest.json"), text)
+                write(os.path.join(env["TOLLGATE_STATE_DIR"], "config", "manifest.json"), text)
             return run(env).stdout.splitlines()[2]
 
     def test_nightly_states(self):

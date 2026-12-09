@@ -45,7 +45,7 @@ This program scans the vault for four kinds of upkeep problems: notes nobody has
 
 ## Behavior
 
-**Setup at import.** Folder names for system map, reference, tickets, knowledge, education, conversations, chat threads and memory are looked up when the module loads {src:scripts/cron/vault_staleness.py:32-38} {src:scripts/cron/vault_staleness.py:81}.
+**Setup at import.** Folder names for system map, reference, tickets, knowledge, education, conversations and chat threads are looked up when the module loads {src:scripts/cron/vault_staleness.py:32-38} {src:scripts/cron/vault_staleness.py:81}.
 
 **`configure`.** Sets the vault and report path; with no arguments both come from the path loader, the report being `<output>/vault-health-report.md` {src:scripts/cron/vault_staleness.py:46-50} {src:scripts/cron/vault_staleness.py:43}.
 
@@ -61,9 +61,9 @@ This program scans the vault for four kinds of upkeep problems: notes nobody has
 
 **`scan_todos`.** Looks only in the system map and education folders {src:scripts/cron/vault_staleness.py:72-75} {src:scripts/cron/vault_staleness.py:152-165}. A file matches when it has an unchecked checkbox line, `TODO:` or `FIXME:` anywhere {src:scripts/cron/vault_staleness.py:77} {src:scripts/cron/vault_staleness.py:161}.
 
-**`scan_broken_wikilinks`.** Same two folders, skipping files under the memory folder {src:scripts/cron/vault_staleness.py:178-179}. For each `[[link]]` it drops any alias or anchor, then checks the target's stem and name in lower case against the target set; a link is broken when neither is found {src:scripts/cron/vault_staleness.py:78} {src:scripts/cron/vault_staleness.py:184-193}. Only the file name is compared, not the folder part {src:scripts/cron/vault_staleness.py:186-187}.
+**`scan_broken_wikilinks`.** Same two folders, skipping files under the folders in `WIKILINK_SKIP_DIRS`, which is empty now that memory is not a vault folder {src:scripts/cron/vault_staleness.py:81-82} {src:scripts/cron/vault_staleness.py:178-179}. For each `[[link]]` it drops any alias or anchor, then checks the target's stem and name in lower case against the target set; a link is broken when neither is found {src:scripts/cron/vault_staleness.py:78} {src:scripts/cron/vault_staleness.py:184-193}. Only the file name is compared, not the folder part {src:scripts/cron/vault_staleness.py:186-187}.
 
-**`scan_stale_blocked`.** Walks the whole vault except the tickets and memory folders {src:scripts/cron/vault_staleness.py:201-204}. A note counts when the text `status/blocked` appears in its first 500 characters and its last change is more than 30 days ago {src:scripts/cron/vault_staleness.py:206-212}.
+**`scan_stale_blocked`.** Walks the whole vault except the tickets folder {src:scripts/cron/vault_staleness.py:201-204}. A note counts when the text `status/blocked` appears in its first 500 characters and its last change is more than 30 days ago {src:scripts/cron/vault_staleness.py:206-212}.
 
 **`render_report`.** Builds a Markdown report: counts, then stale notes grouped by label in tables, TODO files, broken links grouped by file, and blocked notes; or the line "No issues found" when the total is zero {src:scripts/cron/vault_staleness.py:235-283}.
 
@@ -102,7 +102,7 @@ None: no function has branching that the signature does not show beyond the flow
 - The report text says broken links point to "files that do not exist in the vault" {src:scripts/cron/vault_staleness.py:264}. Only `.md` files are known targets, so a link to an image or other non-note file is reported broken {src:scripts/cron/vault_staleness.py:121-123}. A link such as `[[v1.2 plan]]` is cut at its dot by `Path.stem`, which can make a good link look broken {src:scripts/cron/vault_staleness.py:186}.
 - The comment at line 54 says folders not in the layout are skipped, and that matches the rule table, which is built only from layout entries {src:scripts/cron/vault_staleness.py:64-69}. Files that sit directly in the system map folder, outside any subfolder, are not checked for staleness.
 
-**Other upper-case names (17 besides `STALENESS_RULES`, none read by another file).** `SYSTEM_MAP_DIR`, `REFERENCE_DIR`, `TICKETS_DIR`, `KNOWLEDGE_DIR`, `EDUCATION_DIR`, `CONVERSATIONS_DIR_NAME`, `THREADS_DIR_NAME`, `VAULT`, `REPORT_PATH`, `REPORT_NAME`, `DEFAULT_THRESHOLD`, `SUBDIR_THRESHOLDS`, `CONTENT_SCAN_FOLDERS`, `TODO_PATTERN`, `WIKILINK_PATTERN`, `MEMORY_DIR`, `WIKILINK_SKIP_DIRS`. Four of them, `REFERENCE_DIR`, `KNOWLEDGE_DIR`, `CONVERSATIONS_DIR_NAME` and `THREADS_DIR_NAME`, are set and never used again in this file {src:scripts/cron/vault_staleness.py:33} {src:scripts/cron/vault_staleness.py:35} {src:scripts/cron/vault_staleness.py:37-38}. Searched with `git grep` for the four names over `scripts` and `tests`: other scripts define their own copies, none imports these.
+**Other upper-case names (16 besides `STALENESS_RULES`, none read by another file).** `SYSTEM_MAP_DIR`, `REFERENCE_DIR`, `TICKETS_DIR`, `KNOWLEDGE_DIR`, `EDUCATION_DIR`, `CONVERSATIONS_DIR_NAME`, `THREADS_DIR_NAME`, `VAULT`, `REPORT_PATH`, `REPORT_NAME`, `DEFAULT_THRESHOLD`, `SUBDIR_THRESHOLDS`, `CONTENT_SCAN_FOLDERS`, `TODO_PATTERN`, `WIKILINK_PATTERN`, `WIKILINK_SKIP_DIRS`. Four of them, `REFERENCE_DIR`, `KNOWLEDGE_DIR`, `CONVERSATIONS_DIR_NAME` and `THREADS_DIR_NAME`, are set and never used again in this file {src:scripts/cron/vault_staleness.py:33} {src:scripts/cron/vault_staleness.py:35} {src:scripts/cron/vault_staleness.py:37-38}. Searched with `git grep` for the four names over `scripts` and `tests`: other scripts define their own copies, none imports these.
 
 **Inputs reaching paths, commands or text with no check.**
 - The note path passed to `git log` comes from the folder walk and is given as one list item with no shell; the vault location comes from the path loader {src:scripts/cron/vault_staleness.py:93-96}.
@@ -114,4 +114,4 @@ None: no function has branching that the signature does not show beyond the flow
 
 **Cost.** One `git` process per scanned note, and the blocked scan walks the whole vault including hidden folders such as `.git` {src:scripts/cron/vault_staleness.py:94} {src:scripts/cron/vault_staleness.py:201}.
 
-**Tests.** The memory folder test and the rules test only exercise `under_folder` and `STALENESS_RULES` {src:tests/scripts/cron/test_cron_tools.py:189-204}. The full run test uses an unchecked box and a missing link, so it proves the report is written and exit 2 appears, but not the stale and blocked scans {src:tests/scripts/cron/test_cron_tools.py:291-304}.
+**Tests.** The folder name test (it still uses the name `memory` as an example) and the rules test only exercise `under_folder` and `STALENESS_RULES` {src:tests/scripts/cron/test_cron_tools.py:189-204}. The full run test uses an unchecked box and a missing link, so it proves the report is written and exit 2 appears, but not the stale and blocked scans {src:tests/scripts/cron/test_cron_tools.py:291-304}.

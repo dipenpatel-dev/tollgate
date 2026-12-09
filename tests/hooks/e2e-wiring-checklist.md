@@ -118,7 +118,7 @@ Open VS Code in the Tollgate project directory. Open a Claude Code session.
 
 **Action:** type `/tg-arch <TICKET-ID>`. Then add a valid `<TICKET-ID>-gate-override.md` line and type it again.
 
-**Pass:** the first run is blocked with a reason naming the failed rule, the files and the override file; the second runs and a line appears in `~/.tollgate/state/gate_check.log`.
+**Pass:** the first run is blocked with a reason naming the failed rule, the files and the override file; the second runs and a line appears in `gate_check.log` in the state folder (`$TOLLGATE_STATE_DIR/gate_check.log`).
 
 **Fail:** the skill starts without a block, or the block shows no reason.
 

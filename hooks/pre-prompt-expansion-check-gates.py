@@ -5,6 +5,7 @@ Date:
 Scope: block the arch, dev and qa chain skills when the earlier `Status:` lines are missing
 Ticket: n/a
 ChangeLog:
+  - TG-5: no default gate log under the home. With no state folder the hook writes no log line.
   - Gates the fixed command names tg-arch, tg-dev and tg-qa. TOLLGATE_SKILL_PREFIX is no longer read
     (an old value in the environment is ignored), and the hook no longer allows because it is unset.
   - Also runs as a PreToolUse hook on the Skill tool, so a skill the model calls itself is gated
@@ -34,7 +35,7 @@ check, print {"decision": "block", "reason": "..."} on stdout and exit 0.
 A dated override file {KEY}-gate-override.md with a line `Override: <skill> YYYY-MM-DD <reason>`
 lets one skill through on that date only; every use is logged.
 Reads only, so no locking. On an internal error: a gated skill is blocked, any other command
-is allowed. One line goes to the log file (TOLLGATE_GATE_LOG, default gate_check.log in the state folder from the path loader, else ~/.tollgate/state)
+is allowed. One line goes to the log file (TOLLGATE_GATE_LOG, default gate_check.log in the state folder from the path loader; no state folder, no log)
 and a warning goes to stderr. A payload that is not a JSON object exits 2.
 When the gate cannot check (ticket folder not found, or TOLLGATE_KNOWLEDGE unset) it allows and
 prints one {"systemMessage": ...} warning line that says what is wrong.
@@ -61,7 +62,6 @@ if HOOKS_DIR not in sys.path:
 COMMAND_PREFIX = "tg-"
 KNOWLEDGE_ENV = "TOLLGATE_KNOWLEDGE"
 LOG_ENV = "TOLLGATE_GATE_LOG"
-DEFAULT_LOG = os.path.join("~", ".tollgate", "state", "gate_check.log")
 HOME_ENV = "TOLLGATE_HOME"
 TICKET_ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$", re.IGNORECASE)
 TOKEN_PUNCTUATION = ",.;:!?()[]{}<>\"'`"
@@ -102,20 +102,23 @@ def shared_paths(env: Optional[Dict[str, str]] = None) -> Any:
         return None
 
 
-def default_log_path() -> str:
-    """The gate log when TOLLGATE_GATE_LOG is unset: the loader's state folder, else the old default."""
+def default_log_path() -> str | None:
+    """The gate log when TOLLGATE_GATE_LOG is unset: the loader's state folder, else None."""
     loader = shared_paths()
     if loader is not None:
         try:
             return os.path.join(str(loader.get_path("state")), "gate_check.log")
         except Exception:
             pass
-    return DEFAULT_LOG
+    return None
 
 
 def log_line(event: str, detail: str = "") -> None:
     """Append one line to the gate log. Never raises."""
-    path = os.path.expanduser(os.environ.get(LOG_ENV) or default_log_path())
+    raw = os.environ.get(LOG_ENV) or default_log_path()
+    if raw is None:
+        return
+    path = os.path.expanduser(raw)
     stamp = datetime.datetime.now().strftime(LOG_TIME_FORMAT)
     text = "{0} {1} {2}".format(stamp, event, detail.replace("\n", " ")[:MAX_LOG_DETAIL])
     try:

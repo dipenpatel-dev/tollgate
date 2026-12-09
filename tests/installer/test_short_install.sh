@@ -17,7 +17,7 @@ tg4_inst() { local h="$1"; shift; run_install "$h" --non-interactive --name "Ada
 tg4_answers() { local f="$1/../answers"; shift; printf '%s\n' "$@" > "$f"; echo "$f"; }
 yes_if() { if "$@"; then echo true; else echo false; fi; }
 
-# Every file, folder and link under a home (stub folder left out), with link targets and content hashes.
+# Every file, folder and link under a folder (a home's stub folder left out), with link targets and content hashes.
 tree_hash() {
     python3 -I - "$1" <<'PY'
 import hashlib, os, sys
@@ -67,22 +67,22 @@ for _sh in /bin/zsh /bin/bash; do
             "$([ $rc -eq 0 ] && [ "$_reads" = "$_max" ] && [ -d "$H/vault/02-tickets" ] && echo true || { grep -v '^+' "$H/../last.out" | tail -8 >&2; echo false; })"
         if [ "$_kind" = signed-in ]; then
             check "TG4-01 $(basename "$_sh") signed-in home: nothing wiped, a verified full backup was made" \
-                "$([ -f "$H/.claude/projects/p1/marker.txt" ] && [ -f "$H/.claude/sessions/marker.txt" ] && [ -n "$(ls -d "$H"/.claude.backup.* 2>/dev/null)" ] && echo true || echo false)"
+                "$([ -f "$H/.claude/projects/p1/marker.txt" ] && [ -f "$H/.claude/sessions/marker.txt" ] && [ -n "$(ls -d "$(state_home "$H")"/backups/claude/* 2>/dev/null)" ] && echo true || echo false)"
         fi
     done
 done
 
 # ── TG4-02 decline, Enter and unattended change nothing ──────────────────────
 for _mode in no Enter unattended advanced-clean-no; do
-    H=$(new_world "tg4-02-$_mode"); seed_own_claude_md "$H"; _before=$(tree_hash "$H")
+    H=$(new_world "tg4-02-$_mode"); seed_own_claude_md "$H"; _before=$(tree_hash "$H/.claude")
     case "$_mode" in
         no)         INSTALL_STDIN="$(tg4_answers "$H" "n")" run_install "$H"; rc=$? ;;
         Enter)      INSTALL_STDIN="$(tg4_answers "$H" "")" run_install "$H"; rc=$? ;;
         unattended) tg4_inst "$H"; rc=$? ;;
         advanced-clean-no) INSTALL_STDIN="$(tg4_answers "$H" "c" "n")" run_install "$H" --advanced; rc=$? ;;
     esac
-    check "TG4-02 own CLAUDE.md, $_mode: exit 1, names the file and the flag, home tree unchanged" \
-        "$([ $rc -eq 1 ] && grep -q "$H/.claude/CLAUDE.md" "$H/../last.out" && grep -q -- '--replace-claude-md' "$H/../last.out" && [ "$(tree_hash "$H")" = "$_before" ] && echo true || echo false)"
+    check "TG4-02 own CLAUDE.md, $_mode: exit 1, names the file and the flag, ~/.claude unchanged, no notes folder, no settings merge" \
+        "$([ $rc -eq 1 ] && grep -q "$H/.claude/CLAUDE.md" "$H/../last.out" && grep -q -- '--replace-claude-md' "$H/../last.out" && [ "$(tree_hash "$H/.claude")" = "$_before" ] && [ ! -e "$H/vault" ] && [ ! -e "$(state_home "$H")/config/manifest.json" ] && echo true || echo false)"
 done
 H=$(new_world tg4-02-dry); seed_own_claude_md "$H"; _before=$(tree_hash "$H")
 INSTALL_STDIN="$(tg4_answers "$H" "")" run_install "$H" --dry-run; rc=$?
@@ -94,13 +94,13 @@ for _kind in linked dangling; do
     H=$(new_world "tg4-03-$_kind"); tg4_inst "$H"
     _target="$H/elsewhere/real.md"; mkdir -p "$H/elsewhere"
     rm "$H/.claude/CLAUDE.md"; ln -s "$_target" "$H/.claude/CLAUDE.md"
-    if [ "$_kind" = linked ]; then cp "$H/.claude/tollgate-config" "$_target"; cp "$_target" "$H/../target.orig"; fi
-    _rec=$(cat "$H/.claude/tollgate/claude-md.sha256"); tg4_inst "$H"; rc=$?
+    if [ "$_kind" = linked ]; then cp "$(state_home "$H")/config/tollgate-config" "$_target"; cp "$_target" "$H/../target.orig"; fi
+    _rec=$(cat "$(state_home "$H")/config/claude-md.sha256"); tg4_inst "$H"; rc=$?
     if [ "$_kind" = linked ]; then _same=$(yes_if cmp -s "$_target" "$H/../target.orig")
     else _same=$([ ! -e "$_target" ] && echo true || echo false); fi
     check "TG4-03 $_kind CLAUDE.md with a record, unattended without the flag: kept as the same link, record unchanged, run continues" \
         "$([ $rc -eq 0 ] && [ -L "$H/.claude/CLAUDE.md" ] && [ "$(readlink "$H/.claude/CLAUDE.md")" = "$_target" ] && [ "$_same" = true ] \
-           && [ "$(cat "$H/.claude/tollgate/claude-md.sha256")" = "$_rec" ] && [ -z "$(kept_copy "$H")" ] \
+           && [ "$(cat "$(state_home "$H")/config/claude-md.sha256")" = "$_rec" ] && [ -z "$(kept_copy "$H")" ] \
            && grep -q 'Kept your CLAUDE.md' "$H/../last.out" && grep -q -- '--replace-claude-md' "$H/../last.out" && echo true || { tail -8 "$H/../last.out" >&2; echo false; })"
     tg4_inst "$H" --replace-claude-md; rc=$?
     _kept=$(kept_copy "$H")
@@ -121,31 +121,31 @@ H=$(new_world tg4-04); seed_own_claude_md "$H"
 INSTALL_STDIN="$(tg4_answers "$H" "YES" "Ada Tester" "$H/vault")" run_install "$H"; rc=$?
 _kept=$(kept_copy "$H")
 check "TG4-04 answer YES: the earlier file is kept and the hash record matches the new one" \
-    "$([ $rc -eq 0 ] && [ "$(cat "$_kept")" = "my own rules" ] && [ "$(cat "$H/.claude/tollgate/claude-md.sha256")" = "$(python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$H/.claude/CLAUDE.md")" ] && echo true || echo false)"
+    "$([ $rc -eq 0 ] && [ "$(cat "$_kept")" = "my own rules" ] && [ "$(cat "$(state_home "$H")/config/claude-md.sha256")" = "$(python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$H/.claude/CLAUDE.md")" ] && echo true || echo false)"
 _rcs=0
 for _i in 1 2 3 4; do tg4_inst "$H" --replace-claude-md || _rcs=1; done
 check "TG4-04 the pre-tollgate copy survives four reruns, and no second one is made" \
     "$([ $_rcs = 0 ] && [ "$(cat "$_kept")" = "my own rules" ] && [ "$(ls -d "$H"/.claude/CLAUDE.md.pre-tollgate.* | wc -l | tr -d ' ')" = 1 ] && echo true || echo false)"
 run_install "$H" --uninstall; rc=$?
 check "TG4-04 --uninstall keeps the hash record and says so" \
-    "$([ $rc -eq 0 ] && [ -f "$H/.claude/tollgate/claude-md.sha256" ] && grep -q 'claude-md.sha256' "$H/../last.out" && echo true || echo false)"
+    "$([ $rc -eq 0 ] && [ -f "$(state_home "$H")/config/claude-md.sha256" ] && grep -q 'claude-md.sha256' "$H/../last.out" && echo true || echo false)"
 tg4_inst "$H"; rc=$?
 check "TG4-04 an unchanged file reinstalls after --uninstall with no question and no flag" "$([ $rc -eq 0 ] && echo true || echo false)"
 echo "my edit" >> "$H/.claude/CLAUDE.md"; cp "$H/.claude/CLAUDE.md" "$H/../edited.md"
-_rec=$(cat "$H/.claude/tollgate/claude-md.sha256"); tg4_inst "$H"; rc=$?
+_rec=$(cat "$(state_home "$H")/config/claude-md.sha256"); tg4_inst "$H"; rc=$?
 check "TG4-04 an edited file Tollgate recorded: unattended keeps it and its record unchanged, names the flag, continues" \
-    "$([ $rc -eq 0 ] && cmp -s "$H/.claude/CLAUDE.md" "$H/../edited.md" && [ "$(cat "$H/.claude/tollgate/claude-md.sha256")" = "$_rec" ] \
+    "$([ $rc -eq 0 ] && cmp -s "$H/.claude/CLAUDE.md" "$H/../edited.md" && [ "$(cat "$(state_home "$H")/config/claude-md.sha256")" = "$_rec" ] \
        && grep -q 'Kept your CLAUDE.md' "$H/../last.out" && grep -q -- '--replace-claude-md' "$H/../last.out" && echo true || echo false)"
 tg4_inst "$H" --replace-claude-md; rc=$?
 _newest=$(ls -d "$H"/.claude/CLAUDE.md.pre-tollgate.* 2>/dev/null | sort | tail -1)
 check "TG4-04 an edited recorded file with --replace-claude-md: replaced after a pre-tollgate copy that holds the edit" \
     "$([ $rc -eq 0 ] && [ -n "$_newest" ] && cmp -s "$_newest" "$H/../edited.md" && ! cmp -s "$H/.claude/CLAUDE.md" "$H/../edited.md" \
-       && [ "$(cat "$H/.claude/tollgate/claude-md.sha256")" = "$(_sha "$H/.claude/CLAUDE.md")" ] && echo true || echo false)"
+       && [ "$(cat "$(state_home "$H")/config/claude-md.sha256")" = "$(_sha "$H/.claude/CLAUDE.md")" ] && echo true || echo false)"
 
 # ── TG4-05 custom, blank and missing code folders survive every rerun ────────
 # set_code HOME VALUE: the saved answer, as an earlier advanced install leaves it.
 set_code() {
-    python3 -I - "$1/.claude/tollgate-config" "$2" <<'PY'
+    python3 -I - "$(state_home "$1")/config/tollgate-config" "$2" <<'PY'
 import sys
 path, value = sys.argv[1], sys.argv[2]
 lines = [l for l in open(path).read().splitlines() if not l.startswith("CODE_DIR=")]
@@ -155,16 +155,17 @@ PY
 # code_is HOME VALUE -> "true" when the saved answer and the settings env both hold VALUE.
 code_is() {
     local saved
-    saved=$(bash -c 'unset CODE_DIR; source "$1" >/dev/null 2>&1; printf %s "${CODE_DIR-UNSET}"' _ "$1/.claude/tollgate-config")
+    saved=$(bash -c 'unset CODE_DIR; source "$1" >/dev/null 2>&1; printf %s "${CODE_DIR-UNSET}"' _ "$(state_home "$1")/config/tollgate-config")
     [ "$saved" = "$2" ] && python3 -I - "$1/.claude/settings.json" "$2" <<'PY' && echo true || { echo "  code folder: saved=$saved want=$2" >&2; echo false; }
 import json, sys
 raise SystemExit(0 if json.load(open(sys.argv[1]))["env"].get("TOLLGATE_CODE_DIR", "") == sys.argv[2] else 1)
 PY
 }
-# Attended advanced rerun: keep, accept the plan, Enter everywhere, CODE as the code folder answer.
+# Attended advanced rerun: keep, accept the plan, Enter everywhere, CODE as the code folder answer. The base folder
+# is already known on a rerun, so it is not asked.
 adv_rerun() {
     local h="$1" code="$2" r1="${3:-}" r2="${4:-}"
-    INSTALL_STDIN="$(tg4_answers "$h" "m" "" "" "" "" "" "" "" "" "" "" "" "$r1" "$r2" "$code" "s" "s" "s" "")" \
+    INSTALL_STDIN="$(tg4_answers "$h" "m" "" "" "" "" "" "" "" "" "" "" "$r1" "$r2" "$code" "s" "s" "s" "")" \
         run_install "$h" --advanced --skip-venv --vault "$h/vault"
 }
 for _kind in custom blank missing; do
@@ -199,28 +200,32 @@ check "TG4-05 a missing typed folder keeps the saved value with a warning" \
     "$(grep -q 'Keeping the saved value' "$H/../last.out" && code_is "$H" "$H/one" || echo false)"
 adv_rerun "$H" "$H/two"; check "TG4-05 an existing typed folder replaces the saved value" "$(code_is "$H" "$H/two")"
 adv_rerun "$H" "none"; check "TG4-05 'none' clears the saved value" "$(code_is "$H" "")"
-H=$(new_world tg4-05-env); tg4_inst "$H"; sed -i.orig '/^CODE_DIR=/d' "$H/.claude/tollgate-config"
+H=$(new_world tg4-05-env); tg4_inst "$H"; sed -i.orig '/^CODE_DIR=/d' "$(state_home "$H")/config/tollgate-config"
 check "TG4-05 with no saved line and no env value, a short rerun derives the code folder" \
-    "$(tg4_inst "$H" && grep -q '^CODE_DIR=".*/tollgate-code"$' "$H/.claude/tollgate-config" && echo true || echo false)"
+    "$(tg4_inst "$H" && grep -q '^CODE_DIR=".*/tollgate-code"$' "$(state_home "$H")/config/tollgate-config" && echo true || echo false)"
 
 for _kind in blank custom; do
-    H=$(new_world "tg4-05-env-$_kind"); tg4_inst "$H"; sed -i.orig '/^CODE_DIR=/d' "$H/.claude/tollgate-config"
+    H=$(new_world "tg4-05-env-$_kind"); tg4_inst "$H"; sed -i.orig '/^CODE_DIR=/d' "$(state_home "$H")/config/tollgate-config"
     _val=""; [ "$_kind" = blank ] || { _val="$H/env-code"; mkdir -p "$_val"; }
     RUN_CODE_DIR="$_val" tg4_inst "$H"; rc=$?
     check "TG4-05 no saved line, $_kind TOLLGATE_CODE_DIR in the environment counts as the prior value" \
         "$([ $rc -eq 0 ] && code_is "$H" "$_val" || echo false)"
 done
 
-# ── TG4-06 a run stopped at the notes question keeps both saved folders ──────
+# ── TG4-06 a short rerun that reaches the notes question keeps the saved code folder and the base ─────
+# A saved notes folder is no longer asked again, so the question is reached by removing that saved line. Closed
+# input takes the suggested folder instead of stopping, and the base the first run settled stays the base.
 H=$(new_world tg4-06); tg4_inst "$H"
-mkdir -p "$H/own-base" "$H/own-code"
+mkdir -p "$H/own-code"
 set_code "$H" "$H/own-code"
-sed -i.orig "s|^SAVED_BASE=.*|SAVED_BASE=\"$H/own-base\"|" "$H/.claude/tollgate-config"
-INSTALL_STDIN="$(tg4_answers "$H" "Ada Tester")" run_install "$H"; rc_stop=$?
-_kept_both=$(grep -qxF "SAVED_BASE=\"$H/own-base\"" "$H/.claude/tollgate-config" && grep -qxF "CODE_DIR=\"$H/own-code\"" "$H/.claude/tollgate-config" && echo true || echo false)
+_base=$(sed -n 's/^SAVED_BASE="\(.*\)"$/\1/p' "$(state_home "$H")/config/tollgate-config" | tail -1)
+sed -i.orig '/^TOLLGATE_KNOWLEDGE=/d' "$(state_home "$H")/config/tollgate-config"
+INSTALL_TRACE=1 run_install "$H"; rc_ask=$?
+_reads=$(prompt_reads "$H/../last.out")
+_kept_both=$(grep -qxF "SAVED_BASE=\"$_base\"" "$(state_home "$H")/config/tollgate-config" && grep -qxF "CODE_DIR=\"$H/own-code\"" "$(state_home "$H")/config/tollgate-config" && echo true || echo false)
 tg4_inst "$H"; rc=$?
-check "TG4-06 stopped at the notes question: both saved folders stay in the config, and a rerun keeps them" \
-    "$([ $rc_stop -ne 0 ] && [ "$_kept_both" = true ] && [ $rc -eq 0 ] && grep -qxF "SAVED_BASE=\"$H/own-base\"" "$H/.claude/tollgate-config" && code_is "$H" "$H/own-code" || echo false)"
+check "TG4-06 notes question with closed input: asked once, suggested folder used, saved code folder and base stay, a rerun keeps them" \
+    "$([ $rc_ask -eq 0 ] && [ "$_reads" = 1 ] && [ -d "$_base/tollgate-knowledge/02-tickets" ] && [ "$_kept_both" = true ] && [ $rc -eq 0 ] && grep -qxF "SAVED_BASE=\"$_base\"" "$(state_home "$H")/config/tollgate-config" && code_is "$H" "$H/own-code" || echo false)"
 
 # ── TG4-07 Cursor rules that are off stay off ────────────────────────────────
 H=$(new_world tg4-07); tg4_inst "$H"
@@ -242,7 +247,7 @@ check "TG4-07 short rerun with a rule in both folders: the active one is rendere
 H=$(new_world tg4-08); tg4_inst "$H"
 tg4_inst "$H"; rc=$?
 _out="$H/../last.out"
-_repo="$(cd "$WORK/repo" && pwd)"
+_repo="$(code_home "$H")"
 check "TG4-08 short rerun prints the services line and no per-service section or summary" \
     "$([ $rc -eq 0 ] && grep -qF "Services: not changed. Add Jira: $_repo/install.sh --add jira. Other services: $_repo/install.sh --advanced" "$_out" \
        && ! grep -qE '── (Jira and Confluence|Notion|Slack) ──|Jira / Confluence:|Connect Your Services|Service connections saved' "$_out" && echo true || echo false)"
@@ -263,17 +268,28 @@ check "TG4-08 every command the ending prints exists${_bad:+ (missing:$_bad)}" \
     "$([ -z "$_bad" ] && echo true || echo false)"
 
 # ── TG4-09 short setup adds no service, builds no search, schedules nothing ──
-check "TG4-09 short setup made no claude mcp call, no search environment and no job" \
-    "$(! grep -q '^mcp' "$H/bin/claude.log" && [ ! -e "$H/.tollgate/state/venv" ] && [ ! -e "$H/Library/LaunchAgents" ] && echo true || echo false)"
+check "TG4-09 short setup added no service (only claude mcp get calls), built no search environment and no job" \
+    "$(! grep '^mcp' "$H/bin/claude.log" | grep -qv '^mcp get ' && [ ! -e "$(state_home "$H")/venv" ] && [ ! -e "$H/Library/LaunchAgents" ] && echo true || echo false)"
+check "TG4-09 short setup checks the three saved connectors with claude mcp get, and only that" \
+    "$([ "$(grep '^mcp' "$H/bin/claude.log" | sort -u | tr '\n' '|')" = 'mcp get atlassian|mcp get notion|mcp get slack|' ] && echo true || echo false)"
 H=$(new_world tg4-09b)
 INSTALL_STDIN="$(tg4_answers "$H" "$H/vault")" run_install "$H" --name "Ada Tester"; rc=$?
 check "TG4-09 attended short setup with --name asks only the notes folder, uses the defaults, runs git init" \
-    "$([ $rc -eq 0 ] && grep -qx 'SAVED_TITLE="Engineer"' "$H/.claude/tollgate-config" && grep -qx 'SAVED_COMPANY="Not set"' "$H/.claude/tollgate-config" && grep -qx 'SAVED_DOMAIN="Health AI"' "$H/.claude/tollgate-config" && grep -qx 'TOLLGATE_INITIALS="AT"' "$H/.claude/tollgate-config" && grep -qx 'TOLLGATE_TICKET_PREFIX="T"' "$H/.claude/tollgate-config" && [ -e "$H/vault/.git" ] && ! grep -q '\[YOUR ' "$H/.claude/CLAUDE.md" && echo true || echo false)"
+    "$([ $rc -eq 0 ] && grep -qx 'SAVED_TITLE="Engineer"' "$(state_home "$H")/config/tollgate-config" && grep -qx 'SAVED_COMPANY="Not set"' "$(state_home "$H")/config/tollgate-config" && grep -qx 'SAVED_DOMAIN="Health AI"' "$(state_home "$H")/config/tollgate-config" && grep -qx 'TOLLGATE_INITIALS="AT"' "$(state_home "$H")/config/tollgate-config" && grep -qx 'TOLLGATE_TICKET_PREFIX="T"' "$(state_home "$H")/config/tollgate-config" && [ -e "$H/vault/.git" ] && ! grep -q '\[YOUR ' "$H/.claude/CLAUDE.md" && echo true || echo false)"
+
+# A Mac account's full name (id -F) is the default name when git has none, so the short setup asks the notes folder only.
+if [ "$(uname -s)" = Darwin ]; then
+    H=$(new_world tg4-09c)
+    printf '#!/bin/sh\n[ "$1" = "-F" ] && { echo "Grace Hopper"; exit 0; }\nexec /usr/bin/id "$@"\n' > "$H/bin/id"
+    INSTALL_TRACE=1 INSTALL_STDIN="$(tg4_answers "$H" "$H/vault")" run_install "$H"; rc=$?
+    check "TG4-09 attended short setup with a system full name asks one question (the notes folder) and saves that name" \
+        "$([ $rc -eq 0 ] && [ "$(prompt_reads "$H/../last.out")" = 1 ] && grep -qx 'SAVED_NAME="Grace Hopper"' "$(state_home "$H")/config/tollgate-config" && echo true || echo false)"
+fi
 
 # ── TG4-10 every choice in the checklist is reachable through --advanced ─────
 # A fake key, built at run time. The stub keychain stores nothing.
 H=$(new_world tg4-10); _k="not-a-real-""value-0000"
-_in=$(tg4_answers "$H" "Ada Tester" "" "" "" "" "" "" "$H/vault" "local" "y" "y" "" "" "" "" "" \
+_in=$(tg4_answers "$H" "" "Ada Tester" "" "" "" "" "" "$H/vault" "local" "y" "y" "" "" "" "" "" \
     "k" "https://example.invalid" "ada@example.invalid" "$_k" "k" "$_k" "k" "$_k" "T000" "")
 INSTALL_TRACE=1 INSTALL_STDIN="$_in" run_install "$H" --advanced --skip-venv; rc=$?
 grep -E '^\++ builtin read -[a-z]*p' "$H/../last.out" > "$WORK/tg4-10.prompts"
@@ -293,12 +309,12 @@ H=$(new_world tg4-10c); tg4_inst "$H"; echo "old" > "$H/.claude/marker.txt"
 INSTALL_STDIN="$(tg4_answers "$H" "c" "" "" "" "" "" "" "" "" "" "" "" "" "" "s" "s" "s" "")" \
     run_install "$H" --advanced --skip-venv --vault "$H/vault"; rc=$?
 check "TG4-10 --advanced with Clean wipes only after a verified backup that holds the old files" \
-    "$([ $rc -eq 0 ] && [ ! -e "$H/.claude/marker.txt" ] && [ -f "$(ls -d "$H"/.claude.backup.* | tail -1)/marker.txt" ] && echo true || { tail -12 "$H/../last.out" >&2; echo false; })"
+    "$([ $rc -eq 0 ] && [ ! -e "$H/.claude/marker.txt" ] && [ -f "$(ls -d "$(state_home "$H")"/backups/claude/* | tail -1)/marker.txt" ] && echo true || { tail -12 "$H/../last.out" >&2; echo false; })"
 
 # ── TG4-F fix round 1 ────────────────────────────────────────────────────────
 # F1: an edited profile that Tollgate recorded is kept on every rerun kind, contents and record unchanged.
 H=$(new_world tg4-f1); tg4_inst "$H"; echo "my edit" >> "$H/.claude/CLAUDE.md"
-cp "$H/.claude/CLAUDE.md" "$H/../edited.md"; _rec=$(cat "$H/.claude/tollgate/claude-md.sha256")
+cp "$H/.claude/CLAUDE.md" "$H/../edited.md"; _rec=$(cat "$(state_home "$H")/config/claude-md.sha256")
 cat > "$H/bin/stubpy" <<'STUB'
 #!/bin/sh
 # Stand-in base python: only `-m venv DIR` is handled; pip and python3 in it only log.
@@ -320,23 +336,23 @@ for _kind in short unattended with-venv dry-run; do
         dry-run)    tg4_inst "$H" --dry-run; rc=$? ;;
     esac
     check "TG4-F1 edited recorded profile, $_kind rerun: exit 0, kept unchanged with its record, says so and names the flag" \
-        "$([ $rc -eq 0 ] && cmp -s "$H/.claude/CLAUDE.md" "$H/../edited.md" && [ "$(cat "$H/.claude/tollgate/claude-md.sha256")" = "$_rec" ] \
+        "$([ $rc -eq 0 ] && cmp -s "$H/.claude/CLAUDE.md" "$H/../edited.md" && [ "$(cat "$(state_home "$H")/config/claude-md.sha256")" = "$_rec" ] \
            && [ -z "$(kept_copy "$H")" ] && grep -q 'Kept your CLAUDE.md' "$H/../last.out" && grep -q -- '--replace-claude-md' "$H/../last.out" \
            && echo true || { grep -v '^+' "$H/../last.out" | tail -8 >&2; echo false; })"
 done
 
 # S2: a broken link inside ~/.claude does not fail the required full copy.
 H=$(new_world tg4-f-s2a); seed_signed_in "$H"; ln -s "$H/nowhere.md" "$H/.claude/broken-link"
-tg4_inst "$H"; rc=$?; _bk=$(ls -d "$H"/.claude.backup.* 2>/dev/null | tail -1)
+tg4_inst "$H"; rc=$?; _bk=$(ls -d "$(state_home "$H")"/backups/claude/* 2>/dev/null | tail -1)
 check "TG4-F S2 a broken link in ~/.claude: full copy made with the link kept as a link, run continues" \
     "$([ $rc -eq 0 ] && [ -n "$_bk" ] && [ -L "$_bk/broken-link" ] && [ -f "$_bk/projects/p1/marker.txt" ] && grep -q 'Backed up existing setup' "$H/../last.out" && echo true || { tail -8 "$H/../last.out" >&2; echo false; })"
 # A copy that fails (an unreadable folder): exit 1, only this run's partial copy is removed, nothing else changes.
-H=$(new_world tg4-f-s2b); seed_signed_in "$H"; mkdir -p "$H/.claude/locked" "$H/.claude.backup.19990101000000"
-echo "x" > "$H/.claude/locked/f.txt"; echo "older" > "$H/.claude.backup.19990101000000/marker.txt"; chmod 000 "$H/.claude/locked"
-_before=$(tree_hash "$H"); tg4_inst "$H"; rc=$?; _after=$(tree_hash "$H"); chmod 755 "$H/.claude/locked"
-check "TG4-F S2 a failed full copy: exit 1, partial copy removed, older copy and home unchanged, never says backed up" \
-    "$([ $rc -eq 1 ] && [ "$_after" = "$_before" ] && [ "$(ls -d "$H"/.claude.backup.* | wc -l | tr -d ' ')" = 1 ] \
-       && [ "$(cat "$H/.claude.backup.19990101000000/marker.txt")" = older ] && grep -q 'Could not make a full copy' "$H/../last.out" \
+H=$(new_world tg4-f-s2b); seed_signed_in "$H"; _old="$(state_home "$H")/backups/claude/19990101000000"; mkdir -p "$H/.claude/locked" "$_old"
+echo "x" > "$H/.claude/locked/f.txt"; echo "older" > "$_old/marker.txt"; chmod 000 "$H/.claude/locked"
+_before=$(tree_hash "$H/.claude"); tg4_inst "$H"; rc=$?; _after=$(tree_hash "$H/.claude"); chmod 755 "$H/.claude/locked"
+check "TG4-F S2 a failed full copy: exit 1, partial copy removed, older copy and ~/.claude unchanged, never says backed up" \
+    "$([ $rc -eq 1 ] && [ "$_after" = "$_before" ] && [ "$(ls -d "$(state_home "$H")"/backups/claude/* | wc -l | tr -d ' ')" = 1 ] \
+       && [ "$(cat "$_old/marker.txt")" = older ] && grep -q 'Could not make a full copy' "$H/../last.out" \
        && ! grep -qi 'backed up' "$H/../last.out" && echo true || { tail -8 "$H/../last.out" >&2; echo false; })"
 
 # S3: clean mode with approval keeps CLAUDE.md.pre-tollgate.<time>, for a file and for a link.
@@ -355,8 +371,8 @@ done
 
 # S4: when moving the old file aside fails, the write returns non-zero and the file is not overwritten.
 H=$(new_world tg4-f-s4); mkdir -p "$H/p"; echo "old" > "$H/p/dest.md"; echo "new" > "$H/p/tmp.md"
-P="$H/p" INSTALL="$WORK/repo/install.sh" KEEP_BACKUPS=3 bash -c '
-    eval "$(awk "/^(backup|prune_bak|install_rendered)\\(\\) \\{/{p=1} p{print} p&&/^}/{p=0}" "$INSTALL")"
+P="$H/p" HOME="$H" BACKUP_ROOT="$H/state/backups" INSTALL="$WORK/repo/install.sh" KEEP_BACKUPS=3 bash -c '
+    eval "$(awk "/^(_bak_prefix|backup|prune_bak|install_rendered)\\(\\) \\{/{p=1} p{print} p&&/^}/{p=0}" "$INSTALL")"
     note() { :; }
     mv() { [ "$1" = "$P/dest.md" ] && return 1; command mv "$@"; }
     install_rendered "$P/tmp.md" "$P/dest.md"
@@ -364,12 +380,13 @@ P="$H/p" INSTALL="$WORK/repo/install.sh" KEEP_BACKUPS=3 bash -c '
 check "TG4-F S4 a failed move aside: non-zero, destination not overwritten" \
     "$([ $rc -ne 0 ] && [ "$(cat "$H/p/dest.md")" = old ] && echo true || echo false)"
 
-# S1: a custom vault survives a rerun stopped at the notes question, then an unattended rerun.
+# S1: a custom vault is kept by an attended short rerun, which no longer asks the notes question, and by an unattended rerun.
 H=$(new_world tg4-f-s1); run_install "$H" --non-interactive --name "Ada Tester" --vault "$H/custom-vault"
-INSTALL_STDIN="$(tg4_answers "$H" "Ada Tester")" run_install "$H"; rc_stop=$?
+INSTALL_TRACE=1 INSTALL_STDIN="$(tg4_answers "$H" "Ada Tester")" run_install "$H"; rc_ask=$?
+_reads=$(prompt_reads "$H/../last.out")
 run_install "$H" --non-interactive --name "Ada Tester"; rc=$?
-check "TG4-F S1 custom vault: kept after a stopped rerun and an unattended rerun, no default vault made" \
-    "$([ $rc_stop -ne 0 ] && [ $rc -eq 0 ] && grep -qF "TOLLGATE_KNOWLEDGE=\"$H/custom-vault\"" "$H/.claude/tollgate-config" \
+check "TG4-F S1 custom vault: kept by an attended short rerun (no question asked) and an unattended rerun, no default vault made" \
+    "$([ $rc_ask -eq 0 ] && [ "$_reads" = 0 ] && [ $rc -eq 0 ] && grep -qF "TOLLGATE_KNOWLEDGE=\"$H/custom-vault\"" "$(state_home "$H")/config/tollgate-config" \
        && [ -z "$(find "$H" -maxdepth 4 -type d -name '*-knowledge' 2>/dev/null)" ] && echo true || { tail -8 "$H/../last.out" >&2; echo false; })"
 
 # F2: the stop message repeats the original arguments and adds --replace-claude-md.

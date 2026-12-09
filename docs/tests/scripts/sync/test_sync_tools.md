@@ -54,7 +54,7 @@ This file holds the main tests for the five sync scripts: `sweep` (staged record
 - Two staged files with the same id: one is written, one is skipped {src:tests/scripts/sync/test_sync_tools.py:183-188} {src:scripts/sync/sweep:300-303}.
 - A file that is not JSON and a file missing required fields are skipped; the test only checks `processed=1` {src:tests/scripts/sync/test_sync_tools.py:190-196} {src:scripts/sync/sweep:91-101}.
 - Nothing staged prints `nothing staged` and exits 0; run as a program with the loader variables removed it exits 2 and says `not set up` {src:tests/scripts/sync/test_sync_tools.py:198-207} {src:scripts/sync/sweep:344-351}.
-- A command line preview leaves the throwaway vault unchanged, leaves the guarded files unchanged, and creates no `.tollgate/index` {src:tests/scripts/sync/test_sync_tools.py:209-217}.
+- A command line preview leaves the throwaway vault unchanged, leaves the guarded files unchanged, and creates no `index` folder in the state folder {src:tests/scripts/sync/test_sync_tools.py:209-217}.
 
 **LintAndConversations.**
 - `lint_wikilinks.py --dry-run` changes nothing; a real run turns `[the note](b.md)` into `[[b|the note]]` and `[b](b.md#sec)` into `[[b#sec]]`, leaves the web link, writes its state file in the state folder, and no `.json` file ends up inside the vault {src:tests/scripts/sync/test_sync_tools.py:221-237} {src:scripts/sync/lint_wikilinks.py:16} {src:scripts/sync/lint_wikilinks.py:41}.

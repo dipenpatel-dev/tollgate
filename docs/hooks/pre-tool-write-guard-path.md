@@ -26,7 +26,7 @@ links: []
 
 ## Purpose
 
-A PreToolUse hook for file writes. It stops the model from writing into three kinds of place: any file whose name ends in `-gate-override.md` (only the owner creates those, from a terminal), Tollgate's own files (user settings, credentials, `~/.claude/tollgate-config`, `~/.tollgate`, `~/.claude/tollgate/` with the connector state file, shell profiles, the files named by `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG`, the repo's `hooks` folder and `settings.json`), and the read-only code reference folder named by `TOLLGATE_CODE_DIR`. The hook decides from the target path alone and never looks at what is being written.
+A PreToolUse hook for file writes. It stops the model from writing into three kinds of place: any file whose name ends in `-gate-override.md` (only the owner creates those, from a terminal), Tollgate's own files (user settings, shell profiles, the files named by `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG`, the whole code folder, and the state folder named by `TOLLGATE_STATE_DIR` with its connector state file, except files below `<state>/memory`), and the read-only code reference folder named by `TOLLGATE_CODE_DIR`. The hook decides from the target path alone and never looks at what is being written.
 
 ## Dependencies
 

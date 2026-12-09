@@ -5,6 +5,7 @@ Date:
 Scope: unit tests for installer/merge_settings.py (merge rules, backup, restore)
 Ticket: none
 ChangeLog:
+  - TG-5: tests for --backup-dir (backups go to the folder, restore reads it first, then beside the file).
   - Tests for the "$$" literal escape, the two tg-search permission rules (absolute and literal), manifest
     ownership and uninstall of both, the removal of old search rules, and the old TOLLGATE_SKILL_PREFIX env.
   - Created.
@@ -130,6 +131,27 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(merge_settings.main(["merge_settings.py", "--restore", self.target]), 0)
         self.assertEqual(self.read(), {"model": "mine"})
         self.assertTrue(any(n.startswith("settings.json.before-restore.") for n in os.listdir(self.tmp.name)))
+
+    def test_backup_dir_receives_the_backup_and_restore_reads_it(self) -> None:
+        folder = os.path.join(self.tmp.name, "kept")
+        with open(self.target, "w") as fh:
+            json.dump({"model": "mine"}, fh)
+        self.run_main("--backup", "--backup-dir", folder)
+        self.assertEqual(self.backups(), [])
+        self.assertEqual(len(os.listdir(folder)), 1)
+        self.assertTrue(os.listdir(folder)[0].startswith("settings.json.bak."))
+        self.assertEqual(merge_settings.main(["merge_settings.py", "--restore", self.target, "--backup-dir", folder]), 0)
+        self.assertEqual(self.read(), {"model": "mine"})
+
+    def test_restore_falls_back_to_the_backup_beside_the_file(self) -> None:
+        folder = os.path.join(self.tmp.name, "empty-kept")
+        os.makedirs(folder)
+        with open(self.target, "w") as fh:
+            json.dump({"model": "mine"}, fh)
+        self.run_main("--backup")
+        self.assertEqual(merge_settings.main(["merge_settings.py", "--restore-settings", self.target,
+                                              "--backup-dir", folder]), 0)
+        self.assertEqual(self.read(), {"model": "mine"})
 
     def test_restore_without_backup_fails(self) -> None:
         self.assertEqual(merge_settings.main(["merge_settings.py", "--restore", self.target]), 1)

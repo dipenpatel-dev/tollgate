@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
+# TG-5: the protected list now covers Tollgate's code folder and state folder; message text updated.
 # Trigger: PreToolUse - Write|Edit|NotebookEdit
 # Scope: file_path in Write/Edit/NotebookEdit tool_input; checks against TOLLGATE_CODE_DIR
 # Action: block writes to the read-only code reference directory, and block any model write to a
 #         file named *-gate-override.md (the owner creates those from a terminal), and block writes to
-#         Tollgate's own files (hooks, settings, credentials, ~/.tollgate, shell profiles)
+#         Tollgate's code folder and state folder (and settings, credentials, shell profiles)
 # Bash commands are covered by pre-tool-bash-guard-code-dir.py (separate hook entry).
 # On block: prints JSON with hookEventName + permissionDecision:deny + permissionDecisionReason, then exit 0
 # If filter: none - Write|Edit|NotebookEdit matcher limits scope; path check is O(1)
@@ -51,7 +52,7 @@ print(json.dumps(result))
     esac
 fi
 
-# Tollgate's own files (hooks, settings, credentials, ~/.tollgate, shell profiles) are never written
+# Tollgate's code or state folder, settings, credentials and shell profiles are never written
 # by the model. The list lives in lib/protected_paths.py. Exit 10 = protected, 0 = fine, anything else
 # (crash, missing file) blocks, so this check fails closed.
 if [ -n "$FILE_PATH" ]; then
@@ -66,7 +67,7 @@ result = {
     'hookSpecificOutput': {
         'hookEventName': 'PreToolUse',
         'permissionDecision': 'deny',
-        'permissionDecisionReason': 'Write blocked: this is one of Tollgate own files (hooks, settings, credentials, ~/.tollgate or a shell profile). The owner edits these from a terminal, not the model.'
+        'permissionDecisionReason': 'Write blocked: this is in Tollgate\'s code or state folder, or is a settings, credentials or shell profile file. The owner edits these from a terminal, not the model.'
     }
 }
 print(json.dumps(result))

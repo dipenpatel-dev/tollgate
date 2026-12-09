@@ -20,8 +20,9 @@
 #              TestRunWiring, TestRunCli, TestReportContract, TestAC01KindRows through
 #              TestAC08ReportContent, TestS257ModeUnchanged (B-02). The B-02 classes run
 #              the tool over fixture vaults: a git repository inside a pytest temp folder.
-# Version:     1.2
+# Version:     1.3
 # ChangeLog:
+#   TG-5: memory is no longer a vault folder, so S257 reports list no exclusions
 #   Initial implementation
 #   Run planner, approved report, tree check, report, CLI tests
 #   Spec Q2 change: session-notes.md is K10, not K9; exclusion tests
@@ -1359,7 +1360,7 @@ COUNT_KEYS = {
 }
 WRITE_ENTRY_KEYS = {"path", "class", "kind", "added", "changes"}
 NOT_LABELED = ["05-conversations", "06-chat-threads"]
-S257_EXCLUSIONS = ["memory/"]
+S257_EXCLUSIONS: List[str] = []
 FOLDER_ABSENT_STATUS = "active"
 
 # Source: the spec, Policy Table, as one fixture file per kind row, re-typed as

@@ -3,8 +3,9 @@ module_name: test_cache.py
 description: cache_write, run_log, phi_guard and daily_brief. Synthetic data only; fake identifiers are built at run time.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 change_log:
+  1.1.0: TG-5. Cache and log folders are read from the state folder, not the old dot folder in home.
   1.0.0: Initial version.
 """
 import json
@@ -77,7 +78,7 @@ class RunLog(unittest.TestCase):
             finally:
                 for k in env:
                     os.environ.pop(k, None)
-            lines = (pathlib.Path(home) / ".tollgate" / "logs" / "run_log.jsonl").read_text().splitlines()
+            lines = (pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "logs" / "run_log.jsonl").read_text().splitlines()
             self.assertEqual(len(lines), 2)
             self.assertEqual(json.loads(lines[1])["reason"], "api_timeout")
 
@@ -166,7 +167,7 @@ class DailyBrief(unittest.TestCase):
 
     def test_run_writes_the_brief_and_one_log_line(self):
         with throwaway_home() as (home, env):
-            cache = pathlib.Path(home) / ".tollgate" / "cache"
+            cache = pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "cache"
             cache.mkdir(parents=True)
             (cache / "one.json").write_text(json.dumps(meta()))
             proc = subprocess.run([sys.executable, "-B", str(CACHE / "daily_brief.py"), "--source", "two"],
@@ -176,7 +177,7 @@ class DailyBrief(unittest.TestCase):
             self.assertEqual(brief["sources"]["one"]["status"], "fresh")
             self.assertEqual(brief["sources"]["two"]["status"], "missing")
             self.assertNotIn("daily_brief", brief["sources"])
-            log = (pathlib.Path(home) / ".tollgate" / "logs" / "run_log.jsonl").read_text().splitlines()
+            log = (pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "logs" / "run_log.jsonl").read_text().splitlines()
             self.assertEqual(len(log), 1)
             self.assertEqual(json.loads(log[0])["script"], "daily_brief")
 
@@ -185,7 +186,7 @@ class DailyBrief(unittest.TestCase):
             env = {k: v for k, v in env.items() if k != "TOLLGATE_KNOWLEDGE"}
             proc = subprocess.run([sys.executable, "-B", str(CACHE / "daily_brief.py")], env=env, capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertTrue((pathlib.Path(home) / ".tollgate" / "cache" / "daily_brief.json").exists())
+            self.assertTrue((pathlib.Path(env["TOLLGATE_STATE_DIR"]) / "cache" / "daily_brief.json").exists())
 
 
 if __name__ == "__main__":

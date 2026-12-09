@@ -3,8 +3,9 @@ module_name: test_calendar.py
 description: calendar connector. CON-01 to CON-04, API and macOS modes, day cache, privacy.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.0.1
 change_log:
+  1.0.1: TG-5. Cache and state files are read from the state folder, not the old dot folder in home.
   1.0.0: Initial version. No source test existed for the calendar puller.
 """
 import json
@@ -59,7 +60,7 @@ class TestCalendar(CalBase):
         self.turn_on()
         self.run_main(self.ARGV + ["--calendar", "team"])
         self.assertIn("/calendars/team/events", self.mock.calls[0]["url"])
-        data = self.read_json(".tollgate", "cache", "calendar.json")
+        data = self.read_json("cache", "calendar.json")
         self.assertEqual(data["data"], [{"id": "e1", "summary": "meeting",
                                          "start": "2026-03-02T09:00:00+00:00",
                                          "end": "2026-03-02T09:30:00+00:00",
@@ -70,7 +71,7 @@ class TestCalendar(CalBase):
         self.turn_on()
         self.run_main(self.ARGV + ["--calendar", "a", "--calendar", "b"])
         self.assertEqual(len(self.mock.calls), 2)
-        self.assertEqual(len(self.read_json(".tollgate", "cache", "calendar.json")["data"]), 1)
+        self.assertEqual(len(self.read_json("cache", "calendar.json")["data"]), 1)
 
     def test_same_day_run_reuses_day_copy(self):
         self.turn_on()
@@ -95,7 +96,7 @@ class TestCalendar(CalBase):
         self.run_main(self.ARGV + ["--source", "macos", "--calendar", "Work"], runner=runner)
         self.assertEqual(self.mock.calls, [])
         self.assertIn('"Work"', runner.calls[0][2])
-        data = self.read_json(".tollgate", "cache", "calendar.json")["data"]
+        data = self.read_json("cache", "calendar.json")["data"]
         self.assertEqual(len(data), 1)
         self.assertEqual(data[0]["start"], "2026-03-02T09:00:00+00:00")
         self.assertEqual(data[0]["attendees_count"], 3)
@@ -108,7 +109,7 @@ class TestCalendar(CalBase):
     def test_macos_failure_is_auth_failed_and_no_cache(self):
         self.turn_on()
         self.run_main(self.ARGV + ["--source", "macos"], runner=fake_osascript("", rc=1))
-        self.assertFalse(pathlib.Path(self.home, ".tollgate", "cache", "calendar.json").exists())
+        self.assertFalse(pathlib.Path(self.state, "cache", "calendar.json").exists())
         self.assertIn("auth_failed", self.log_text())
 
     def test_script_text_strips_quotes_from_names(self):
@@ -121,12 +122,12 @@ class TestCalendar(CalBase):
         self.turn_on()
         code, out, err = self.run_main(self.ARGV_SECRETS)
         self.assertEqual(code, 0, err)
-        raw = pathlib.Path(self.home, ".tollgate", "cache", "calendar.json").read_text()
+        raw = pathlib.Path(self.state, "cache", "calendar.json").read_text()
         data = json.loads(raw)
         self.assertEqual([r["summary"] for r in data["data"]],
                          ["call [REDACTED:SLACK_TOKEN] now", "login [REDACTED:CREDENTIAL] ok"])
         self.assertIn("2 secrets redacted (CREDENTIAL 1, SLACK_TOKEN 1)", out)
-        day = pathlib.Path(self.home, ".tollgate", "state", "calendar", "calendar_2026-03-02.json").read_text()
+        day = pathlib.Path(self.state, "calendar", "calendar_2026-03-02.json").read_text()
         for needle in (tok, cred.split("=")[1]):
             self.assert_text_absent(needle, [raw, day, out, err, self.log_text()])
 

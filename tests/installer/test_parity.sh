@@ -66,7 +66,15 @@ run_side() {
     python3 -I - "$h/.claude/settings.json" "$h" "$repo" > "$WORK/$case_name.$side.json" <<'PY'
 import json, sys
 settings = json.load(open(sys.argv[1]))
-text = json.dumps({k: settings.get(k) for k in ("hooks", "permissions", "env")}, indent=1, sort_keys=True)
+picked = {k: settings.get(k) for k in ("hooks", "permissions", "env")}
+env = picked["env"] or {}
+# TG-5 (reviewed): the installer runs from a fixed code folder, not from the folder it was started in, and keeps its
+# config in <state>/config instead of ~/.claude/tollgate. Those two places are written as <REPO> and
+# <HOME>/.claude/tollgate, the names the base side uses, and the new TOLLGATE_STATE_DIR variable is left out.
+code, state = env.get("TOLLGATE_HOME", ""), env.pop("TOLLGATE_STATE_DIR", "")
+text = json.dumps(picked, indent=1, sort_keys=True)
+if state and code:
+    text = text.replace(state + "/config", sys.argv[2] + "/.claude/tollgate").replace(code, sys.argv[3])
 print(text.replace(sys.argv[3], "<REPO>").replace(sys.argv[2], "<HOME>"))
 PY
 }

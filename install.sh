@@ -6,11 +6,7 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_DIR="$HOME/.claude"
 MIN_CLAUDE_VERSION="2.1.295"   # first Claude Code with the hook field onFailure: "block"
-TG_STATE_DIR="$CLAUDE_DIR/tollgate"
-MANIFEST="$TG_STATE_DIR/manifest.json"
-INSTALLED_VERSION_FILE="$TG_STATE_DIR/installed-version"
 KEEP_BACKUPS=3
-CREDS_SCRIPT="$CLAUDE_DIR/credentials.sh"
 KC_PREFIX="tollgate"
 OS="$(uname -s)"   # Darwin | Linux | MINGW* | CYGWIN*
 
@@ -24,6 +20,7 @@ OS="$(uname -s)"   # Darwin | Linux | MINGW* | CYGWIN*
 #   --vault-git none|local|remote   (or env TOLLGATE_VAULT_GIT)  how the vault is saved
 # ./install.sh --restore-settings   puts the newest settings.json backup back.
 # ./install.sh --uninstall   removes only what Tollgate installed (see the manifest below).
+# ./install.sh --rollback   puts the previous copy of the Tollgate code back, then runs the installer from it.
 # ./install.sh --with-venv / --skip-venv   build (or never build) the Python venv and search index.
 # ./install.sh --with-cron   schedule the nightly search-index job (macOS launchd).
 # ./install.sh --strict   stop, instead of warning, when Claude Code is older than the minimum.
@@ -34,6 +31,7 @@ OS="$(uname -s)"   # Darwin | Linux | MINGW* | CYGWIN*
 DRY_RUN=0
 RESTORE_SETTINGS=0
 UNINSTALL=0
+ROLLBACK=0
 WITH_CRON=0
 WITH_VENV=0
 SKIP_VENV=0
@@ -69,9 +67,12 @@ Without flags this is the short setup: it asks your name and notes folder.
                         An existing registration is never removed. With --dry-run, print the command.
   --restore-settings    Put the newest settings.json backup back, then stop.
   --uninstall           Remove only what Tollgate installed: the command files and the settings.json
-                        hooks, permissions and env names listed in ~/.claude/tollgate/manifest.json,
+                        hooks, permissions and env names listed in <state folder>/config/manifest.json,
                         plus the scheduled job it made. Your own files and settings are kept. Settings
                         are backed up first; removed command files are moved to a backup folder.
+  --rollback            Put the previous copy of the Tollgate code back (kept from the last update), then run
+                        the installer from it. Running --rollback again goes forward again. Your notes and
+                        saved state are not touched.
   --with-venv           Build the Python venv and the search index without asking.
   --skip-venv           Never build the venv or the search index.
   --with-cron           Schedule the nightly search-index job without asking (macOS only).
@@ -79,8 +80,9 @@ Without flags this is the short setup: it asks your name and notes folder.
                         Without it, that is only a warning.
   --help                Show this text.
 
-Each run writes ~/.claude/tollgate/manifest.json (what Tollgate owns) and
-~/.claude/tollgate/installed-version. An update removes owned entries that upstream dropped.
+Each run writes <state folder>/config/manifest.json (what Tollgate owns) and
+<state folder>/config/installed-version. The state folder is <base>/tollgate-state. An update removes
+owned entries that upstream dropped.
 USAGE
 }
 
@@ -92,6 +94,7 @@ while [ $# -gt 0 ]; do
     --dry-run)           DRY_RUN=1 ;;
     --restore-settings)  RESTORE_SETTINGS=1 ;;
     --uninstall)         UNINSTALL=1 ;;
+    --rollback)          ROLLBACK=1 ;;
     --with-cron)         WITH_CRON=1 ;;
     --with-venv)         WITH_VENV=1 ;;
     --skip-venv)         SKIP_VENV=1 ;;
@@ -151,14 +154,20 @@ esac
 
 # Prompt reads (read -p / -rp / -rsp) are answered with "" (the default) in
 # non-interactive mode. Reads without -p (while read loops) use the builtin.
+# A prompt read that finds the input closed (end of file) is also answered with "" and sets
+# STDIN_CLOSED=1, so a question takes its default and a loop can stop asking.
+STDIN_CLOSED=0
 read() {
   local _a _is_prompt=false _var="REPLY"
   for _a in "$@"; do
     [[ "$_a" =~ ^-[a-z]*p[a-z]*$ ]] && _is_prompt=true
   done
   if [ "$TOLLGATE_NONINTERACTIVE" != "1" ] || [ "$_is_prompt" = false ]; then
-    builtin read "$@"
-    return
+    if builtin read "$@"; then return 0; fi
+    [ "$_is_prompt" = true ] || return 1
+    STDIN_CLOSED=1   # the builtin has already set the variable (empty at the end of input)
+    echo "" >&2
+    return 0
   fi
   _a="${!#}"
   [[ "$_a" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && _var="$_a"
@@ -230,9 +239,8 @@ esac
 # It only reads and prints; it deletes nothing. Argument: the vault path, if known.
 check_existing_search_python() {
   local _state _venv_py _found
-  _state="$(TOLLGATE_PATHS="${TOLLGATE_PATHS:-$CLAUDE_DIR/tollgate/paths.yaml}" TOLLGATE_KNOWLEDGE="${1:-}" \
-    "$REPO_DIR/scripts/core/tg_path" state 2>/dev/null)" || _state=""
-  [ -n "$_state" ] || _state="$HOME/.tollgate/state"
+  _state="$(TOLLGATE_PATHS="${TOLLGATE_PATHS:-$TG_STATE_DIR/paths.yaml}" TOLLGATE_KNOWLEDGE="${1:-}" \
+    TOLLGATE_STATE_DIR="$STATE_ROOT" "$REPO_DIR/scripts/core/tg_path" state 2>/dev/null)" || _state="$STATE_ROOT"
   _venv_py="$_state/venv/bin/python3"
   [ -x "$_venv_py" ] || return 0
   "$_venv_py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' >/dev/null 2>&1 && return 0
@@ -240,12 +248,6 @@ check_existing_search_python() {
   echo "  Tollgate needs Python ${MIN_PYTHON} or newer, existing search environment uses ${_found:-an unknown version}: delete ${_state}/venv and re-run"
   exit 1
 }
-
-# ── Restore the settings backup and stop ─────────────────────────────────────
-if [ "$RESTORE_SETTINGS" = 1 ]; then
-  python3 "$REPO_DIR/installer/merge_settings.py" --restore "$CLAUDE_DIR/settings.json"
-  exit $?
-fi
 
 # Standard skills list (used in migration analysis and custom-skill detection)
 STANDARD_SKILLS="tg-arch tg-close tg-dev tg-devops tg-doc-gen tg-draft tg-explain tg-explore tg-handoff tg-influence tg-learn tg-pr-review tg-pull-notes tg-qa tg-reference-import tg-retrieve tg-save tg-setup tg-spec tg-sre tg-start tg-status tg-support tg-sweep tg-sync tg-terraform tg-think-calibrate tg-ticket tg-weekly tg-whiteboard"
@@ -271,6 +273,203 @@ ask() {
     echo "$result"
   fi
 }
+
+# ── Where Tollgate lives ──────────────────────────────────────────────────────
+# The base folder holds <stem>-dotfiles (the code) and <stem>-state (config, memory, index, backups).
+# Order: TOLLGATE_STATE_DIR from the environment (taken as given, the base is its parent), then the
+# same name in settings.json env, then the base saved by an earlier run, then ~/Developer/<login>.
+# The saved config is read with sed and never sourced.
+_saved_value() {   # _saved_value NAME -> the last NAME="value" line of the saved config, unescaped
+  # The config in the state folder wins once the state folder is known (SAVED_CONFIG_NEW); the old
+  # ~/.claude/tollgate-config is read only when the new one lacks the line, since it may be deleted.
+  local _file _value
+  for _file in "${SAVED_CONFIG_NEW:-}" "$CLAUDE_DIR/tollgate-config"; do
+    [ -n "$_file" ] && [ -f "$_file" ] || continue
+    _value="$(sed -n "s/^$1=\"\(.*\)\"[[:space:]]*\$/\1/p" "$_file" | tail -n 1 | sed 's/\\\(.\)/\1/g')"
+    [ -z "$_value" ] || { printf '%s\n' "$_value"; return 0; }
+  done
+  return 0
+}
+
+_settings_state_dir() {   # prints env.TOLLGATE_STATE_DIR from settings.json, or nothing
+  python3 -I -c 'import json, sys
+try:
+    value = json.load(open(sys.argv[1])).get("env", {}).get("TOLLGATE_STATE_DIR", "")
+except (OSError, ValueError, AttributeError):
+    value = ""
+print(value if isinstance(value, str) else "")' "$CLAUDE_DIR/settings.json" 2>/dev/null || true
+}
+
+_login_name="${USER:-$(id -un)}"
+_default_base="$HOME/Developer/$_login_name"
+STATE_ROOT=""
+BASE_DIR=""
+STATE_FROM_ENV=0
+SAVED_CONFIG_NEW=""
+if [ -n "${TOLLGATE_STATE_DIR:-}" ]; then
+  STATE_ROOT="$TOLLGATE_STATE_DIR"
+  BASE_DIR="$(dirname "$STATE_ROOT")"
+  STATE_FROM_ENV=1
+  SAVED_CONFIG_NEW="$STATE_ROOT/config/tollgate-config"
+else
+  _settings_state="$(_settings_state_dir)"
+  if [ -n "$_settings_state" ]; then
+    BASE_DIR="$(dirname "$_settings_state")"
+    SAVED_CONFIG_NEW="$_settings_state/config/tollgate-config"
+  else
+    BASE_DIR="$(_saved_value SAVED_BASE)"
+  fi
+fi
+FOLDER_STEM="$(_saved_value SAVED_FOLDER_STEM)"
+[ -n "$FOLDER_STEM" ] || FOLDER_STEM="$(_saved_value SAVED_PREFIX)"
+[ -n "$FOLDER_STEM" ] || FOLDER_STEM="tollgate"
+if [ -z "$BASE_DIR" ]; then
+  BASE_DIR="$_default_base"
+  if [ "$SIMPLE_MODE" = false ]; then
+    BASE_DIR="$(ask "Base folder path (press Enter for default)" "$_default_base")"
+    BASE_DIR="${BASE_DIR/#\~/$HOME}"
+    case "$BASE_DIR" in /*) ;; *) BASE_DIR="$PWD/$BASE_DIR" ;; esac
+  fi
+fi
+[ "$STATE_FROM_ENV" = 1 ] || STATE_ROOT="$BASE_DIR/${FOLDER_STEM}-state"
+DOTFILES_DIR="$BASE_DIR/${FOLDER_STEM}-dotfiles"
+
+# ── Where state lives ────────────────────────────────────────────────────────
+# Everything Tollgate keeps (config, memory, index, backups) sits under STATE_ROOT. TOLLGATE_STATE_DIR is
+# exported so every script this run starts finds the same folder. LAYOUT_FILE exists once the state of an
+# earlier install has been copied here (or when there was none).
+export TOLLGATE_STATE_DIR="$STATE_ROOT"
+TG_STATE_DIR="$STATE_ROOT/config"
+MANIFEST="$TG_STATE_DIR/manifest.json"
+INSTALLED_VERSION_FILE="$TG_STATE_DIR/installed-version"
+LAYOUT_FILE="$TG_STATE_DIR/layout-version"
+TOLLGATE_CONFIG="${TOLLGATE_CONFIG:-$TG_STATE_DIR/tollgate-config}"
+CREDS_SCRIPT="$TG_STATE_DIR/credentials.sh"
+BACKUP_ROOT="$STATE_ROOT/backups"
+EMBED_MODEL="${TOLLGATE_EMBED_MODEL:-all-MiniLM-L6-v2}"                      # same defaults as scripts/search/config.py
+RERANK_MODEL="${TOLLGATE_RERANK_MODEL:-cross-encoder/ms-marco-MiniLM-L-6-v2}"
+
+# ── Restore the settings backup and stop ─────────────────────────────────────
+# With the new layout the newest backup in the backup folder is used, then one beside the file.
+if [ "$RESTORE_SETTINGS" = 1 ]; then
+  if [ -f "$LAYOUT_FILE" ]; then
+    python3 "$REPO_DIR/installer/merge_settings.py" --restore "$CLAUDE_DIR/settings.json" --backup-dir "$BACKUP_ROOT/files"
+  else
+    python3 "$REPO_DIR/installer/merge_settings.py" --restore "$CLAUDE_DIR/settings.json"
+  fi
+  exit $?
+fi
+
+# ── Uninstall: remove only what the manifest lists ───────────────────────────
+# Runs before any copy. Until the new layout marker exists, the old manifest and backups are read.
+if [ "$UNINSTALL" = 1 ]; then
+  if [ -f "$STATE_ROOT/config/layout-version" ]; then _un_dir="$STATE_ROOT/config"; else _un_dir="$CLAUDE_DIR/tollgate"; fi
+  _un_manifest="$_un_dir/manifest.json"
+  header "Uninstall Tollgate"
+  _ts="$(date +%Y%m%d%H%M%S)"
+  _cron_launcher="${TOLLGATE_CRON_LAUNCHER:-launchctl}"
+  if [ ! -f "$_un_manifest" ]; then
+    note "No manifest at $_un_manifest. Nothing Tollgate installed is known, so nothing was removed."
+    exit 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    note "[dry-run] would remove the settings.json entries listed in $_un_manifest (settings backed up first)"
+    note "[dry-run] would move the command files listed there out of $CLAUDE_DIR/commands into $_un_dir/removed/"
+    note "[dry-run] would remove the scheduled job Tollgate made, then the manifest and installed-version files"
+    exit 0
+  fi
+  _un_backup=()
+  [ ! -f "$LAYOUT_FILE" ] || _un_backup=(--backup-dir "$BACKUP_ROOT/files")
+  python3 "$REPO_DIR/installer/merge_settings.py" --uninstall --backup ${_un_backup[@]+"${_un_backup[@]}"} \
+    --manifest "$_un_manifest" "$CLAUDE_DIR/settings.json"
+  python3 "$REPO_DIR/installer/manifest.py" uninstall-commands --manifest "$_un_manifest" \
+    --commands-dir "$CLAUDE_DIR/commands" --backup-dir "$_un_dir/removed/removed.$_ts"
+  while IFS= read -r _job; do
+    [ -n "$_job" ] || continue
+    python3 "$REPO_DIR/scripts/cron/setup_cron.py" --home "$HOME" --job "$_job" --remove \
+      --yes-install-job --launcher "$_cron_launcher" || note "Could not remove scheduled job: $_job"
+  done < <(python3 "$REPO_DIR/installer/manifest.py" get-list --manifest "$_un_manifest" --key cron)
+  rm -f "$_un_manifest" "$_un_dir/installed-version"
+  ok "Tollgate entries removed. Your own commands, settings, notes and memory were not touched."
+  dim "Left in place on purpose: CLAUDE.md, tollgate-config, credentials.sh, the shell profile block, the memory link."
+  dim "Also kept: $_un_dir/claude-md.sha256 (it records which CLAUDE.md Tollgate wrote)."
+  if [ -f "$LAYOUT_FILE" ]; then
+    dim "Removed command files are in $_un_dir/removed/. Settings backup: $BACKUP_ROOT/files/settings.json.bak.*"
+  else
+    dim "Removed command files are in $_un_dir/removed/. Settings backup: settings.json.bak.*"
+  fi
+  exit 0
+fi
+
+# ── Roll back the code, then run the installer from the restored copy ────────
+if [ "$ROLLBACK" = 1 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "  [dry-run] would roll back the Tollgate code in $DOTFILES_DIR"
+    exit 0
+  fi
+  python3 "$REPO_DIR/installer/code_home.py" rollback --dest "$DOTFILES_DIR" --backups "$STATE_ROOT/backups" || exit 1
+  _args=()
+  for _arg in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do
+    [ "$_arg" = "--rollback" ] || _args+=("$_arg")
+  done
+  exec bash "$DOTFILES_DIR/install.sh" ${_args[@]+"${_args[@]}"}
+fi
+
+# ── Copy Tollgate to its fixed home and continue from there ──────────────────
+# Skipped when this run already is the fixed copy. A git clone or a link there is never overwritten.
+_repo_real="$(cd "$REPO_DIR" && pwd -P)"
+_home_real="$(cd "$DOTFILES_DIR" 2>/dev/null && pwd -P)" || _home_real=""
+if [ "$_repo_real" != "$_home_real" ]; then
+  if [ -e "$DOTFILES_DIR/.git" ]; then
+    echo "  Your Tollgate folder is a git clone. Update it with: git -C \"$DOTFILES_DIR\" pull, then run \"$DOTFILES_DIR/install.sh\"." >&2
+    exit 1
+  fi
+  if [ -L "$DOTFILES_DIR" ]; then
+    echo "  Your Tollgate folder is a link: $DOTFILES_DIR. Replace the link with a real folder or remove it, then run \"$DOTFILES_DIR/install.sh\"." >&2
+    exit 1
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "  [dry-run] would copy Tollgate to $DOTFILES_DIR"
+  else
+    echo "  Copying Tollgate to $DOTFILES_DIR. The previous copy is kept in $STATE_ROOT/backups/code."
+    python3 "$REPO_DIR/installer/code_home.py" stage --src "$REPO_DIR" --dest "$DOTFILES_DIR" || exit 1
+    python3 "$REPO_DIR/installer/code_home.py" swap --dest "$DOTFILES_DIR" --backups "$STATE_ROOT/backups" || exit 1
+    exec env TOLLGATE_STATE_DIR="$STATE_ROOT" TOLLGATE_HANDOFF_FROM="$REPO_DIR" \
+      bash "$DOTFILES_DIR/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
+  fi
+fi
+
+# ── Copy the state of an earlier install ─────────────────────────────────────
+# Runs once, before anything is wired, when the layout marker is missing. Old folders are copied, never
+# moved or changed, so an older Tollgate keeps working. The notes folder is the one an earlier run saved, else the
+# --vault flag or the default; it only names which Claude memory folder to pick up. A failed copy stops the run here.
+if [ ! -f "$LAYOUT_FILE" ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "  [dry-run] would copy the state of an earlier install into $STATE_ROOT"
+  else
+    _mig_vault="${FLAG_VAULT:-$(_saved_value TOLLGATE_KNOWLEDGE)}"
+    [ -n "$_mig_vault" ] || _mig_vault="${TOLLGATE_KNOWLEDGE:-}"
+    [ -n "$_mig_vault" ] || _mig_vault="$BASE_DIR/${FOLDER_STEM}-knowledge"
+    _mig_vault="${_mig_vault/#\~/$HOME}"
+    mkdir -p "$STATE_ROOT" || { echo "  Could not create $STATE_ROOT." >&2; exit 1; }
+    # Notes that sit in a set-aside old code folder, or in the folder this run started from, are copied too.
+    _mig_extra=(); _mig_handoff_mem=""
+    for _mig_dir in "$STATE_ROOT"/backups/legacy-code-*/memory "${TOLLGATE_HANDOFF_FROM:+$TOLLGATE_HANDOFF_FROM/memory}"; do
+      [ -n "$_mig_dir" ] && [ -d "$_mig_dir" ] && [ ! -L "$_mig_dir" ] && _mig_extra+=(--extra-memory "$_mig_dir")
+    done
+    [ -z "${TOLLGATE_HANDOFF_FROM:-}" ] || [ ! -d "$TOLLGATE_HANDOFF_FROM/memory" ] || [ -L "$TOLLGATE_HANDOFF_FROM/memory" ] \
+      || _mig_handoff_mem="$TOLLGATE_HANDOFF_FROM"
+    if ! _mig_report="$(python3 "$REPO_DIR/installer/migrate_state.py" migrate --state-root "$STATE_ROOT" \
+          --home "$HOME" --vault "$_mig_vault" --dotfiles "$DOTFILES_DIR" --model "$EMBED_MODEL" --rerank "$RERANK_MODEL" ${_mig_extra[@]+"${_mig_extra[@]}"})"; then
+      echo "  Copying the state of your earlier install failed, so nothing was wired. Your old folders were not changed." >&2
+      echo "  Report: $_mig_report" >&2
+      echo "  Fix what the report names, then run: $REPO_DIR/install.sh" >&2
+      exit 1
+    fi
+    _handoff_mem_copied="$_mig_handoff_mem"   # set only when this run copied and verified that folder's memory
+    [ -f "$LAYOUT_FILE" ] || { echo "  The state copy did not finish (no layout marker). Run $REPO_DIR/install.sh again." >&2; exit 1; }
+  fi
+fi
 
 # ── Cross-platform credential read ────────────────────────────────────────────
 cred_read() {
@@ -373,6 +572,7 @@ choose_connection() {
   while true; do
     if [ "$has_mcp" = "yes" ]; then
       read -rp "  Choice [b/k/s]: " result
+      if [ "$STDIN_CLOSED" = 1 ] && [ -z "$result" ]; then CONNECTION_CHOICE="skip"; return; fi   # input closed: skip
       result=$(echo "$result" | tr '[:upper:]' '[:lower:]')
       case "$result" in
         b) CONNECTION_CHOICE="mcp";  return;;
@@ -382,6 +582,7 @@ choose_connection() {
       esac
     else
       read -rp "  Choice [k/s]: " result
+      if [ "$STDIN_CLOSED" = 1 ] && [ -z "$result" ]; then CONNECTION_CHOICE="skip"; return; fi   # input closed: skip
       result=$(echo "$result" | tr '[:upper:]' '[:lower:]')
       case "$result" in
         k) CONNECTION_CHOICE="api";  return;;
@@ -400,30 +601,47 @@ _sed_escape() {
 }
 
 # ── Backup + symlink ──────────────────────────────────────────────────────────
+# Every file backup lives under $BACKUP_ROOT/files, named <path below HOME with "/" as "__">.bak.<time>.
+# A path outside HOME is named from its full path without the leading "/".
+_bak_prefix() {   # _bak_prefix PATH -> the backup name without ".bak.<time>"
+  local path="$1" rel
+  case "$path" in
+    "$HOME"/*) rel="${path#"$HOME"/}" ;;
+    *)         rel="${path#/}" ;;
+  esac
+  printf '%s/files/%s' "$BACKUP_ROOT" "${rel//\//__}"
+}
+
 backup() {
-  local path="$1"
+  local path="$1" target n=0
   if [ -e "$path" ] && [ ! -L "$path" ]; then
+    mkdir -p "$BACKUP_ROOT/files" || return 1
+    target="$(_bak_prefix "$path").bak.$(date +%Y%m%d%H%M%S)"
+    # A name already in use is never reused, so an earlier backup is never overwritten or entered.
+    while [ -e "$target" ] || [ -L "$target" ]; do n=$((n + 1)); target="$(_bak_prefix "$path").bak.$(date +%Y%m%d%H%M%S)-$n"; done
     # A failed move returns non-zero, also inside `if`, so the caller never overwrites the file.
-    mv "$path" "$path.bak.$(date +%Y%m%d%H%M%S)" || return 1
+    mv "$path" "$target" || return 1
     note "Backed up: $(basename "$path")"
     prune_bak "$path"
   fi
 }
 
-# Keep only the newest $KEEP_BACKUPS "<path>.bak.<14 digit time>" copies of one file.
+# Keep only the newest $KEEP_BACKUPS "<name>.bak.<14 digit time>" copies of one file. A path ending in
+# "memory" is never pruned: it may be the only copy of someone's notes.
 prune_bak() {
   local path="$1" keep="${2:-$KEEP_BACKUPS}" f
-  { ls -1 "$path".bak.* 2>/dev/null | grep -E '\.bak\.[0-9]{14}(-[0-9]+)?$' | sort \
+  case "$path" in *memory) return 0 ;; esac
+  { ls -1 "$(_bak_prefix "$path")".bak.* 2>/dev/null | grep -E '\.bak\.[0-9]{14}(-[0-9]+)?$' | sort \
       | awk -v k="$keep" '{a[NR]=$0} END{for(i=1;i<=NR-k;i++)print a[i]}' \
       | while IFS= read -r f; do rm -rf -- "$f"; done; } || true
 }
 
 # Keep only the newest $KEEP_BACKUPS full copies of ~/.claude made by this installer.
-# Only folders named ~/.claude.backup.<14 digit time> are ever deleted.
+# Only folders named $BACKUP_ROOT/claude/<14 digit time> are ever deleted.
 prune_full_backups() {
   [ "$DRY_RUN" = 1 ] && return 0
   local keep="${1:-$KEEP_BACKUPS}" f
-  { ls -1d "$HOME"/.claude.backup.* 2>/dev/null | grep -E '/\.claude\.backup\.[0-9]{14}$' | sort \
+  { ls -1d "$BACKUP_ROOT"/claude/* 2>/dev/null | grep -E '/claude/[0-9]{14}$' | sort \
       | awk -v k="$keep" '{a[NR]=$0} END{for(i=1;i<=NR-k;i++)print a[i]}' \
       | while IFS= read -r f; do rm -rf -- "$f"; done; } || true
 }
@@ -435,7 +653,7 @@ _count_all_files() { find -L "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
 
 backup_claude_dir() {
   BACKUP_VERIFIED=0
-  BACKUP_DIR="$HOME/.claude.backup.$(date +%Y%m%d%H%M%S)"
+  BACKUP_DIR="$BACKUP_ROOT/claude/$(date +%Y%m%d%H%M%S)"
   if [ "$DRY_RUN" = 1 ]; then
     note "[dry-run] would copy $CLAUDE_DIR to $BACKUP_DIR and verify file counts"
     return 0
@@ -443,9 +661,9 @@ backup_claude_dir() {
   # A name already in use is never reused, so the folder removed on failure is always this run's.
   while [ -e "$BACKUP_DIR" ] || [ -L "$BACKUP_DIR" ]; do
     sleep 1
-    BACKUP_DIR="$HOME/.claude.backup.$(date +%Y%m%d%H%M%S)"
+    BACKUP_DIR="$BACKUP_ROOT/claude/$(date +%Y%m%d%H%M%S)"
   done
-  ( umask 077; mkdir "$BACKUP_DIR" ) 2>/dev/null || { BACKUP_DIR=""; return 1; }
+  ( umask 077; mkdir -p "$BACKUP_ROOT/claude" && mkdir "$BACKUP_DIR" ) 2>/dev/null || { BACKUP_DIR=""; return 1; }
   local _ok=1 _src _dst
   if ! cp -rL "$CLAUDE_DIR/." "$BACKUP_DIR/" 2>/dev/null; then
     # A broken link makes that copy fail. This one keeps each broken link as a link and copies
@@ -631,7 +849,7 @@ symlink() {
   if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
     ok "Already linked: $(basename "$dest")"
   else
-    ln -sf "$src" "$dest"
+    ln -sfn "$src" "$dest"
     ok "Linked: $(basename "$dest")"
   fi
 }
@@ -675,38 +893,6 @@ check_claude_version() {
   fi
 }
 
-# ── Uninstall: remove only what the manifest lists ────────────────────────────
-if [ "$UNINSTALL" = 1 ]; then
-  header "Uninstall Tollgate"
-  _ts="$(date +%Y%m%d%H%M%S)"
-  _cron_launcher="${TOLLGATE_CRON_LAUNCHER:-launchctl}"
-  if [ ! -f "$MANIFEST" ]; then
-    note "No manifest at $MANIFEST. Nothing Tollgate installed is known, so nothing was removed."
-    exit 0
-  fi
-  if [ "$DRY_RUN" = 1 ]; then
-    note "[dry-run] would remove the settings.json entries listed in $MANIFEST (settings backed up first)"
-    note "[dry-run] would move the command files listed there out of $CLAUDE_DIR/commands into $TG_STATE_DIR/removed/"
-    note "[dry-run] would remove the scheduled job Tollgate made, then the manifest and installed-version files"
-    exit 0
-  fi
-  python3 "$REPO_DIR/installer/merge_settings.py" --uninstall --backup \
-    --manifest "$MANIFEST" "$CLAUDE_DIR/settings.json"
-  python3 "$REPO_DIR/installer/manifest.py" uninstall-commands --manifest "$MANIFEST" \
-    --commands-dir "$CLAUDE_DIR/commands" --backup-dir "$TG_STATE_DIR/removed/removed.$_ts"
-  while IFS= read -r _job; do
-    [ -n "$_job" ] || continue
-    python3 "$REPO_DIR/scripts/cron/setup_cron.py" --home "$HOME" --job "$_job" --remove \
-      --yes-install-job --launcher "$_cron_launcher" || note "Could not remove scheduled job: $_job"
-  done < <(python3 "$REPO_DIR/installer/manifest.py" get-list --manifest "$MANIFEST" --key cron)
-  rm -f "$MANIFEST" "$INSTALLED_VERSION_FILE"
-  ok "Tollgate entries removed. Your own commands, settings, notes and memory were not touched."
-  dim "Left in place on purpose: CLAUDE.md, tollgate-config, credentials.sh, the shell profile block, the memory link."
-  dim "Also kept: $TG_STATE_DIR/claude-md.sha256 (it records which CLAUDE.md Tollgate wrote)."
-  dim "Removed command files are in $TG_STATE_DIR/removed/. Settings backup: settings.json.bak.*"
-  exit 0
-fi
-
 check_claude_version
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -743,7 +929,6 @@ DETECTED_DOMAIN=""
 DETECTED_BASE=""
 CUSTOM_SKILLS=()
 BACKUP_DIR=""
-TOLLGATE_CONFIG="${TOLLGATE_CONFIG:-$HOME/.claude/tollgate-config}"
 
 # Escape a value so it is safe inside double quotes in the saved config, which
 # later runs source. Backslash, quote, dollar and backtick get a backslash;
@@ -760,6 +945,7 @@ fi
 # The folders of the earlier run, kept before later steps reuse these names. A blank code
 # folder is a saved choice, so "set" and "blank" are tracked apart.
 PRIOR_BASE="${SAVED_BASE:-}"
+SAVED_VAULT="${TOLLGATE_KNOWLEDGE:-}"   # a notes folder saved earlier: the short setup does not ask again
 # The same for these saved values: the first save below writes them back, so a stopped run keeps them.
 PRIOR_VARS=()
 for _name in TOLLGATE_KNOWLEDGE TOLLGATE_PATHS TOLLGATE_CONNECTORS TOLLGATE_INITIALS TOLLGATE_TICKET_PREFIX; do
@@ -825,6 +1011,7 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
     echo ""
     while true; do
       read -rp "  Choice [m/c]: " _choice
+      [ "$STDIN_CLOSED" = 1 ] && [ -z "$_choice" ] && _choice="m"   # input closed: migrate, never clean
       _choice=$(echo "$_choice" | tr '[:upper:]' '[:lower:]')
       case "$_choice" in
         m) INSTALL_MODE="migrate"; break;;
@@ -924,7 +1111,7 @@ if [ -d "$CLAUDE_DIR" ] && [ "$(ls -A "$CLAUDE_DIR" 2>/dev/null)" ]; then
       echo "    - Modified skills: new installed, old saved to $BACKUP_DIR for manual review"
     [ "${#CUSTOM_SKILLS[@]}" -gt 0 ] && \
       echo "    - Custom skills: left where they are in ~/.claude/commands"
-    echo "    - Memory files: left where they are (never copied into this repo)"
+    echo "    - Memory files: copied once into the state folder's memory folder; the originals stay where they are"
     echo ""
     read -rp "  Proceed with this migration plan? [Y/n]: " _confirm
     echo ""
@@ -968,7 +1155,7 @@ fi  # end existing-setup detection
 if [ "$DRY_RUN" = 1 ]; then
   header "Dry run: remaining actions (none executed)"
   note "[dry-run] would write $TOLLGATE_CONFIG (saved answers)"
-  note "[dry-run] would create empty paths and connectors files under $CLAUDE_DIR/tollgate"
+  note "[dry-run] would create empty paths and connectors files under $TG_STATE_DIR"
   note "[dry-run] would save the vault git setting (none, local or remote) in the paths file"
   note "[dry-run] would create the notes vault, scripts and code folders"
   [ "$SIMPLE_MODE" = true ] || note "[dry-run] would clone or update repos listed during setup"
@@ -1006,7 +1193,10 @@ echo ""
 
 GIT_NAME=$(git config user.name 2>/dev/null || echo "")
 GIT_EMAIL=$(git config user.email 2>/dev/null || echo "")
-_default_name="${FLAG_NAME:-${SAVED_NAME:-${DETECTED_NAME:-$GIT_NAME}}}"
+# On macOS the account's full name is a good default when git has none.
+SYSTEM_NAME=""
+[ "$OS" != "Darwin" ] || SYSTEM_NAME="$(id -F 2>/dev/null || true)"
+_default_name="${FLAG_NAME:-${SAVED_NAME:-${DETECTED_NAME:-${GIT_NAME:-$SYSTEM_NAME}}}}"
 # Nothing to ask in non-interactive mode, so an empty name gets a placeholder
 # instead of looping forever.
 [ -z "$_default_name" ] && [ "$TOLLGATE_NONINTERACTIVE" = "1" ] && _default_name="Tollgate User"
@@ -1014,12 +1204,22 @@ _default_title="${SAVED_TITLE:-${DETECTED_TITLE:-Engineer}}"
 _default_company="${SAVED_COMPANY:-${DETECTED_COMPANY:-Not set}}"
 _default_domain="${SAVED_DOMAIN:-Health AI}"
 
+# The short setup asks only when there is no default. A closed input gives an empty answer, so the
+# question is repeated at most 3 times, then the run stops with the flag that avoids it.
 if [ "$SIMPLE_MODE" = true ] && [ -n "$FLAG_NAME" ]; then
   USER_NAME="$FLAG_NAME"
+elif [ "$SIMPLE_MODE" = true ] && [ -n "$_default_name" ]; then
+  USER_NAME="$_default_name"
 else
   USER_NAME=$(ask  "Your full name"    "$_default_name")
 fi
+_name_tries=0
 while [ -z "$USER_NAME" ]; do
+  _name_tries=$((_name_tries + 1))
+  if [ "$_name_tries" -gt 3 ]; then
+    echo "  Your name is required and none was given. Run again with: $REPO_DIR/install.sh --name \"Full Name\"" >&2
+    exit 1
+  fi
   echo "  Name is required."
   USER_NAME=$(ask "Your full name" "")
 done
@@ -1040,12 +1240,15 @@ make_initials() {
     | tr -cd 'A-Za-z' | tr '[:lower:]' '[:upper:]'
 }
 ask_letters() {
-  local prompt="$1" default="$2" answer
-  while true; do
+  local prompt="$1" default="$2" answer tries=0
+  while [ "$tries" -lt 3 ]; do
     answer=$(_to_upper "$(ask "$prompt" "$default")")
     if [[ "$answer" =~ ^[A-Z]+$ ]]; then echo "$answer"; return; fi
     echo "  Letters only, please (A to Z)." >&2
+    tries=$((tries + 1))
   done
+  echo "  No valid answer given. Using $default." >&2
+  echo "$default"
 }
 _default_initials=$(_to_upper "${TOLLGATE_INITIALS:-}")
 [[ "$_default_initials" =~ ^[A-Z]+$ ]] || _default_initials=$(make_initials "$USER_NAME")
@@ -1067,14 +1270,13 @@ else
   TICKET_PREFIX=$(ask_letters "Ticket prefix, for example T gives T-001 (letters only)" "$_default_ticket")
 fi
 
-# Commands always install as tg-*.md, so there is no per-install command prefix. FOLDER_STEM only
-# names the folders beside the vault (<stem>-scripts, <stem>-code ...). A re-run of an older install
-# keeps the stem it saved, so its folders are not renamed; a new install uses "tollgate".
-FOLDER_STEM="${SAVED_FOLDER_STEM:-${SAVED_PREFIX:-tollgate}}"
+# Commands always install as tg-*.md, so there is no per-install command prefix. FOLDER_STEM (settled at
+# the top of this script) only names the folders beside the vault (<stem>-scripts, <stem>-code ...). A re-run
+# of an older install keeps the stem it saved, so its folders are not renamed; a new install uses "tollgate".
 
 # Save answers so re-runs don't require re-entry. The prior folders go in with this first write,
 # so a run that stops at a later question does not lose them.
-mkdir -p "$CLAUDE_DIR"
+mkdir -p "$CLAUDE_DIR" "$(dirname "$TOLLGATE_CONFIG")"
 {
   echo "SAVED_NAME=\"$(_dq "$USER_NAME")\""
   echo "SAVED_TITLE=\"$(_dq "$USER_TITLE")\""
@@ -1094,14 +1296,13 @@ if [ "$SIMPLE_MODE" = false ]; then
 fi
 echo ""
 
-NAME_SLUG=$(echo "$USER_NAME" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
-DEFAULT_BASE="$HOME/Developer/${NAME_SLUG}"
-
+# BASE_DIR and DOTFILES_DIR were settled at the top of this script and are not changed here.
 if [ "$SIMPLE_MODE" = true ]; then
-  BASE_DIR="${PRIOR_BASE:-$DEFAULT_BASE}"
   _default_vault="${DETECTED_VAULT:-${BASE_DIR}/${FOLDER_STEM}-knowledge}"
   if [ -n "$FLAG_VAULT" ]; then
     VAULT_DIR="$FLAG_VAULT"
+  elif [ -n "$SAVED_VAULT" ]; then
+    VAULT_DIR="$SAVED_VAULT"
   else
     echo "  Your notes will be saved to:"
     echo "    $_default_vault"
@@ -1110,16 +1311,12 @@ if [ "$SIMPLE_MODE" = true ]; then
     VAULT_DIR="${_vault_input:-$_default_vault}"
   fi
   # The other folders derive from the base folder; a saved code folder (blank included) wins.
-  DOTFILES_DIR="${BASE_DIR}/${FOLDER_STEM}-dotfiles"
   SCRIPTS_DIR="${BASE_DIR}/${FOLDER_STEM}-scripts"
   MEETINGS_DIR="${VAULT_DIR}/meetings"
   CODE_DIR="${BASE_DIR}/${FOLDER_STEM}-code"
   [ "$PRIOR_CODE_SET" = 0 ] || CODE_DIR="$PRIOR_CODE"
   DEV_DIR="${BASE_DIR}/${FOLDER_STEM}-dev"
 else
-  BASE_DIR=$(ask "Base folder path (press Enter for default)" "${PRIOR_BASE:-$DEFAULT_BASE}")
-  BASE_DIR="${BASE_DIR/#\~/$HOME}"
-  DOTFILES_DIR="${BASE_DIR}/${FOLDER_STEM}-dotfiles"
   if [ -n "$FLAG_VAULT" ]; then
     VAULT_DIR="$FLAG_VAULT"
   else
@@ -1149,7 +1346,7 @@ fi
 # The vault must be an absolute path: hooks run from other folders.
 VAULT_DIR="${VAULT_DIR/#\~/$HOME}"
 case "$VAULT_DIR" in /*) ;; *) VAULT_DIR="$PWD/$VAULT_DIR" ;; esac
-MEETINGS_DIR="$(TOLLGATE_PATHS="${TOLLGATE_PATHS:-$CLAUDE_DIR/tollgate/paths.yaml}" TOLLGATE_KNOWLEDGE="$VAULT_DIR" \
+MEETINGS_DIR="$(TOLLGATE_PATHS="${TOLLGATE_PATHS:-$TG_STATE_DIR/paths.yaml}" TOLLGATE_KNOWLEDGE="$VAULT_DIR" \
   "$REPO_DIR/scripts/core/tg_path" meetings 2>/dev/null)" || MEETINGS_DIR="${VAULT_DIR}/meetings"
 
 # Refuse when an existing search environment is on an older Python (see the helper
@@ -1167,8 +1364,8 @@ echo "SAVED_BASE=\"$(_dq "$BASE_DIR")\"" >> "$TOLLGATE_CONFIG"
 # path loader and the connector framework fill in later; they are created once
 # and never overwritten.
 TOLLGATE_HOME="$REPO_DIR"
-TOLLGATE_PATHS="${TOLLGATE_PATHS:-$CLAUDE_DIR/tollgate/paths.yaml}"
-TOLLGATE_CONNECTORS="${TOLLGATE_CONNECTORS:-$CLAUDE_DIR/tollgate/connectors.yaml}"
+TOLLGATE_PATHS="${TOLLGATE_PATHS:-$TG_STATE_DIR/paths.yaml}"
+TOLLGATE_CONNECTORS="${TOLLGATE_CONNECTORS:-$TG_STATE_DIR/connectors.yaml}"
 {
   echo "TOLLGATE_KNOWLEDGE=\"$(_dq "$VAULT_DIR")\""
   echo "TOLLGATE_INITIALS=\"$USER_INITIALS\""
@@ -1336,7 +1533,7 @@ GITIGNORE
   SYNC_REPOS=()
   while true; do
     read -rp "  Repo URL (or Enter to finish): " _repo_url
-    [ -z "$_repo_url" ] && break
+    [ -z "$_repo_url" ] && break   # an empty answer, also at the end of input, finishes the list
     SYNC_REPOS+=("$_repo_url")
   done
   if [ "${#SYNC_REPOS[@]}" -gt 0 ]; then
@@ -1368,15 +1565,39 @@ fi
 
 # Claude Code names a project folder after its path with every character that is not a letter or
 # digit turned into "-" (so "/", "." and "_" all become "-").
-SLUG=$(printf '%s' "$REPO_DIR" | sed 's|[^A-Za-z0-9]|-|g')
-MEMORY_TARGET="$CLAUDE_DIR/projects/$SLUG/memory"
+_project_slug() { printf '%s' "$1" | sed 's|[^A-Za-z0-9]|-|g'; }
 
-mkdir -p "$CLAUDE_DIR" "$(dirname "$MEMORY_TARGET")"
+mkdir -p "$CLAUDE_DIR"
 
 # Global settings (hooks, permissions, env) are merged near the end of the
 # install, once every path including CODE_DIR is known. See "Merge settings".
 
-symlink "$REPO_DIR/memory" "$MEMORY_TARGET"
+# Memory lives in $STATE_ROOT/memory. Claude's project folders for the code folder and for the notes
+# folder both link to it, so a memory saved from either place lands in the same folder. This runs only
+# once the state copy is verified (the layout marker exists). A real folder where a link goes is moved
+# whole into the backup folder first, and its backup is never pruned.
+MEMORY_DIR="$STATE_ROOT/memory"
+if [ -f "$LAYOUT_FILE" ]; then
+  mkdir -p "$MEMORY_DIR"
+  if [ ! -e "$MEMORY_DIR/MEMORY.md" ] && [ ! -L "$MEMORY_DIR/MEMORY.md" ]; then
+    cp "$REPO_DIR/templates/MEMORY.md" "$MEMORY_DIR/MEMORY.md" || note "Could not copy the memory index template into $MEMORY_DIR."
+  fi
+  for _memory_target in "$CLAUDE_DIR/projects/$(_project_slug "$DOTFILES_DIR")/memory" \
+                        "$CLAUDE_DIR/projects/$(_project_slug "$VAULT_DIR")/memory"; do
+    mkdir -p "$(dirname "$_memory_target")"
+    # A real folder here was not a migration source (for example a vault chosen after migration).
+    # Its notes join the shared memory first, and the folder is linked only when that copy verified.
+    if [ -d "$_memory_target" ] && [ ! -L "$_memory_target" ] && \
+       ! python3 "$REPO_DIR/installer/migrate_state.py" merge-memory --state-root "$STATE_ROOT" \
+           --src "$_memory_target" >/dev/null; then
+      note "Memory in $_memory_target could not be copied into $MEMORY_DIR. Left in place, not linked."
+      continue
+    fi
+    symlink "$MEMORY_DIR" "$_memory_target"
+  done
+else
+  note "Memory was not linked: the state copy has no layout marker. Run $REPO_DIR/install.sh again."
+fi
 
 # Escape user-supplied strings before embedding in sed replacement positions.
 # & means "matched text" in sed replacements; | closes our delimiter; \ is the escape char.
@@ -1504,8 +1725,8 @@ if [ "$INSTALL_MODE" = "migrate" ] && [ "${#CUSTOM_SKILLS[@]}" -gt 0 ]; then
   done
 fi
 
-# Your own memory is never copied into this repo. If a memory folder already existed where the
-# link now goes, it was moved aside as <name>.bak.<time> by the link step above.
+# Your own memory is never copied into this repo. If a memory folder already existed where a link
+# now goes, it was moved whole into $BACKUP_ROOT/files by the link step above.
 
 WORKSPACE_FILE="$BASE_DIR/${FOLDER_STEM}.code-workspace"
 
@@ -1740,7 +1961,7 @@ fi
 # every workspace. Browser sign-in uses Claude Code's native HTTP transport
 # (OAuth on first use, no Node needed). API-key servers run through npx.
 NOTION_MCP_URL="https://mcp.notion.com/mcp"
-CREDS_SOURCE="source \"\$HOME/.claude/credentials.sh\" 2>/dev/null"
+CREDS_SOURCE="source \"$(_dq "$CREDS_SCRIPT")\" 2>/dev/null"
 # npx packages are pinned to exact versions on purpose: an unpinned name would run
 # whatever was last published, with the stored keys in its environment. To bump one,
 # pick a release at least 14 days old (npm view <pkg> time --json), edit the version
@@ -1786,6 +2007,23 @@ else
   ok "Service connections saved"
 fi
 
+# A connector an earlier install registered runs the old credentials loader (~/.claude/credentials.sh). It is
+# registered again so it runs the new one. Only these three names, and only when their registration names the
+# old loader; any other registration is left alone. All modes.
+if command -v claude >/dev/null 2>&1; then
+  for _conn in atlassian notion slack; do
+    case "$(claude mcp get "$_conn" 2>/dev/null || true)" in
+      *.claude/credentials.sh*)
+        case "$_conn" in
+          atlassian) _conn_pkg="${MCP_REMOTE_PKG} ${ATLASSIAN_MCP_URL}" ;;
+          notion)    _conn_pkg="$NOTION_MCP_PKG" ;;
+          slack)     _conn_pkg="$SLACK_MCP_PKG" ;;
+        esac
+        _mcp_register_npx "$_conn" "$_conn_pkg" ;;
+    esac
+  done
+fi
+
 # ── Shell Profile ─────────────────────────────────────────────────────────────
 if [ "$SIMPLE_MODE" = false ]; then
   header "Step 9: Shell Profile"
@@ -1814,14 +2052,16 @@ export TOLLGATE_TICKET_PREFIX=\"${TICKET_PREFIX}\"
 export TOLLGATE_HOME=\"$(_dq "${TOLLGATE_HOME}")\"
 export TOLLGATE_PATHS=\"$(_dq "${TOLLGATE_PATHS}")\"
 export TOLLGATE_CONNECTORS=\"$(_dq "${TOLLGATE_CONNECTORS}")\"
-[ -f \"\$HOME/.claude/credentials.sh\" ] && source \"\$HOME/.claude/credentials.sh\""
+export TOLLGATE_STATE_DIR=\"$(_dq "${STATE_ROOT}")\"
+[ -f \"$(_dq "$CREDS_SCRIPT")\" ] && source \"$(_dq "$CREDS_SCRIPT")\""
 
 # Replace any earlier Tollgate block (here or in a profile an older install
 # chose) so re-runs pick up moved paths instead of keeping stale values.
 _strip_tollgate_block() {
   [ -f "$1" ] || return 0
   grep -q "^# Tollgate (" "$1" || return 0
-  cp "$1" "$1.bak.$(date +%Y%m%d%H%M%S)"
+  mkdir -p "$BACKUP_ROOT/files"
+  cp "$1" "$(_bak_prefix "$1").bak.$(date +%Y%m%d%H%M%S)"
   prune_bak "$1"
   sed -i.tollgate-tmp '/^# Tollgate (/,/credentials\.sh/d' "$1" && rm -f "$1.tollgate-tmp"
 }
@@ -1904,7 +2144,13 @@ build_search_index() {
   venv_py="$venv_dir/bin/python3"
   SEARCH_PYTHON="$venv_py"
   ok "Search dependencies installed"
-  offer_local_model "$venv_py"
+  if [ "$OLD_VENV_HAS_MODEL_LIB" = 1 ]; then
+    note "Installing sentence-transformers (your earlier search environment had it). The model files were copied; none is downloaded."
+    "$venv_py" -m pip install --quiet sentence-transformers \
+      || note "Could not install sentence-transformers. Retry: $venv_py -m pip install sentence-transformers"
+  else
+    offer_local_model "$venv_py"
+  fi
   echo ""
   note "Building search index..."
   dim "  Index: $(TOLLGATE_PATHS="$TOLLGATE_PATHS" TOLLGATE_KNOWLEDGE="$VAULT_DIR" "$REPO_DIR/scripts/core/tg_path" index 2>/dev/null || echo "the index folder from your paths file")"
@@ -1915,10 +2161,34 @@ build_search_index() {
     || note "Index build failed - fix Python, then run install.sh --with-venv to retry."
 }
 
+# An earlier install had a search environment (its own venv, or TOLLGATE_PYTHON in settings.json). When the
+# new state folder has none yet, one is built, in every mode. --skip-venv still wins. When the old venv had
+# sentence-transformers, the new one installs it too; the model files were copied, so nothing is downloaded.
+_old_venv_py="$HOME/.tollgate/state/venv/bin/python3"
+OLD_SEARCH_ENV=0
+OLD_VENV_HAS_MODEL_LIB=0
+if [ ! -x "$STATE_ROOT/venv/bin/python3" ]; then
+  if [ -x "$_old_venv_py" ]; then
+    OLD_SEARCH_ENV=1
+    "$_old_venv_py" -I -c 'import sentence_transformers' >/dev/null 2>&1 && OLD_VENV_HAS_MODEL_LIB=1
+  fi
+  if [ "$OLD_SEARCH_ENV" = 0 ] && [ -f "$CLAUDE_DIR/settings.json" ] \
+     && [ -n "$(python3 -I -c 'import json, sys
+try:
+    value = json.load(open(sys.argv[1])).get("env", {}).get("TOLLGATE_PYTHON", "")
+except (OSError, ValueError, AttributeError):
+    value = ""
+print(value if isinstance(value, str) else "")' "$CLAUDE_DIR/settings.json" 2>/dev/null || true)" ]; then
+    OLD_SEARCH_ENV=1
+  fi
+fi
+
 DO_RAG=false
 if [ "$SKIP_VENV" = 1 ]; then
   DO_RAG=false
 elif [ "$WITH_VENV" = 1 ]; then
+  DO_RAG=true
+elif [ "$OLD_SEARCH_ENV" = 1 ]; then
   DO_RAG=true
 elif [ "$SIMPLE_MODE" = true ]; then
   DO_RAG=false   # short setup: no question; --with-venv builds it
@@ -1945,7 +2215,8 @@ setup_nightly_job() {
     note "Nightly job: scheduling is macOS only. Skipped."
     return 0
   fi
-  if ( export TOLLGATE_HOME="$TOLLGATE_HOME" TOLLGATE_PATHS="$TOLLGATE_PATHS" TOLLGATE_KNOWLEDGE="$VAULT_DIR"
+  if ( export TOLLGATE_HOME="$TOLLGATE_HOME" TOLLGATE_PATHS="$TOLLGATE_PATHS" TOLLGATE_KNOWLEDGE="$VAULT_DIR" \
+         TOLLGATE_STATE_DIR="$STATE_ROOT"
        [ -z "$SEARCH_PYTHON" ] || export TOLLGATE_PYTHON="$SEARCH_PYTHON"
        python3 "$REPO_DIR/scripts/cron/setup_cron.py" --home "$HOME" --job nightly-index \
          --yes-install-job --launcher "${TOLLGATE_CRON_LAUNCHER:-launchctl}" ); then
@@ -1966,9 +2237,7 @@ elif [ "$OS" = "Darwin" ] && [ "$SIMPLE_MODE" = false ]; then
   read -rp "  Schedule it now? [y/N]: " _cron_input || true
   [[ "${_cron_input:-n}" =~ ^[Yy]$ ]] && DO_CRON=true
 fi
-if [ "$DO_CRON" = true ]; then
-  setup_nightly_job
-fi
+# The job itself is set up after the settings merge below, so it carries the final environment.
 
 echo ""
 if [ "$SIMPLE_MODE" = false ]; then
@@ -2054,9 +2323,25 @@ python3 "$REPO_DIR/installer/merge_settings.py" --backup --manifest "$MANIFEST" 
   --set "TOLLGATE_HOME=$TOLLGATE_HOME" \
   --set "TOLLGATE_PATHS=$TOLLGATE_PATHS" \
   --set "TOLLGATE_CONNECTORS=$TOLLGATE_CONNECTORS" \
+  --set "TOLLGATE_STATE_DIR=$STATE_ROOT" \
+  --backup-dir "$BACKUP_ROOT/files" \
   "$REPO_DIR/settings.json" "$CLAUDE_DIR/settings.json" \
   "$REPO_DIR" "$VAULT_DIR" "$SCRIPTS_DIR" "${CODE_DIR:-}"
 ok "Settings merged (hooks active globally, your own settings kept)"
+
+# The nightly job is set up again in every mode when the manifest records it, so its launcher file
+# points at this code folder and this state folder (an earlier install's file named the old ones).
+_cron_listed="$(python3 "$REPO_DIR/installer/manifest.py" get-list --manifest "$MANIFEST" --key cron 2>/dev/null || true)"
+case "
+$_cron_listed
+" in
+  *"
+nightly-index
+"*) DO_CRON=true ;;
+esac
+if [ "$DO_CRON" = true ]; then
+  setup_nightly_job
+fi
 
 # Record which Tollgate version is installed (written only when it changes).
 mkdir -p "$TG_STATE_DIR"
@@ -2085,6 +2370,43 @@ if [ -z "$_hook_missing" ]; then
 else
   while IFS= read -r _hook; do note "Hook missing or not executable: $_hook"; done <<< "$_hook_missing"
   note "Some hooks will not run. PHI and secrets scanning may be off until fixed."
+fi
+
+# ── Old places that are now safe to delete ───────────────────────────────────
+# Nothing here is deleted. Each place is listed only when it still exists and its content was copied
+# into the state folder (the layout marker proves the copy was checked). A model folder is listed only
+# when its copy is in the state folder.
+_model_folder() {   # a model name -> its folder name in the Hugging Face cache
+  case "$1" in
+    */*) printf 'models--%s' "${1//\//--}" ;;
+    *)   printf 'models--sentence-transformers--%s' "$1" ;;
+  esac
+}
+_old_places=()
+if [ -f "$LAYOUT_FILE" ]; then
+  [ -z "${TOLLGATE_HANDOFF_FROM:-}" ] || [ ! -d "$TOLLGATE_HANDOFF_FROM" ] || [ "$TOLLGATE_HANDOFF_FROM" = "$REPO_DIR" ] \
+    || [ -e "$TOLLGATE_HANDOFF_FROM/.git" ] \
+    || { [ -d "$TOLLGATE_HANDOFF_FROM/memory" ] && [ ! -L "$TOLLGATE_HANDOFF_FROM/memory" ] \
+         && [ "${_handoff_mem_copied:-}" != "$TOLLGATE_HANDOFF_FROM" ]; } \
+    || _old_places+=("$TOLLGATE_HANDOFF_FROM")
+  for _old in "$HOME/.tollgate" "$CLAUDE_DIR/tollgate" "$CLAUDE_DIR/tollgate-config" "$CLAUDE_DIR/credentials.sh"; do
+    # The old search environment is not copied, so ~/.tollgate is listed only once a new one exists.
+    [ "$_old" != "$HOME/.tollgate" ] || [ -x "$STATE_ROOT/venv/bin/python3" ] || [ ! -x "$_old/state/venv/bin/python3" ] \
+      || continue
+    [ ! -e "$_old" ] || _old_places+=("$_old")
+  done
+  for _old_model in "$EMBED_MODEL" "$RERANK_MODEL"; do
+    _old_folder="$(_model_folder "$_old_model")"
+    [ ! -d "$HOME/.cache/huggingface/hub/$_old_folder" ] || [ ! -d "$STATE_ROOT/cache/models/$_old_folder" ] \
+      || _old_places+=("$HOME/.cache/huggingface/hub/$_old_folder")
+  done
+fi
+if [ "${#_old_places[@]}" -gt 0 ]; then
+  echo ""
+  echo "  Old places that are now safe to delete (nothing was deleted; their content is in $STATE_ROOT):"
+  for _old in "${_old_places[@]}"; do
+    echo "    $_old"
+  done
 fi
 
 echo ""

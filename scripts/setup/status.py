@@ -5,9 +5,10 @@ description: Read-only status of the optional parts: Jira, vault search and the 
              words only, never any other file content. No network. Used by /tg-setup and install.sh --add.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 ticket: TG-4
 change_log:
+  1.1.0: TG-5. With no state folder (TOLLGATE_STATE_DIR unset) and no --manifest, prints "not set up" and exits 1.
   1.0.0: Initial status script.
 usage: python3 status.py [--config FILE] [--manifest FILE] [--only jira]
 """
@@ -29,6 +30,7 @@ NOT_ADDED = "not added"
 SET_UP = "set up"
 NOT_SET_UP = "not set up"
 UNKNOWN = "unknown"
+EXIT_NOT_SET_UP = 1
 JIRA_SERVER = "atlassian"
 NIGHTLY_JOB = "nightly-index"
 
@@ -105,12 +107,16 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    """Print the states. Exit 0 for any state; argparse exits 2 for bad arguments."""
+    """Print the states. Exit 0 for any state, 1 when Tollgate is not set up; argparse exits 2 for bad arguments."""
     args = _parser().parse_args(argv)
     if args.only == "jira":
         sys.stdout.write(_jira_for(args.config) + "\n")
         return 0
-    manifest = pathlib.Path(args.manifest) if args.manifest is not None else install_manifest_file()
+    try:
+        manifest = pathlib.Path(args.manifest) if args.manifest is not None else install_manifest_file()
+    except NotSetUp:
+        sys.stdout.write(NOT_SET_UP + "\n")
+        return EXIT_NOT_SET_UP
     sys.stdout.write("jira: %s\n" % _jira_for(args.config))
     sys.stdout.write("search: %s\n" % search_status(*_search_paths()))
     sys.stdout.write("nightly: %s\n" % nightly_status(manifest))

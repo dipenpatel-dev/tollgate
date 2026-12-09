@@ -47,7 +47,7 @@ Ask these together, with a pick and a reason for each:
 
 ### Step 3: Map situations
 
-1. Read `references.yaml`. It sits in the same folder as the paths file, which is `~/.claude/tollgate/` after a normal install. If it does not exist yet, it is created in Step 5.
+1. Read `references.yaml`. It sits in the same folder as the paths file, which is the `config` folder inside the state folder (`$TOLLGATE_STATE_DIR/config`) after a normal install. If it does not exist yet, it is created in Step 5.
 2. Show the situations a command can ask for, with what each one is:
 
    | Situation | Asked by | When |
