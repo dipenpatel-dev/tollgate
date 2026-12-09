@@ -126,6 +126,10 @@ source "$TOLLGATE_DIR/tests/installer/test_code_home.sh"
 # shellcheck source=/dev/null
 source "$TOLLGATE_DIR/tests/installer/test_migrate_state.sh"
 
+# TG6: keep skills the person changed or linked; --replace-commands; fingerprints in the manifest
+# shellcheck source=/dev/null
+source "$TOLLGATE_DIR/tests/installer/test_command_keep.sh"
+
 # Docs agree with install.sh and commands/
 echo ""
 echo "── docs agree with the installer ───────────────────────────────"

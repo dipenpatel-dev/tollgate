@@ -26,6 +26,7 @@ OS="$(uname -s)"   # Darwin | Linux | MINGW* | CYGWIN*
 # ./install.sh --strict   stop, instead of warning, when Claude Code is older than the minimum.
 # ./install.sh --advanced   asks every setup question. Without it only your name and notes folder are asked.
 # ./install.sh --replace-claude-md   replaces a CLAUDE.md that Tollgate did not write, after a backup.
+# ./install.sh --replace-commands   replaces tg-*.md skills you changed since Tollgate wrote them, after a backup.
 # ./install.sh --help   prints every flag.
 # ./install.sh --add jira   registers Jira (browser sign-in) if it is not added yet, then stops.
 DRY_RUN=0
@@ -38,6 +39,7 @@ SKIP_VENV=0
 STRICT=0
 SIMPLE_MODE=true
 REPLACE_CLAUDE_MD=0
+REPLACE_COMMANDS=0
 ADD_REQUESTED=0; ADD_SERVICE=""
 ATLASSIAN_MCP_URL="https://mcp.atlassian.com/v1/mcp"   # used by --add jira and by the MCP server step
 FLAG_VAULT_GIT=""; FLAG_VAULT=""; FLAG_INITIALS=""; FLAG_TICKET_PREFIX=""; FLAG_NAME=""
@@ -56,6 +58,7 @@ Without flags this is the short setup: it asks your name and notes folder.
   --advanced            Ask every setup question, including services and a clean start.
   --replace-claude-md   Replace a ~/.claude/CLAUDE.md that Tollgate did not write, without asking.
                         It is moved to CLAUDE.md.pre-tollgate.<time> first.
+  --replace-commands    Replace tg-*.md skills you changed since Tollgate wrote them. Each is backed up first.
   --non-interactive     Take every default; ask nothing. Never cleans ~/.claude.
   --dry-run             Print what would change; change nothing.
   --vault PATH          Notes folder (vault).
@@ -101,6 +104,7 @@ while [ $# -gt 0 ]; do
     --strict)            STRICT=1 ;;
     --advanced)          SIMPLE_MODE=false ;;
     --replace-claude-md) REPLACE_CLAUDE_MD=1 ;;
+    --replace-commands)  REPLACE_COMMANDS=1 ;;
     --help|-h)           usage; exit 0 ;;
     --add=*)             ADD_REQUESTED=1; ADD_SERVICE="${1#*=}" ;;
     --add)
@@ -1611,10 +1615,17 @@ TOLLGATE_HOME_ESC=$(_sed_escape "$TOLLGATE_HOME")
 _LEGACY_SED=(-e "s|{prefix}-|tg-|g" -e "s|{PREFIX_UPPER}_|TOLLGATE_|g" -e "s|{SKILL_PREFIX}|tg|g")
 
 # Install commands as shipped: commands/tg-*.md go to ~/.claude/commands/ under the same name.
+# The manifest records the SHA-256 of each file written (command_hashes). On a rerun a skill is kept,
+# and named, when it is a link or when it changed since Tollgate wrote it; --replace-commands replaces
+# a changed one after a backup. A skill with no record is replaced as before (backup first).
 mkdir -p "$CLAUDE_DIR/commands" "$TG_STATE_DIR"
 INSTALLED_COMMANDS=()
+_CMD_HASHES="$(python3 "$REPO_DIR/installer/manifest.py" get-hashes --manifest "$MANIFEST" 2>/dev/null)" || _CMD_HASHES=""
+_recorded_cmd_hash() { printf '%s\n' "$_CMD_HASHES" | awk -F '\t' -v n="$1" '$1 == n { print $2; exit }'; }
+_NEW_CMD_HASHES=()
 for src_file in "$REPO_DIR/commands/"*.md; do
   dest_name=$(basename "$src_file")
+  dest="$CLAUDE_DIR/commands/$dest_name"
   _tmp="$CLAUDE_DIR/commands/.$dest_name.tollgate-tmp"
   sed \
     "${_LEGACY_SED[@]}" \
@@ -1622,7 +1633,23 @@ for src_file in "$REPO_DIR/commands/"*.md; do
     -e "s|{COMPANY}|${USER_COMPANY_ESC}|g" \
     -e "s|[\$]TOLLGATE_HOME/|${TOLLGATE_HOME_ESC}/|g" \
     "$src_file" > "$_tmp"
-  install_rendered "$_tmp" "$CLAUDE_DIR/commands/$dest_name"
+  if [ -L "$dest" ]; then
+    rm -f "$_tmp"
+    note "Kept $dest_name: it is a link to your own file. Remove the link to take the shipped version."
+    INSTALLED_COMMANDS+=("$dest_name")
+    continue
+  fi
+  _rec="$(_recorded_cmd_hash "$dest_name")"
+  # A fingerprint that cannot be read compares as different, so the file is kept, never overwritten.
+  if [ -f "$dest" ] && [ -n "$_rec" ] && [ "$REPLACE_COMMANDS" != 1 ] && [ "$(_sha256 "$dest")" != "$_rec" ]; then
+    rm -f "$_tmp"
+    note "Kept $dest_name: you changed it since Tollgate wrote it. Add --replace-commands to replace it (a backup is made first)."
+    INSTALLED_COMMANDS+=("$dest_name")
+    continue
+  fi
+  install_rendered "$_tmp" "$dest"
+  _h="$(_sha256 "$dest")" || _h=""
+  [ -n "$_h" ] && _NEW_CMD_HASHES+=("$dest_name=$_h")
   INSTALLED_COMMANDS+=("$dest_name")
   [ "$SIMPLE_MODE" = false ] && ok "Installed: $dest_name"
 done
@@ -1633,6 +1660,10 @@ python3 "$REPO_DIR/installer/manifest.py" sync-commands --manifest "$MANIFEST" \
   --commands-dir "$CLAUDE_DIR/commands" \
   --backup-dir "$TG_STATE_DIR/removed/removed.$(date +%Y%m%d%H%M%S)" \
   --version "$TOLLGATE_VERSION" ${INSTALLED_COMMANDS[@]+"${INSTALLED_COMMANDS[@]}"}
+if [ ${#_NEW_CMD_HASHES[@]} -gt 0 ]; then
+  python3 "$REPO_DIR/installer/manifest.py" set-hashes --manifest "$MANIFEST" ${_NEW_CMD_HASHES[@]+"${_NEW_CMD_HASHES[@]}"} \
+    || note "Could not record skill fingerprints. The next run replaces edited skills as before."
+fi
 [ "$SIMPLE_MODE" = true ] && ok "Commands installed"
 
 # Cursor rules — each rule is independently toggled
