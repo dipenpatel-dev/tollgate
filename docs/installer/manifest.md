@@ -13,8 +13,8 @@ scores: []         # list of: {model, system, score, scored_on}
                    # system: local_llm | local_eval | frontier
                    # score: 0.0-1.0, scored_on: YYYY-MM-DD
 language: "python"       # e.g., python
-imports: [argparse, json, os, shutil, sys]        # modules this file imports, as written in the import statement
-exports: [load, save, safe_name, prune_siblings, remove_files, sync_commands, uninstall_commands, main, KEEP_REMOVED_BACKUPS]        # public functions and classes; constants per the doc-gen exports rule
+imports: [argparse, json, os, re, shutil, sys, typing]        # modules this file imports, as written in the import statement
+exports: [load, save, safe_name, prune_siblings, remove_files, trusted, get_hashes, stage_hashes, set_hashes, sync_commands, uninstall_commands, main, KEEP_REMOVED_BACKUPS, COMMANDS_MARKER, BEFORE_KEY]        # public functions and classes; constants per the doc-gen exports rule
 tags: []
 links: []
 # classifier:        # machine-authored by post-write hooks; never fill manually
@@ -31,17 +31,17 @@ The installer copies command files into the user's `~/.claude` folder. This scri
 
 ## Dependencies
 
-**Depends on.** Standard library only: `argparse`, `json`, `os`, `shutil`, `sys`. The manifest file itself, whose path is passed with `--manifest`.
+**Depends on.** Standard library only: `argparse`, `json`, `os`, `re`, `shutil`, `sys`, `typing`. The manifest file itself, whose path is passed with `--manifest`.
 
 **Used by.**
-- Product code: `install.sh` runs it four ways: `uninstall-commands` and `get-list --key cron` during uninstall {src:install.sh:488} {src:install.sh:494}, `get-list --key commands` to learn which command files Tollgate owns {src:install.sh:732}, `sync-commands` after installing commands {src:install.sh:1164}, and `set-list --key cron` after a scheduled job is set up {src:install.sh:1676}.
+- Product code: `install.sh` runs it in these ways: `uninstall-commands` and `get-list --key cron` during uninstall {src:install.sh:488} {src:install.sh:494}, `get-list --key commands` to learn which command files Tollgate owns {src:install.sh:732}, `sync-commands` after installing commands {src:install.sh:1164}, and `set-list --key cron` after a scheduled job is set up {src:install.sh:1676}. It also runs `get-hashes` before the command loop, `stage-hashes` before each command file it writes over a recorded one, and `set-hashes` after `sync-commands`.
 - Product code: `installer/merge_settings.py` imports `manifest` and calls its `load` and `save` for the hooks, permissions and env sections {src:installer/merge_settings.py:383-384} {src:installer/merge_settings.py:390-392}. Page: [[merge_settings]] and [merge_settings](merge_settings.md).
 - Tests: `tests/installer/test_manifest.py` {src:tests/installer/test_manifest.py:24}.
 - Searched with `git grep -E "manifest\.py|manifest import|import manifest"`, excluding `docs/`, on 2026-11-20.
 
 ## Behavior
 
-**Manifest shape.** One JSON object. This script owns the keys `commands` and `version`, and the generic `set-list` can store any other key (the installer uses `cron`) {src:installer/manifest.py:13-19} {src:install.sh:1676}.
+**Manifest shape.** One JSON object. This script owns the keys `commands`, `version`, `command_hashes` and `command_hashes_before`, and the generic `set-list` can store any other key (the installer uses `cron`) {src:installer/manifest.py:13-19} {src:install.sh:1676}.
 
 **`load(path)`** returns the parsed object, or an empty dict when the file is missing, unreadable, invalid JSON, or not an object {src:installer/manifest.py:42-48}.
 
@@ -49,13 +49,15 @@ The installer copies command files into the user's `~/.claude` folder. This scri
 
 **`safe_name(name)`** accepts a name only if it is non-empty, has no folder part, ends in `.md` and does not start with a dot {src:installer/manifest.py:68-70}.
 
-**`remove_files`** skips any name that fails `safe_name` {src:installer/manifest.py:87-88}, skips a name whose file or link does not exist {src:installer/manifest.py:89-91}, and otherwise moves the file into the backup folder (created if needed) {src:installer/manifest.py:92-93}. It returns the names moved, and when any were moved it prunes old backup folders {src:installer/manifest.py:95-97}.
+**`remove_files`** skips any name that fails `safe_name` {src:installer/manifest.py:87-88}, leaves a link in place (it prints `Left in place, it is a link to your own file: NAME` and does not list it as moved), skips a name that is not a file {src:installer/manifest.py:89-91}, and otherwise moves the file into the backup folder (created if needed) {src:installer/manifest.py:92-93}. The link rule is the same for `sync-commands` and `uninstall-commands`. It returns the names moved, and when any were moved it prunes old backup folders {src:installer/manifest.py:95-97}.
 
 **`prune_siblings`** lists the folders next to the backup folder, sorts them by name, and deletes all but the newest three by name order {src:installer/manifest.py:75-80}. The backup folders are named `removed.<date and time>` by `install.sh` {src:install.sh:1166}, so name order is time order.
 
-**`sync-commands`** compares the commands in the manifest with the names passed on the command line. Names in the manifest but not in the new list are stale and are moved to the backup folder, each with a printed line {src:installer/manifest.py:102-106}. The manifest then stores the new sorted, de-duplicated list and, when `--version` is given, the version {src:installer/manifest.py:103} {src:installer/manifest.py:107-110}. It always returns 0 {src:installer/manifest.py:111}.
+**`sync-commands`** compares the commands in the manifest with the names passed on the command line. Names in the manifest but not in the new list are stale and are moved to the backup folder, each with a printed line {src:installer/manifest.py:102-106}. The manifest then stores the new sorted, de-duplicated list and, when `--version` is given, the version {src:installer/manifest.py:103} {src:installer/manifest.py:107-110}. If the list held the fingerprint mark `.tollgate-fingerprints`, the mark stays in the new list. A name dropped upstream also loses its entries under `command_hashes` and `command_hashes_before`. It always returns 0 {src:installer/manifest.py:111}.
 
-**`uninstall-commands`** moves every command in the manifest to the backup folder, then stores an empty list {src:installer/manifest.py:115-119}.
+**`uninstall-commands`** moves every command in the manifest to the backup folder, then stores an empty list, which drops the mark, and empties `command_hashes` and `command_hashes_before` {src:installer/manifest.py:115-119}. A command that is a link stays where it is.
+
+**Fingerprints.** Each installed command file has a SHA-256 under `command_hashes`, and `command_hashes_before` holds the one other fingerprint the file may hold while an update is in progress. The record counts only when the `commands` list holds the mark `.tollgate-fingerprints` (`trusted`). A Tollgate that keeps no fingerprints rewrites `commands` and drops the mark, so a missing mark means an older installer ran since and the record is ignored. The mark is not a valid file name, so no code moves it. `get-hashes` prints `NAME<TAB>SHA` lines for both keys, and nothing when the record is not trusted. `stage-hashes NAME=NEW[,BEFORE]` saves a fingerprint before the installer writes that file, and refuses (exit 3) when the record is not trusted. `set-hashes NAME=SHA` replaces the entries after the run, discards an untrusted record first, and adds the mark. A bad pair writes nothing and exits 2. A change of record format must use a new key and a new mark name, because older code ignores keys it does not know and erases marks.
 
 **`get-list`** prints the values stored under `--key`, one per line {src:installer/manifest.py:138-140}. **`set-list`** stores the given values under `--key`, sorted and de-duplicated {src:installer/manifest.py:141-142}.
 

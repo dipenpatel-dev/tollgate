@@ -378,7 +378,7 @@ if [ "$UNINSTALL" = 1 ]; then
   fi
   if [ "$DRY_RUN" = 1 ]; then
     note "[dry-run] would remove the settings.json entries listed in $_un_manifest (settings backed up first)"
-    note "[dry-run] would move the command files listed there out of $CLAUDE_DIR/commands into $_un_dir/removed/"
+    note "[dry-run] would move the command files listed there out of $CLAUDE_DIR/commands into $_un_dir/removed/ (a link is left in place)"
     note "[dry-run] would remove the scheduled job Tollgate made, then the manifest and installed-version files"
     exit 0
   fi
@@ -1615,13 +1615,20 @@ TOLLGATE_HOME_ESC=$(_sed_escape "$TOLLGATE_HOME")
 _LEGACY_SED=(-e "s|{prefix}-|tg-|g" -e "s|{PREFIX_UPPER}_|TOLLGATE_|g" -e "s|{SKILL_PREFIX}|tg|g")
 
 # Install commands as shipped: commands/tg-*.md go to ~/.claude/commands/ under the same name.
-# The manifest records the SHA-256 of each file written (command_hashes). On a rerun a skill is kept,
-# and named, when it is a link or when it changed since Tollgate wrote it; --replace-commands replaces
-# a changed one after a backup. A skill with no record is replaced as before (backup first).
+# The manifest records the SHA-256 of each file written (command_hashes). The record is trusted only
+# while the mark ".tollgate-fingerprints" is in the manifest's commands list: an older installer rewrites
+# that list and drops the mark, which voids the record. On a rerun a skill is kept, and named, when it is
+# a link or when it changed since Tollgate wrote it; --replace-commands replaces a changed one after a
+# backup. A skill with no usable record is replaced as before (backup first). Before a skill is written
+# its new fingerprint is saved (with the fingerprint of the file now on disk), so a run that stops at any
+# point leaves every skill matching the record. A link is never written and never moved.
 mkdir -p "$CLAUDE_DIR/commands" "$TG_STATE_DIR"
 INSTALLED_COMMANDS=()
 _CMD_HASHES="$(python3 "$REPO_DIR/installer/manifest.py" get-hashes --manifest "$MANIFEST" 2>/dev/null)" || _CMD_HASHES=""
-_recorded_cmd_hash() { printf '%s\n' "$_CMD_HASHES" | awk -F '\t' -v n="$1" '$1 == n { print $2; exit }'; }
+# _cmd_has_entry NAME: 0 when the trusted record holds NAME.
+_cmd_has_entry() { printf '%s\n' "$_CMD_HASHES" | awk -F '\t' -v n="$1" '$1 == n { f = 1 } END { exit !f }'; }
+# _cmd_hash_ok NAME SHA: 0 when SHA is one of the fingerprints recorded for NAME.
+_cmd_hash_ok() { [ -n "$2" ] && printf '%s\n' "$_CMD_HASHES" | awk -F '\t' -v n="$1" -v h="$2" '$1 == n && $2 == h { f = 1 } END { exit !f }'; }
 _NEW_CMD_HASHES=()
 for src_file in "$REPO_DIR/commands/"*.md; do
   dest_name=$(basename "$src_file")
@@ -1639,17 +1646,35 @@ for src_file in "$REPO_DIR/commands/"*.md; do
     INSTALLED_COMMANDS+=("$dest_name")
     continue
   fi
-  _rec="$(_recorded_cmd_hash "$dest_name")"
-  # A fingerprint that cannot be read compares as different, so the file is kept, never overwritten.
-  if [ -f "$dest" ] && [ -n "$_rec" ] && [ "$REPLACE_COMMANDS" != 1 ] && [ "$(_sha256 "$dest")" != "$_rec" ]; then
+  _new="$(_sha256 "$_tmp")" || _new=""
+  if [ -f "$dest" ] && cmp -s "$_tmp" "$dest"; then
     rm -f "$_tmp"
-    note "Kept $dest_name: you changed it since Tollgate wrote it. Add --replace-commands to replace it (a backup is made first)."
+    [ -z "$_new" ] || _NEW_CMD_HASHES+=("$dest_name=$_new")
     INSTALLED_COMMANDS+=("$dest_name")
+    [ "$SIMPLE_MODE" = false ] && ok "Installed: $dest_name"
     continue
   fi
+  _cur=""
+  [ ! -f "$dest" ] || _cur="$(_sha256 "$dest")" || _cur=""
+  if _cmd_has_entry "$dest_name"; then
+    _pair="$dest_name=$_new"
+    if [ ! -f "$dest" ]; then :
+    elif _cmd_hash_ok "$dest_name" "$_cur"; then _pair="$dest_name=$_new,$_cur"
+    elif [ "$REPLACE_COMMANDS" != 1 ]; then
+      rm -f "$_tmp"
+      note "Kept $dest_name: you changed it since Tollgate wrote it. Add --replace-commands to replace it (a backup is made first)."
+      INSTALLED_COMMANDS+=("$dest_name")
+      continue
+    fi
+    if [ -z "$_new" ] || ! python3 "$REPO_DIR/installer/manifest.py" stage-hashes --manifest "$MANIFEST" "$_pair"; then
+      rm -f "$_tmp"
+      note "Could not save the record for $dest_name, so it was not updated. Run the installer again."
+      INSTALLED_COMMANDS+=("$dest_name")
+      continue
+    fi
+  fi
   install_rendered "$_tmp" "$dest"
-  _h="$(_sha256 "$dest")" || _h=""
-  [ -n "$_h" ] && _NEW_CMD_HASHES+=("$dest_name=$_h")
+  [ -z "$_new" ] || _NEW_CMD_HASHES+=("$dest_name=$_new")
   INSTALLED_COMMANDS+=("$dest_name")
   [ "$SIMPLE_MODE" = false ] && ok "Installed: $dest_name"
 done
@@ -1662,7 +1687,7 @@ python3 "$REPO_DIR/installer/manifest.py" sync-commands --manifest "$MANIFEST" \
   --version "$TOLLGATE_VERSION" ${INSTALLED_COMMANDS[@]+"${INSTALLED_COMMANDS[@]}"}
 if [ ${#_NEW_CMD_HASHES[@]} -gt 0 ]; then
   python3 "$REPO_DIR/installer/manifest.py" set-hashes --manifest "$MANIFEST" ${_NEW_CMD_HASHES[@]+"${_NEW_CMD_HASHES[@]}"} \
-    || note "Could not record skill fingerprints. The next run replaces edited skills as before."
+    || note "Could not record skill fingerprints. A skill with no record is replaced, after a backup, on the next upgrade."
 fi
 [ "$SIMPLE_MODE" = true ] && ok "Commands installed"
 
