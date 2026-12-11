@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest] # macOS runs in tests-macos.yml, on pull requests and by hand
     steps:
       - name: Check out repository
         # Pinned to a commit. Bump with the weekly Dependabot pull request.

@@ -50,7 +50,7 @@ The runner for the installer safety tests. It makes a temporary work folder, run
 - Programs listed in `requires`. `python3 -I` is used for the unit tests {src:tests/installer/run.sh:110}.
 
 **Used by.** Searched with `git grep` outside `docs/` on 2026-11-20.
-- The CI workflow runs `bash tests/installer/run.sh` on Ubuntu and macOS {src:.github/workflows/tests.yml:38} {src:.github/workflows/tests.yml:17}.
+- The CI workflow runs `bash tests/installer/run.sh` on Ubuntu {src:.github/workflows/tests.yml:38} {src:.github/workflows/tests.yml:17}, and the macOS workflow runs it on pull requests {src:.github/workflows/tests-macos.yml:41}.
 - No product code calls it (searched the worktree outside `docs/`).
 
 ## Behavior
@@ -80,4 +80,4 @@ Skipped: a straight-line script; the only branching is the unit-test pass or fai
 - **Tests that can pass without proving much.** t2b only checks a sentence exists in the source {src:tests/installer/run.sh:67-68}. The first t4 check passes if `install.sh` had no `add-generic-password` line at all {src:tests/installer/run.sh:82-83}. The last t4 check passes when `security.log` does not exist {src:tests/installer/run.sh:92-93}, for example if the extracted function failed before calling the stub. t4 forces `OS=Darwin` {src:tests/installer/run.sh:87}, so it tests the macOS branch on every host.
 - **Inputs reaching a path, command, network address or outbound text without a check.** The `eval` calls run text cut from `install.sh` by `awk` {src:tests/installer/run.sh:37} {src:tests/installer/run.sh:45}; the source is the repo under test. `rm -rf "$WORK"` runs on exit with a value from `mktemp` and no emptiness check {src:tests/installer/run.sh:11}; an empty value would delete nothing. `xargs cksum` splits on spaces, so a work folder path with spaces would break the before and after compare {src:tests/installer/run.sh:72}.
 - **Writes to shared files.** Output files `t3.out` and `unit.err` are written under `$WORK` with plain redirection, no lock {src:tests/installer/run.sh:73} {src:tests/installer/run.sh:110}. The stub keychain log is appended inside each fake home {src:tests/installer/run.sh:30}. Nothing is written outside `$WORK`.
-- **OS assumptions.** `find`, `xargs` and `cksum` differ slightly between BSD and GNU; CI runs both {src:.github/workflows/tests.yml:17}.
+- **OS assumptions.** `find`, `xargs` and `cksum` differ slightly between BSD and GNU; CI runs both {src:.github/workflows/tests.yml:17} {src:.github/workflows/tests-macos.yml:19}.

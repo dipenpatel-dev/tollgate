@@ -12,6 +12,7 @@ links: []
 One entry per documented source file (page path under `docs/` mirrors the source path). Commands are listed by their command file.
 
 - [.github/dependabot.yml](.github/dependabot.md) - Dependabot settings: weekly updates for GitHub Actions and the scripts folder pip files.
+- [.github/workflows/tests-macos.yml](.github/workflows/tests-macos.md) - A GitHub Actions workflow named `tests (macOS)`: the same tests on a Mac, on pull requests and by hand.
 - [.github/workflows/tests.yml](.github/workflows/tests.md) - A GitHub Actions workflow named `tests`.
 - [commands/tg-arch.md](commands/arch.md) - It turns an approved spec into an approved design: the approach, why it holds up, and a plan split into small work blocks. Use it after `/tg-spec`
 - [commands/tg-close.md](commands/close.md) - It closes a work block: it drafts the session log, vault notes and memory files, asks you to confirm one log entry, then writes the vault files and
