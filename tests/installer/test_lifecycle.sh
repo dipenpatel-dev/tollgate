@@ -132,7 +132,8 @@ for n in 1 2 3 4 5; do mkdir -p "$_FB/2020010100000$n"; echo x > "$_FB/202001010
 mkdir -p "$_FB/mine-keep"; mkdir -p "$_FB/20200101"
 echo "changed by user" >> "$H/.claude/commands/tg-start.md"
 for n in 1 2 3 4 5; do echo old > "$_BP.bak.2020010100000$n"; done
-inst "$H" "$V"; rc=$?
+# TG-6: an edited skill is kept unless --replace-commands is given, so the flag makes this run replace and back it up.
+inst "$H" "$V" --replace-commands; rc=$?
 _full=$(ls -d "$_FB"/2020010100000* 2>/dev/null | wc -l | tr -d ' ')
 check "LIF-06 only the newest 3 full backups remain (found $_full)" "$([ $rc -eq 0 ] && [ "$_full" = 3 ] && [ ! -d "$_FB/20200101000001" ] && [ -d "$_FB/20200101000005" ] && echo true || echo false)"
 check "LIF-06 backup-like folders with another name are never deleted" \

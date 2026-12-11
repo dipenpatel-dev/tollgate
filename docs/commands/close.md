@@ -24,7 +24,7 @@ Folders are looked up at run time with `$TOLLGATE_HOME/scripts/core/tg_path <nam
 - Writes in the vault: `{landing}/session-log.md`, `{ticket}/{KEY}-session-YYYY-MM-DD.md` (with `-2` if that name exists today) and the ticket state file {src:commands/tg-close.md:75} {src:commands/tg-close.md:99-100} {src:commands/tg-close.md:122}.
 - Optional vault files, only for real signal: `{knowledge}/decisions/`, `{knowledge}/learnings/`, `{knowledge}/patterns/` {src:commands/tg-close.md:127-134}.
 - Writes a conversation file in `{conversations}/YYYY/MM-Month/` every session. That folder is gitignored and its files are never staged or committed {src:commands/tg-close.md:136-139}.
-- Memory files go under the user's own `~/.claude/projects/[your-project-hash]/memory/`, outside the vault {src:commands/tg-close.md:185-186}.
+- Memory files go in the memory folder `{memory}`, which the command looks up with `$TOLLGATE_HOME/scripts/core/tg_path memory`. It sits in the state folder, outside the vault {src:commands/tg-close.md:3} {src:commands/tg-close.md:185-186}.
 - Script: `$TOLLGATE_HOME/scripts/core/session_cost.py` {src:commands/tg-close.md:67-71}. It exists in the repo.
 - Script: `$TOLLGATE_HOME/scripts/core/tg_vault_git` for the vault git mode {src:commands/tg-close.md:272}. See [tg_vault_git](../scripts/core/tg_vault_git.md).
 - It does not call `tg-search`.

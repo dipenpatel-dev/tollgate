@@ -576,5 +576,36 @@ class TestResultScanOnJira(unittest.TestCase):
         self.assertEqual(jira, self.scan("Bash", text))
 
 
+class TestTextFixesTg6(unittest.TestCase):
+    """TG-6: /tg-close names the memory folder, no databricks-learning path, the ticket prefix example."""
+
+    @staticmethod
+    def _read(rel):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_close_names_memory_folder(self):
+        text = self._read("commands/tg-close.md")
+        self.assertNotIn("[your-project-hash]", text)
+        self.assertIn("{memory}", text)
+
+    def test_no_databricks_learning(self):
+        files = [os.path.join(ROOT, "CLAUDE.md")]
+        for top in ("commands", "docs"):
+            for dirpath, _dirs, names in os.walk(os.path.join(ROOT, top)):
+                files += [os.path.join(dirpath, n) for n in names if n.endswith(".md")]
+        hits = []
+        for path in files:
+            with open(path, encoding="utf-8") as fh:
+                if "databricks-learning" in fh.read():
+                    hits.append(os.path.relpath(path, ROOT))
+        self.assertEqual(hits, [])
+
+    def test_ticket_prefix_example(self):
+        text = self._read("commands/tg-ticket.md")
+        self.assertNotIn("`S` for `PROJ-312`", text)
+        self.assertIn("`PROJ` for `PROJ-312`", text)
+
+
 if __name__ == "__main__":
     unittest.main()

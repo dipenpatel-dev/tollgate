@@ -197,7 +197,7 @@ No additional wait. The explain-back gate was the confirmation moment.
 ## Step 5 - ROUTE
 
 **Bug / New Build / Research:**
-1. Write the ORIENT output to `{tickets}/PREFIX/{KEY}/{KEY}-state.md`, where PREFIX is the letters before the hyphen in the key, upper case (for example `S` for `PROJ-312`); create the folder if absent. Set `Status: ROUTED` and `Next skill: [first in chain]`. The `Status:` line must be the only one, the first in the file. For New Build tickets that arrive with a product-department spec attached, copy or reference the spec at `{ticket}/{KEY}-product-spec.md` and set `Source: product-spec` in the state file. For tickets without an upstream artifact, set `Source: direct`.
+1. Write the ORIENT output to `{tickets}/PREFIX/{KEY}/{KEY}-state.md`, where PREFIX is the letters before the hyphen in the key, upper case (for example `PROJ` for `PROJ-312`); create the folder if absent. Set `Status: ROUTED` and `Next skill: [first in chain]`. The `Status:` line must be the only one, the first in the file. For New Build tickets that arrive with a product-department spec attached, copy or reference the spec at `{ticket}/{KEY}-product-spec.md` and set `Source: product-spec` in the state file. For tickets without an upstream artifact, set `Source: direct`.
 2. If the CLIENT CONTEXT block is missing from the ticket description, note: "Context block ready. Paste it into the ticket description when you open the ticket." Present the block for easy copy.
 3. Draft the opening ticket comment (Chapter 1, see below) for the owner to post.
 4. Stop and produce a starter prompt for the first skill in the chain (do not auto-invoke).

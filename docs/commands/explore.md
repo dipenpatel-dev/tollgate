@@ -23,7 +23,7 @@ The command name is fixed: `/tg-explore [topic / client name / pipeline name / S
 Folders are not fixed paths. The command looks up `{vault}`, `{system_map}`, `{tickets}` and `{knowledge}` at run time with `$TOLLGATE_HOME/scripts/core/tg_path <name>`. If that prints `not set up`, it stops and tells you to run setup {src:commands/tg-explore.md:3}. All four names exist in the path loader {src:scripts/core/paths.py:33-36} {src:scripts/core/paths.py:56}.
 
 - Reads: the vault folders above, Confluence, Slack when connected, and the company repos under `$TOLLGATE_CODE_DIR` {src:commands/tg-explore.md:35} {src:commands/tg-explore.md:37-45}.
-- Writes: `{system_map}/[area]/[topic].md` (what it is, how it connects, key files, decisions found, open questions, related links) {src:commands/tg-explore.md:91-119}. Optionally `{system_map}/databricks-learning/[concept].md` {src:commands/tg-explore.md:121-137}.
+- Writes: `{system_map}/[area]/[topic].md` (what it is, how it connects, key files, decisions found, open questions, related links) {src:commands/tg-explore.md:91-119}. Optionally `{system_map}/platform-learning/[concept].md` {src:commands/tg-explore.md:121-137}.
 - Scripts: only `$TOLLGATE_HOME/scripts/core/tg_path`, which exists {src:commands/tg-explore.md:3}. It calls no search script, no cost script and no vault git script.
 - Vault git: the command has no commit or push step, so it commits nothing. Use `/tg-close` or the vault git lines other commands print; see [tg_vault_git](../scripts/core/tg_vault_git.md).
 

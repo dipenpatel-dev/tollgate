@@ -82,7 +82,7 @@ That last line is for a setup Tollgate has not installed before. On an update of
 |---|---|---|
 | Existing memory files | Copied into `<state>/memory` (never overwritten). The old folders are left where they are. A real memory folder at a link path is moved whole into `<state>/backups/files` | Lost from `~/.claude` (backup only) |
 | Custom command files | Left where they are in `~/.claude/commands`. An update never removes them | Lost (backup only) |
-| Standard commands | Replaced with the new `tg-*` versions | Installed fresh |
+| Standard commands | Replaced with the new `tg-*` versions. One you edited since Tollgate wrote it, or replaced with a link, is kept (`--replace-commands` replaces an edited one). One from an install before this record existed, or after an older Tollgate ran, is replaced, with a backup | Installed fresh |
 | Knowledge vault | Kept at existing path | Not touched: it lives outside `~/.claude`. The old path is offered as the default |
 | Identity (name, title) | Pre-filled from existing setup | Pre-filled too (read before the wipe); change any you like |
 
@@ -231,6 +231,7 @@ On a rerun, the code folder question shows the saved value. Enter keeps it, `non
 |---|---|
 | `--advanced` | Asks every setup question |
 | `--replace-claude-md` | Replaces a `CLAUDE.md` that Tollgate did not write, or one it wrote that you edited or linked since (otherwise kept), without asking. It is moved to `CLAUDE.md.pre-tollgate.<time>` first. The first unattended update of an older install needs this flag |
+| `--replace-commands` | Replaces the `tg-*.md` command files you edited since Tollgate wrote them (otherwise kept and named on each run). Each is backed up to `<state>/backups/files` first. A link is never replaced or removed: remove it to take the shipped version |
 | `--add jira` | Registers Jira (browser sign-in) with Claude Code if it is not added, then stops. It never removes a registration. With `--dry-run` it prints the command. It needs the `claude` command |
 | `--with-venv` | Builds the search environment and index without asking |
 | `--with-cron` | Schedules the nightly index job without asking (macOS only) |

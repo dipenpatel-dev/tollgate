@@ -25,7 +25,7 @@ links: []
 
 ## Purpose
 
-Eleven unit tests for the list of things Tollgate has installed into the user's Claude folder (the "manifest") and for the settings merge rules that depend on it. They check that an entry Tollgate dropped upstream is removed on the next update, that anything the user added is never removed, that command files are moved to a backup folder rather than deleted, and that old backups are pruned. The file header gives the same scope: stale entries removed, user entries kept, uninstall, backup pruning {src:tests/installer/test_manifest.py:5-6}.
+Unit tests for the list of things Tollgate has installed into the user's Claude folder (the "manifest") and for the settings merge rules that depend on it. They check that an entry Tollgate dropped upstream is removed on the next update, that anything the user added is never removed, that command files are moved to a backup folder rather than deleted, and that old backups are pruned. The file header gives the same scope: stale entries removed, user entries kept, uninstall, backup pruning {src:tests/installer/test_manifest.py:5-6}.
 
 ## Dependencies
 
@@ -60,6 +60,31 @@ Shared helpers: `hook(path)` builds one command hook {src:tests/installer/test_m
 | `test_names_with_a_folder_part_are_never_removed` | A manifest naming `../keep.md`, `/etc/hosts` and `.hidden.md` does not delete the file outside the commands folder {src:tests/installer/test_manifest.py:137-143}. The guard is `safe_name`, which rejects names with a folder part, names not ending in `.md` and names starting with a dot {src:installer/manifest.py:70}, and `remove_files` skips unsafe names {src:installer/manifest.py:87-88}. |
 | `test_save_writes_only_on_change` | The first `save` returns true, the same data again returns false {src:tests/installer/test_manifest.py:145-147}. The code returns false when the file text is already equal {src:installer/manifest.py:55-57}. |
 | `test_removed_backup_folders_are_pruned_to_three` | With five old backup folders plus the one a move creates, only three folders remain {src:tests/installer/test_manifest.py:149-156}. `remove_files` creates the backup folder and prunes after a move {src:installer/manifest.py:92-96}; the prune keeps the last three names in sorted order {src:installer/manifest.py:78-80}. |
+
+**Fingerprint tests** (also in `ManifestFile`). These cover the record of command file fingerprints: the keys `command_hashes` and `command_hashes_before`, and the mark `.tollgate-fingerprints` in the `commands` list that shows the record is trusted.
+
+| Test | What it proves |
+|---|---|
+| `test_set_then_get_prints_name_tab_sha` | `set-hashes` then `get-hashes` prints `NAME`, a tab and the fingerprint. |
+| `test_set_merges_by_name_and_keeps_other_keys` | Starting from a marked record, a new pair merges by name, other keys stay and the mark stays in `commands`. |
+| `test_one_bad_pair_writes_nothing` | One bad pair stops the whole write. |
+| `test_get_skips_bad_entries_and_bad_records` | Starting from a marked record, bad entries and unreadable records print nothing for the bad part. |
+| `test_sync_drops_hash_of_a_name_dropped_upstream` | A command dropped upstream loses its fingerprint entries. |
+| `test_uninstall_clears_hashes` | Uninstall empties both fingerprint keys and drops the mark. |
+| `test_cli_set_and_get` | The command line entry works for both actions. |
+| `test_get_hashes_prints_nothing_without_the_mark` | A record with no mark is not trusted, so nothing prints. |
+| `test_old_sync_commands_drops_the_mark_and_keeps_hashes` | The older `sync_commands`, loaded from the copy in `tests/installer/fixtures/manifest_0622110.py`, erases the mark and leaves `command_hashes`. |
+| `test_set_hashes_discards_an_untrusted_record_and_adds_the_mark` | `set-hashes` over an untrusted record starts from empty and adds the mark. |
+| `test_stage_hashes_saves_new_and_before` | `stage-hashes` saves the new fingerprint and, when given, the one before. |
+| `test_stage_hashes_refuses_an_untrusted_record` | It returns 3 and leaves the file bytes unchanged. |
+| `test_stage_hashes_bad_pair_writes_nothing` | A bad pair writes nothing. |
+| `test_set_hashes_clears_before` | `set-hashes` removes the `before` entry of each name it sets. |
+| `test_sync_keeps_the_mark_only_when_present` | `sync-commands` keeps the mark if it was there and never adds it. |
+| `test_remove_files_never_moves_a_link` | A link in the commands folder stays in place and is not listed as moved, for both `sync-commands` and `uninstall-commands`. |
+| `test_get_hashes_prints_both_keys_when_marked` | With the mark present, `get-hashes` prints the entries of both fingerprint keys. |
+| `test_sync_drops_before_entry_of_a_dropped_name` | A command dropped upstream also loses its `command_hashes_before` entry. |
+| `test_cli_stage_hashes_exit_codes` | The command line entry for `stage-hashes` returns the function's exit code. |
+| `test_set_hashes_survives_a_bad_commands_value` | A `commands` value that holds a non-string item, or is not a list, does not break `set-hashes`. |
 
 ## Diagram
 
