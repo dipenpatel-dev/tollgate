@@ -1,0 +1,53 @@
+name: tests (macOS)
+
+# The macOS half of the tests, kept apart from tests.yml. GitHub's hosted Mac
+# machines are often all busy, and a Mac job that never gets one ends as a
+# failure after a long wait. Kept apart, that wait cannot mark main as failed.
+# It runs on pull requests and by hand from the Actions tab.
+# Keep the steps below the same as in tests.yml.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        # Pinned to a commit. Bump with the weekly Dependabot pull request.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Hook shell tests
+        run: bash tests/hooks/run.sh
+
+      - name: Hook inventory check
+        run: python3 tests/hooks/check_hook_inventory.py
+
+      - name: Python unit tests
+        run: python3 -m unittest discover -s tests/hooks -p 'test_*.py'
+
+      - name: Installer tests
+        run: bash tests/installer/run.sh
+
+      - name: Leak scanner tests
+        run: bash tests/leak/run.sh
+
+      - name: Leak scan of the repo
+        run: bash tests/leak/run.sh scan .
+
+      - name: Command file tests
+        run: bash tests/commands/run.sh
+
+      - name: Harness tests
+        run: bash tests/harness/run.sh

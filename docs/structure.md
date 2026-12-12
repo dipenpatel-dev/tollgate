@@ -239,7 +239,8 @@ tollgate-knowledge/                   your Obsidian vault ($TOLLGATE_KNOWLEDGE)
 ├── .github/
 │   ├── dependabot.yml            ← weekly update pull requests for the GitHub Actions and for scripts/ (pip)
 │   └── workflows/
-│       └── tests.yml             ← runs the hook, installer, command, harness and other tests on every push
+│       ├── tests.yml             ← runs the hook, installer, command, harness and other tests on Linux, on every push
+│       └── tests-macos.yml       ← the same tests on macOS, on pull requests and by hand
 │
 └── docs/
     ├── prerequisites.md          ← apps to install and tokens to collect
