@@ -7,5 +7,5 @@
 # Optional extras: requirements-epub.txt (epub books), requirements-extras.txt (index context pass).
 # The path loader, bootstrap scripts, hooks and session_cost need nothing here.
 chromadb>=1.5.9,<2
-pyyaml>=6.0.4,<7
+pyyaml>=6.0.5,<7
 beautifulsoup4>=4.15.0,<5
