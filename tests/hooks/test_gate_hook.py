@@ -70,6 +70,8 @@ class ApprovalStore:
         self.base = os.path.join(self.root, "store")
         self.approvals = os.path.join(self.base, "approvals")
         os.makedirs(self.approvals, exist_ok=True)
+        for folder in (self.base, self.approvals):
+            os.chmod(folder, 0o755)
         self.write_config(tickets_root)
 
     def write_config(self, tickets_root: str, mode: int = 0o644) -> None:

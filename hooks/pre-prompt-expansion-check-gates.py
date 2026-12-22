@@ -19,8 +19,8 @@ ChangeLog:
   - Fails closed. A payload that cannot be read exits 2. An internal error while checking a
     gated skill (arch, dev, qa) blocks it. An internal error on any other command still allows
     (and logs fail_open) so a broken gate cannot lock every slash command.
-  - A gated skill with a ticket id but no ticket folder, or with TOLLGATE_KNOWLEDGE unset, no
-    longer allows silently: it still allows, but prints {"systemMessage": "..."} so the user sees
+  - For qa only (arch and dev block, see TG-3): a ticket id with no ticket folder, or with
+    TOLLGATE_KNOWLEDGE unset, still allows but prints {"systemMessage": "..."} so the user sees
     that the gate did not check anything. (A block was not chosen: an id-like word such as UTF-8
     would lock the user out, and a vault laid out by prefix folder would block every real ticket.)
   - Gate reads `Status:` lines (dotfiles format), not dated approval lines. (Earlier: an empty
@@ -34,14 +34,18 @@ ChangeLog:
 Trigger: UserPromptExpansion (typed slash command) and PreToolUse on the Skill tool (model call)
 Action: read command_name and command_args. If the name is `tg-arch`, `tg-dev` or `tg-qa`
 and the arguments hold a ticket id, check the state file and artifacts
-under the tickets folder from the path loader ({KEY} inside it) with the rules in gate_rules.py. On a failed
+under the tickets folder with the rules in gate_rules.py. For arch and dev the folder is the pinned one
+from the root owned config, exactly one ticket id must be written, and the spec (arch) or design (dev)
+also needs a root owned owner approval record that matches its current hash; every case that cannot
+be checked blocks. For qa the folder comes from the path loader. On a failed
 check, print {"decision": "block", "reason": "..."} on stdout and exit 0.
-A dated override file {KEY}-gate-override.md with a line `Override: <skill> YYYY-MM-DD <reason>`
-lets one skill through on that date only; every use is logged.
+For qa only, a dated override file {KEY}-gate-override.md with a line `Override: <skill> YYYY-MM-DD <reason>`
+lets the skill through on that date only; every use is logged. Log lines are written after the decision
+is printed and flushed, so code the log path loads cannot cancel a block.
 Reads only, so no locking. On an internal error: a gated skill is blocked, any other command
 is allowed. One line goes to the log file (TOLLGATE_GATE_LOG, default gate_check.log in the state folder from the path loader; no state folder, no log)
 and a warning goes to stderr. A payload that is not a JSON object exits 2.
-When the gate cannot check (ticket folder not found, or TOLLGATE_KNOWLEDGE unset) it allows and
+When the gate cannot check qa (ticket folder not found, or TOLLGATE_KNOWLEDGE unset) it allows and
 prints one {"systemMessage": ...} warning line that says what is wrong.
 Block messages name paths and expected lines, never file contents.
 The override reader ignores fenced lines, refuses a symlinked or non-regular override file and strips a BOM.
@@ -55,6 +59,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import stat
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -127,7 +132,18 @@ def default_log_path() -> str | None:
     return None
 
 
+_DEFERRED: Optional[List[Tuple[str, str]]] = None
+
+
 def log_line(event: str, detail: str = "") -> None:
+    """Record one gate log line. While main runs the lines are held and written after the decision is printed."""
+    if _DEFERRED is not None:
+        _DEFERRED.append((event, detail))
+        return
+    write_log_line(event, detail)
+
+
+def write_log_line(event: str, detail: str = "") -> None:
     """Append one line to the gate log. Never raises."""
     raw = os.environ.get(LOG_ENV) or default_log_path()
     if raw is None:
@@ -310,12 +326,12 @@ def approval_steps(skill: str, key: str, ticket_dir: str) -> str:
     base = approvals_check.store_base()
     if not base:
         return "Owner approval is needed, but approvals are not supported on this system."
-    path = ticket_file(ticket_dir, key, stage)
+    path = shlex.quote(ticket_file(ticket_dir, key, stage))
     return (
-        "To get owner approval, the owner reads the file, runs /usr/bin/shasum -a 256 {0} in a terminal, then runs "
+        "To get owner approval, the owner reads the file, runs {5} {0} in a terminal, then runs "
         "sudo /usr/bin/python3 -I {1}/tollgate_approve.py {2} {3} and types the first {4} characters of that "
         "hash when asked. Do this after the last change to the file."
-    ).format(path, base, key, stage, HASH_PREFIX_CHARS)
+    ).format(path, base, key, stage, HASH_PREFIX_CHARS, approvals_check.hash_command())
 
 
 def build_reason(
@@ -404,13 +420,13 @@ def evaluate_signed(
     tickets_root, why = (pinned_root or default_pinned_root)()
     if tickets_root is None:
         return _blocked(skill, why)
-    found = [k for k in dict.fromkeys(candidates) if ticket_folder(k, tickets_root, use_loader=False)]
+    named = list(dict.fromkeys(candidates))
+    if len(named) > 1:
+        return _blocked(skill, "more than one ticket id was written ({0}), and owner approval is checked for one".format(
+            ", ".join(named)), True)
+    found = [k for k in named if ticket_folder(k, tickets_root, use_loader=False)]
     if not found:
-        return _blocked(skill, "no ticket folder named {0} under the pinned tickets folder".format(
-            " or ".join(candidates)), True)
-    if len(found) > 1:
-        return _blocked(skill, "more than one ticket was named ({0}), and owner approval is checked for one".format(
-            ", ".join(found)), True)
+        return _blocked(skill, "no ticket folder named {0} under the pinned tickets folder".format(named[0]), True)
     ticket_dir = ticket_folder(found[0], tickets_root, use_loader=False) or os.path.join(tickets_root, found[0])
     if not is_under(tickets_root, ticket_dir):
         return _blocked(skill, "the ticket folder for {0} is outside the pinned tickets folder".format(found[0]), True)
@@ -559,6 +575,27 @@ def main(
     approval_check: Optional[Callable[..., Any]] = None,
     pinned_root: Optional[Callable[[], Tuple[Optional[str], str]]] = None,
 ) -> int:
+    """Run the hook, then write the held log lines. The decision is printed and flushed first, so code the
+    log path loads (the path loader) cannot cancel a block by ending the process."""
+    global _DEFERRED
+    _DEFERRED = []
+    try:
+        return run(stdin_text, env, today, emit, approval_check, pinned_root)
+    finally:
+        held, _DEFERRED = _DEFERRED or [], None
+        sys.stdout.flush()
+        for event, detail in held:
+            write_log_line(event, detail)
+
+
+def run(
+    stdin_text: Optional[str] = None,
+    env: Optional[Dict[str, str]] = None,
+    today: Optional[datetime.date] = None,
+    emit: Callable[[str], None] = lambda text: sys.stdout.write(text + "\n"),
+    approval_check: Optional[Callable[..., Any]] = None,
+    pinned_root: Optional[Callable[[], Tuple[Optional[str], str]]] = None,
+) -> int:
     """Run the hook. Returns 0 (a block is a JSON line on stdout) or 2 for an unreadable payload."""
     environment = dict(os.environ) if env is None else env
     try:
@@ -576,7 +613,7 @@ def main(
         if is_gated_call(payload):
             log_line("fail_closed", detail)
             LOGGER.warning("gate check failed for a gated skill, blocking: %s", type(error).__name__)
-            message = "The gate check could not run ({0}), so this skill is blocked. See the gate log.".format(
+            message = "The gate check could not run ({0}), so this skill is blocked and owner approval cannot be checked. See the gate log.".format(
                 type(error).__name__)
         else:
             log_line("fail_open", detail)

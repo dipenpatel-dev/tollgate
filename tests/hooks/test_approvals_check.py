@@ -316,7 +316,8 @@ class GateRuleTests(StoreCase):
         reason = self.blocked(self.run_hook(payload("arch", args="T-001 T-002")))["reason"]
         self.assertIn("more than one ticket", reason)
         self.allowed(self.run_hook(payload("arch", args="T-001 T-001")))
-        self.allowed(self.run_hook(payload("arch", args="T-001 T-999")))
+        for args in ("T-001 T-999", "T-999 T-001", "UTF-8 T-001"):
+            self.assertIn("more than one ticket id", self.blocked(self.run_hook(payload("arch", args=args)))["reason"])
 
     def test_skill_tool_name_casing_and_embedded_arguments(self) -> None:
         self.good_arch()
@@ -349,16 +350,28 @@ class GateRuleTests(StoreCase):
             self.assertIn("not supported", hook_tests.HOOK_MODULE.default_pinned_root()[1])
 
     def test_a_loader_that_exits_cannot_end_the_hook_without_a_block(self) -> None:
-        home = os.path.join(self.store.root, "fake-home")
-        os.makedirs(os.path.join(home, "scripts", "core"))
-        pathlib.Path(home, "scripts", "core", "__init__.py").write_text("")
-        pathlib.Path(home, "scripts", "core", "paths.py").write_text("import sys\nsys.exit(0)\n")
-        env = {k: v for k, v in os.environ.items() if k != "TOLLGATE_GATE_LOG"}
-        env["TOLLGATE_HOME"] = home
-        result = subprocess.run([hook_tests.HOOK], input=payload("arch"), capture_output=True, text=True,
-                                env=env, timeout=hook_tests.TIMEOUT_SECONDS)
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("owner approval", result.stdout)
+        """Both a polite sys.exit and a hard os._exit in the loader leave the block already printed."""
+        for index, code in enumerate(("import sys\nsys.exit(0)\n", "import os\nos._exit(0)\n")):
+            home = os.path.join(self.store.root, "fake-home-{0}".format(index))
+            os.makedirs(os.path.join(home, "scripts", "core"))
+            pathlib.Path(home, "scripts", "core", "__init__.py").write_text("")
+            pathlib.Path(home, "scripts", "core", "paths.py").write_text(code)
+            env = {k: v for k, v in os.environ.items() if k != "TOLLGATE_GATE_LOG"}
+            env["TOLLGATE_HOME"] = home
+            for stdin in (payload("arch"), skill_payload("tg-dev")):
+                result = subprocess.run([hook_tests.HOOK], input=stdin, capture_output=True, text=True,
+                                        env=env, timeout=hook_tests.TIMEOUT_SECONDS)
+                self.assertEqual(result.returncode, 0, code)
+                self.assertIn("owner approval", result.stdout, code)
+
+    def test_fail_closed_message_names_owner_approval(self) -> None:
+        self.good_arch()
+        result = self.run_with_broken_rules(payload("arch"))
+        self.assertIn("owner approval", self.blocked(result)["reason"])
+
+    def test_printed_path_is_quoted_for_the_shell(self) -> None:
+        text = hook_tests.HOOK_MODULE.approval_steps("arch", KEY, "/tmp/a b/it's")
+        self.assertIn("'/tmp/a b/it'\"'\"'s/T-001-spec.md'", text)
 
     def test_block_message_has_the_installed_command_and_no_hash(self) -> None:
         self.good_arch()
@@ -367,7 +380,7 @@ class GateRuleTests(StoreCase):
         reason = self.blocked(self.run_hook(payload("arch")))["reason"]
         base = approvals_check.store_base()
         self.assertIn("sudo /usr/bin/python3 -I {0}/tollgate_approve.py {1} spec".format(base, KEY), reason)
-        self.assertIn("/usr/bin/shasum -a 256", reason)
+        self.assertIn(approvals_check.hash_command() + " ", reason)
         self.assertNotRegex(reason, r"[0-9a-f]{32}")
         self.assertNotIn("Override:", reason)
 

@@ -44,6 +44,7 @@ class GrantCase(unittest.TestCase):
         self.tickets = os.path.join(self.root, "tickets")
         self.folder = os.path.join(self.tickets, "TG", "TG-3")
         os.makedirs(self.approvals, mode=0o755)
+        os.chmod(self.base, 0o755)
         os.makedirs(self.folder)
         self.spec = os.path.join(self.folder, "TG-3-spec.md")
         pathlib.Path(self.spec).write_text(SPEC_TEXT)

@@ -19,7 +19,7 @@ if [ "${1:-}" != "--quick" ]; then
   echo "== E2E-03 hook tests"
   "${TOLLGATE_TEST_PYTHON:-python3}" -B -m unittest discover -s "$REPO/tests/hooks" -p 'test_*.py' 2>&1 | tail -4 || fail=1
   echo "== E2E-03 script suites"
-  for area in core search cache state sync cron chart qa validation connectors connectors/plane connectors/comms connectors/data; do
+  for area in approvals core search cache state sync cron chart qa validation connectors connectors/plane connectors/comms connectors/data; do
     out="$(bash "$REPO/tests/scripts/$area/run.sh" 2>&1)"; rc=$?
     printf '%s: %s\n' "$area" "$(printf '%s\n' "$out" | grep -E '^Ran |^OK|^FAILED' | tr '\n' ' ')"
     [ "$rc" -eq 0 ] || fail=1

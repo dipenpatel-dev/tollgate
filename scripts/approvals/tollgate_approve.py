@@ -25,6 +25,7 @@ from hashlib import sha256
 from typing import Callable, Dict, List, Optional, Tuple
 
 STORE_BASES = {"darwin": "/Library/Tollgate", "linux": "/var/lib/tollgate"}
+HASH_COMMANDS = {"darwin": "/usr/bin/shasum -a 256", "linux": "/usr/bin/sha256sum"}
 APPROVALS_SUBDIR = "approvals"
 CONFIG_NAME = "config"
 CONFIG_KEY = "tickets_root="
@@ -164,7 +165,7 @@ def confirm(key: str, stage: str, path: str, text: bytes, digest: str, size: int
     out.write("Headings read from the file:\n")
     for line in heads[:MAX_HEADINGS_SHOWN]:
         out.write("  %s\n" % printable(line)[:MAX_HEADING_CHARS])
-    out.write("In your own terminal, run: /usr/bin/shasum -a 256 %s\n" % shlex.quote(printable(path)))
+    out.write("In your own terminal, run: %s %s\n" % (HASH_COMMANDS.get(sys.platform, HASH_COMMANDS["linux"]), shlex.quote(printable(path))))
     answer = read_line("Type the first %d characters of the sha256 you computed: " % HASH_PREFIX_CHARS)
     typed = answer.strip().lower().encode("utf-8", "replace")
     if not hmac.compare_digest(typed, digest[:HASH_PREFIX_CHARS].encode("ascii")):

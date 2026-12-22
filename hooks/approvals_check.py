@@ -38,6 +38,7 @@ UNSAFE_WRITE_BITS = 0o022
 TICKET_ID_RE = r"[A-Z][A-Z0-9]*-[0-9]+"
 READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 CHUNK_BYTES = 65536
+HASH_COMMANDS = {"darwin": "/usr/bin/shasum -a 256", "linux": "/usr/bin/sha256sum"}
 NOT_SET_UP = "approvals are not set up on this machine, so there is no owner approval"
 
 
@@ -52,6 +53,11 @@ class ApprovalResult:
 def store_base(platform: Optional[str] = None) -> str:
     """Return the approvals base folder for this system, or an empty string when none is supported."""
     return STORE_BASES.get(platform or sys.platform, "")
+
+
+def hash_command(platform: Optional[str] = None) -> str:
+    """The command that prints a file's sha256 on this system."""
+    return HASH_COMMANDS.get(platform or sys.platform, HASH_COMMANDS["linux"])
 
 
 def chain_is_safe(path: str, trusted_uid: int = TRUSTED_UID, start: str = "/") -> Tuple[bool, str]:
