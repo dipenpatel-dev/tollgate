@@ -3,7 +3,7 @@
 module_name: tollgate_approve.py
 description: Owner grant program. Run with sudo in a terminal to approve the spec or design of one ticket. Writes a record only root can write; the gate reads it.
 author: Dipen Patel (dipenpatel-dev)
-date: 2026-12-21
+date:
 version: 1.0.0
 scope: Installed as a root owned copy by setup_approvals.sh. Standard library only. Python 3.9 compatible because it runs under /usr/bin/python3 -I.
 ticket: TG-3

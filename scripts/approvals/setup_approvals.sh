@@ -2,7 +2,7 @@
 # module_name: setup_approvals.sh
 # description: One time owner setup for approvals. Makes the root owned folder, installs the grant program, pins the tickets folder.
 # author: Dipen Patel (dipenpatel-dev)
-# date: 2026-12-21
+# date:
 # version: 1.0.0
 # scope: Run as: sudo bash scripts/approvals/setup_approvals.sh
 # ticket: TG-3

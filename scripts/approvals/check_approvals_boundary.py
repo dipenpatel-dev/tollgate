@@ -3,7 +3,7 @@
 module_name: check_approvals_boundary.py
 description: Owner run check. Proves the agent, running as you, cannot write to the approvals folder and cannot use your sudo.
 author: Dipen Patel (dipenpatel-dev)
-date: 2026-12-21
+date:
 version: 1.0.0
 scope: Run as the owner, never with sudo. For the strongest sudo test, run sudo -v in the same terminal tab the agent session started from, then run this.
 ticket: TG-3

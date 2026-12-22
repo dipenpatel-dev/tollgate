@@ -2,7 +2,7 @@
 module_name: test_tollgate_approve.py
 description: Tests for the approvals grant program and the boundary check.
 author: Dipen Patel (dipenpatel-dev)
-date: 2026-12-21
+date:
 version: 1.0.0
 ticket: TG-3
 change_log:
@@ -145,6 +145,14 @@ class GrantTests(GrantCase):
         code, _, err = self.run_main(answer="00000000")
         self.assertEqual(code, 1)
         self.assertIn("plain file", err)
+
+    def test_spec_that_is_not_utf8_is_hashed_and_shown_safely(self):
+        pathlib.Path(self.spec).write_bytes(b"# Head\n\xff\xfe\x00 bytes\n")
+        code, out, _ = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertIn("# Head", out)
+        record = json.loads(pathlib.Path(self.record_path()).read_text())
+        self.assertEqual(record["sha256"], self.digest())
 
     def test_missing_ticket_folder(self):
         code, _, err = self.run_main(argv=("TG-99", "spec"), answer="00000000")
