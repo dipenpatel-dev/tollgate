@@ -5,6 +5,7 @@ Date:
 Scope: fail when hooks/, settings.json and docs/hooks.md disagree about which hooks exist
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-3: approvals_check.py is a helper, not a hook.
   - Removed validate-for-write.py from the helper list (hook dropped).
   - Check 4 now covers every PreToolUse and UserPromptExpansion entry plus the PostToolUse secret and
     PHI scanners. Added check 5 (no MultiEdit in a matcher, it is not a current tool name) and
@@ -37,6 +38,7 @@ HOOKS_DIR = REPO / "hooks"
 SETTINGS = REPO / "settings.json"
 DOC = REPO / "docs" / "hooks.md"
 HELPERS = frozenset({
+    "approvals_check.py",
     "gate_rules.py",
     "phi_patterns.py",
     "read_guard_common.py",

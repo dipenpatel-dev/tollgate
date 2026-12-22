@@ -3,8 +3,12 @@
 Author: Dipen Patel (dipenpatel-dev)
 Date:
 Scope: block the arch, dev and qa chain skills when the earlier `Status:` lines are missing
-Ticket: n/a
+Ticket: TG-3
 ChangeLog:
+  - TG-3: /tg-arch and /tg-dev need a root owned owner approval record for the spec and design (hooks/approvals_check.py).
+    Status lines alone no longer open them. The override file no longer applies to them. Every case that allowed with a
+    warning now blocks for these two. The tickets folder comes from a root owned pinned config. Name variants (case, a
+    leading slash or spaces, a plugin prefix before a colon) are gated like the plain name. Unreadable Skill payloads block.
   - TG-5: no default gate log under the home. With no state folder the hook writes no log line.
   - Gates the fixed command names tg-arch, tg-dev and tg-qa. TOLLGATE_SKILL_PREFIX is no longer read
     (an old value in the environment is ignored), and the hook no longer allows because it is unset.
@@ -59,6 +63,11 @@ HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
 if HOOKS_DIR not in sys.path:
     sys.path.insert(0, HOOKS_DIR)
 
+# Own modules load first, before any other path change, so a module of the same name in the agent
+# writable scripts folder cannot shadow them.
+import approvals_check  # noqa: E402
+import gate_rules  # noqa: E402
+
 COMMAND_PREFIX = "tg-"
 KNOWLEDGE_ENV = "TOLLGATE_KNOWLEDGE"
 LOG_ENV = "TOLLGATE_GATE_LOG"
@@ -69,6 +78,11 @@ OVERRIDE_RE = re.compile(r"^Override: (\S+) ([0-9]{4}-[0-9]{2}-[0-9]{2}) (\S.*)$
 DATE_FORMAT = "%Y-%m-%d"
 CHAIN_SKILLS = ("ticket", "support", "spec", "arch", "dev", "qa")
 GATED_SKILLS = ("arch", "dev", "qa")
+SIGNED_SKILLS = ("arch", "dev")
+STAGE_FOR_SKILL = {"arch": "spec", "dev": "design"}
+NAME_SEPARATOR = ":"
+HASH_PREFIX_CHARS = 8
+BAD_SKILL_MESSAGE = "Gate check blocked this Skill call: the skill name could not be read, so owner approval cannot be checked."
 RUN_FIRST = {"arch": "spec", "dev": "arch", "qa": "dev"}
 FILE_SUFFIXES = {
     "state file": "state",
@@ -134,8 +148,15 @@ def command_label(skill: str) -> str:
     return COMMAND_PREFIX + skill
 
 
+def clean_command_name(command_name: str) -> str:
+    """Strip spaces, lower case, drop a leading slash, keep the part after the last colon."""
+    name = command_name.strip().lower().lstrip("/")
+    return name.rsplit(NAME_SEPARATOR, 1)[-1].strip()
+
+
 def skill_from_command(command_name: str) -> Optional[str]:
-    """Return the chain skill name for `tg-<skill>`, else None."""
+    """Return the chain skill name for `tg-<skill>`, else None. Name variants count as the plain name."""
+    command_name = clean_command_name(command_name)
     if not command_name.startswith(COMMAND_PREFIX):
         return None
     skill = command_name[len(COMMAND_PREFIX):]
@@ -167,19 +188,19 @@ def find_tickets_root(env: Dict[str, str]) -> Tuple[Optional[str], str]:
         return None, "the tickets folder could not be resolved ({0})".format(error)
 
 
-def first_existing_ticket(candidates: List[str], tickets_root: str) -> Optional[str]:
+def first_existing_ticket(candidates: List[str], tickets_root: str, use_loader: bool = True) -> Optional[str]:
     """Return the first candidate whose real folder sits under tickets_root, else None.
 
     A folder that is a symlink pointing outside tickets_root is skipped, so a planted link
     cannot hide a real ticket named later in the arguments.
     """
     for key in candidates:
-        if ticket_folder(key, tickets_root):
+        if ticket_folder(key, tickets_root, use_loader):
             return key
     return None
 
 
-def ticket_folder(key: str, tickets_root: str) -> Optional[str]:
+def ticket_folder(key: str, tickets_root: str, use_loader: bool = True) -> Optional[str]:
     """Return the real folder of a ticket, or None.
 
     Uses the shared helper in the path loader when it can be imported; the code below is the
@@ -188,7 +209,7 @@ def ticket_folder(key: str, tickets_root: str) -> Optional[str]:
     (`<tickets>/PREFIX/KEY`, the prefix folder matched without regard to case, so `ex`
     and `EX` both work). A folder that resolves outside tickets_root is ignored.
     """
-    loader = shared_paths()
+    loader = shared_paths() if use_loader else None
     if loader is not None and hasattr(loader, "ticket_folder"):
         try:
             shared = loader.ticket_folder(key, tickets_root)
@@ -283,23 +304,46 @@ def run_check(rules: Any, skill: str, files: Dict[str, Optional[bytes]]) -> Any:
     )
 
 
+def approval_steps(skill: str, key: str, ticket_dir: str) -> str:
+    """The owner steps to approve, naming the installed grant program. No hash is printed."""
+    stage = STAGE_FOR_SKILL[skill]
+    base = approvals_check.store_base()
+    if not base:
+        return "Owner approval is needed, but approvals are not supported on this system."
+    path = ticket_file(ticket_dir, key, stage)
+    return (
+        "To get owner approval, the owner reads the file, runs /usr/bin/shasum -a 256 {0} in a terminal, then runs "
+        "sudo /usr/bin/python3 -I {1}/tollgate_approve.py {2} {3} and types the first {4} characters of that "
+        "hash when asked. Do this after the last change to the file."
+    ).format(path, base, key, stage, HASH_PREFIX_CHARS)
+
+
 def build_reason(
     reason: str, skill: str, key: str, ticket_dir: str,
-    unreadable: Optional[List[str]] = None,
+    unreadable: Optional[List[str]] = None, approval_reason: str = "",
 ) -> str:
-    """Compose the block message: reason, file paths named in it, next skill, override."""
+    """Compose the block message: reason, file paths named in it, next skill, override or approval steps.
+
+    For arch and dev, `reason` is the Status line problem (may be empty) and `approval_reason` is the owner
+    approval problem (may be empty). The override sentence is never offered for those two skills.
+    """
+    joined = "; ".join(part for part in (reason, approval_reason) if part)
     paths: List[str] = [
         ticket_file(ticket_dir, key, suffix)
         for name, suffix in FILE_SUFFIXES.items()
         if name in reason
     ]
-    parts = ["Gate check blocked /{0} {1}: {2}.".format(command_label(skill), key, reason)]
+    parts = ["Gate check blocked /{0} {1}: {2}.".format(command_label(skill), key, joined)]
     if paths:
         parts.append("Files checked: " + ", ".join(paths) + ".")
     if unreadable:
         parts.append("Not readable (permission denied, fix the file permissions): "
                      + ", ".join(unreadable) + ".")
-    parts.append("Run /{0} {1} first.".format(command_label(RUN_FIRST[skill]), key))
+    if reason:
+        parts.append("Run /{0} {1} first.".format(command_label(RUN_FIRST[skill]), key))
+    if skill in SIGNED_SKILLS:
+        parts.append(approval_steps(skill, key, ticket_dir))
+        return " ".join(parts)
     parts.append(
         "To override once, the owner adds `Override: {0} YYYY-MM-DD <reason>` (today's date) to {1}.".format(
             skill, ticket_file(ticket_dir, key, OVERRIDE_SUFFIX)
@@ -329,9 +373,55 @@ def not_checked_warning(skill: str, why: str) -> str:
     )
 
 
+def unresolved_block(skill: str, why: str) -> str:
+    """Block message for arch and dev when the gate cannot tell which ticket or whether it was approved."""
+    if "owner approval" not in why:
+        why = "owner approval cannot be checked: " + why
+    return "Gate check blocked /{0}: {1}. Write the ticket id after the command, for example /{0} TG-3.".format(
+        command_label(skill), why)
+
+
+def default_pinned_root() -> Tuple[Optional[str], str]:
+    """The pinned tickets folder from the root owned config on this machine."""
+    base = approvals_check.store_base()
+    if not base:
+        return None, "owner approval cannot be checked: approvals are not supported on this system"
+    if not os.path.isdir(base):
+        return None, approvals_check.NOT_SET_UP + "; the owner runs scripts/approvals/setup_approvals.sh with sudo once"
+    return approvals_check.tickets_root_from_config(base)
+
+
+def evaluate_signed(
+    skill: str, args: str, today: datetime.date,
+    approval_check: Optional[Callable[..., Any]], pinned_root: Optional[Callable[[], Tuple[Optional[str], str]]],
+) -> Optional[str]:
+    """Gate for arch and dev: every case that cannot be checked blocks. Never reads TOLLGATE_KNOWLEDGE."""
+    candidates = find_ticket_ids(args)
+    if not candidates:
+        return _blocked(skill, "no ticket id was given")
+    tickets_root, why = (pinned_root or default_pinned_root)()
+    if tickets_root is None:
+        return _blocked(skill, why)
+    key = first_existing_ticket(candidates, tickets_root, use_loader=False)
+    if key is None:
+        return _blocked(skill, "no ticket folder named {0} under the pinned tickets folder".format(" or ".join(candidates)))
+    ticket_dir = ticket_folder(key, tickets_root, use_loader=False) or os.path.join(tickets_root, key)
+    if not is_under(tickets_root, ticket_dir):
+        return _blocked(skill, "the ticket folder for {0} is outside the pinned tickets folder".format(key))
+    return decide(skill, key, tickets_root, ticket_dir, today, approval_check)
+
+
+def _blocked(skill: str, why: str) -> str:
+    """Log and return the unresolved block message."""
+    log_line("block", "{0} unresolved: {1}".format(skill, why))
+    return unresolved_block(skill, why)
+
+
 def evaluate(
     payload: Dict[str, Any], env: Dict[str, str], today: datetime.date,
     warnings: Optional[List[str]] = None,
+    approval_check: Optional[Callable[..., Any]] = None,
+    pinned_root: Optional[Callable[[], Tuple[Optional[str], str]]] = None,
 ) -> Optional[str]:
     """Return a block message, or None to allow. May raise; the caller blocks a gated skill and lets any other prompt through.
 
@@ -340,9 +430,14 @@ def evaluate(
     """
     if warnings is None:
         warnings = []
+    if payload.get("unreadable_skill"):
+        log_line("block", "skill name unreadable")
+        return BAD_SKILL_MESSAGE
     skill = skill_from_command(str(payload.get("command_name", "")))
     if skill not in GATED_SKILLS:
         return None
+    if skill in SIGNED_SKILLS:
+        return evaluate_signed(skill, str(payload.get("command_args", "")), today, approval_check, pinned_root)
     candidates = find_ticket_ids(str(payload.get("command_args", "")))
     knowledge = env.get(KNOWLEDGE_ENV, "")
     if not candidates or not knowledge:
@@ -372,20 +467,30 @@ def evaluate(
 
 
 def decide(
-    skill: str, key: str, tickets_root: str, ticket_dir: str, today: datetime.date
+    skill: str, key: str, tickets_root: str, ticket_dir: str, today: datetime.date,
+    approval_check: Optional[Callable[..., Any]] = None,
 ) -> Optional[str]:
-    """Check the override, then the gate rules. Return a block message or None."""
-    import gate_rules
+    """Check the override (qa only), then the gate rules, then for arch and dev the owner approval.
 
-    if override_valid(gate_rules, tickets_root, ticket_dir, key, skill, today):
+    Return a block message or None.
+    """
+    signed = skill in SIGNED_SKILLS
+    if not signed and override_valid(gate_rules, tickets_root, ticket_dir, key, skill, today):
         log_line("override", "{0} {1}".format(skill, key))
         return None
     files, unreadable = load_files(tickets_root, ticket_dir, key)
     result = run_check(gate_rules, skill, files)
-    if result.ok:
+    approval_reason = ""
+    if signed:
+        stage = STAGE_FOR_SKILL[skill]
+        verdict = (approval_check or approvals_check.check_approval)(key, stage, ticket_file(ticket_dir, key, stage))
+        approval_reason = "" if verdict.ok else verdict.reason
+    if result.ok and not approval_reason:
+        if signed:
+            log_line("allow_signed", "{0} {1}".format(skill, key))
         return None
-    log_line("block", "{0} {1}{2}".format(skill, key, " unreadable" if unreadable else ""))
-    return build_reason(result.reason, skill, key, ticket_dir, unreadable)
+    log_line("block_signed" if signed else "block", "{0} {1}{2}".format(skill, key, " unreadable" if unreadable else ""))
+    return build_reason(result.reason, skill, key, ticket_dir, unreadable, approval_reason)
 
 
 def normalize_payload(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
@@ -398,8 +503,9 @@ def normalize_payload(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
         if payload.get("tool_name") != "Skill":
             return {"command_name": "", "command_args": ""}, True
         tool_input = payload.get("tool_input")
-        tool_input = tool_input if isinstance(tool_input, dict) else {}
-        name = str(tool_input.get("skill") or "").lstrip("/")
+        name = tool_input.get("skill") if isinstance(tool_input, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            return {"command_name": "", "command_args": "", "unreadable_skill": True}, True
         return {"command_name": name, "command_args": str(tool_input.get("args") or "")}, True
     return payload, False
 
@@ -421,6 +527,8 @@ def main(
     env: Optional[Dict[str, str]] = None,
     today: Optional[datetime.date] = None,
     emit: Callable[[str], None] = lambda text: sys.stdout.write(text + "\n"),
+    approval_check: Optional[Callable[..., Any]] = None,
+    pinned_root: Optional[Callable[[], Tuple[Optional[str], str]]] = None,
 ) -> int:
     """Run the hook. Returns 0 (a block is a JSON line on stdout) or 2 for an unreadable payload."""
     environment = dict(os.environ) if env is None else env
@@ -433,7 +541,7 @@ def main(
         return 2
     warnings: List[str] = []
     try:
-        message = evaluate(payload, environment, today or datetime.date.today(), warnings)
+        message = evaluate(payload, environment, today or datetime.date.today(), warnings, approval_check, pinned_root)
     except Exception as error:
         detail = "{0}: {1}".format(type(error).__name__, error)
         if is_gated_call(payload, environment):

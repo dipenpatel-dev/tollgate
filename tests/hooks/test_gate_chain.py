@@ -3,10 +3,12 @@
 Scope: runs the real gate hook and the real write guard as subprocesses against
 a throwaway vault in a temp dir. Status lines are written by hand in the
 fixtures, because the commands that write them are built separately. Fake
-ticket T-001 only, no real data.
-Ticket: n/a
+ticket T-001 only, no real data. /tg-arch and /tg-dev run in process against a temp approval store.
+Ticket: TG-3
 
 ChangeLog:
+  - TG-3: arch and dev need an owner approval record (written here the way the grant program would). The override
+    tests moved to qa; GAT-03e shows the override file no longer opens arch or dev.
   - Fixed tg- names: GAT-04 now checks tg-arch is gated, a leftover TOLLGATE_SKILL_PREFIX is ignored and
     bare or other-prefix names are not gated.
   - Initial version: GAT-01 arch gate, GAT-02 full chain, GAT-03 override file
@@ -19,6 +21,7 @@ import json
 import os
 import subprocess
 import tempfile
+import sys
 import unittest
 from typing import Dict, Optional
 
@@ -30,6 +33,9 @@ KEY = "T-001"
 TIMEOUT_SECONDS = 30
 TODAY = datetime.date.today()
 COMMAND_PREFIX = "tg-"
+sys.path.insert(0, TESTS_DIR)
+
+from test_gate_hook import ApprovalStore, is_signed_payload, run_in_process  # noqa: E402
 
 
 def command(skill: str) -> str:
@@ -55,10 +61,11 @@ class GateVault(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.home = os.path.join(self._tmp.name, "home")
-        self.vault = os.path.join(self._tmp.name, "vault")
+        self.vault = os.path.join(os.path.realpath(self._tmp.name), "vault")
         self.ticket_dir = os.path.join(self.vault, "02-tickets", KEY)
         os.makedirs(self.ticket_dir)
         os.makedirs(self.home)
+        self.store = ApprovalStore(self._tmp.name, os.path.join(self.vault, "02-tickets"))
         self.log = os.path.join(self.home, "gate.log")
 
     def put(self, suffix: str, text: str) -> str:
@@ -66,6 +73,10 @@ class GateVault(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(text)
         return path
+
+    def grant(self, stage: str) -> None:
+        """Record an owner approval for the spec or design file as it is now."""
+        self.store.grant(KEY, stage, os.path.join(self.ticket_dir, "{0}-{1}.md".format(KEY, stage)))
 
     def set_status(self, suffix: str, status: str) -> None:
         self.put(suffix, "# {0} {1}\nStatus: {2}\n".format(KEY, suffix, status))
@@ -76,7 +87,10 @@ class GateVault(unittest.TestCase):
         env.update({"HOME": self.home, "TOLLGATE_KNOWLEDGE": self.vault, "TOLLGATE_HOME": str(REPO),
                     "TOLLGATE_GATE_LOG": self.log})
         env.update(extra_env)
-        return subprocess.run([HOOK], input=payload(name or command(skill)), capture_output=True, text=True,
+        stdin = payload(name or command(skill))
+        if is_signed_payload(stdin):
+            return run_in_process(stdin, env, self.store)
+        return subprocess.run([HOOK], input=stdin, capture_output=True, text=True,
                               env=env, timeout=TIMEOUT_SECONDS)
 
     def log_text(self) -> str:
@@ -99,6 +113,8 @@ class GAT01ArchNeedsSpecStatus(GateVault):
         self.assertTrue(self.is_blocked(result))
         self.assertIn("spec.md", json.loads(result.stdout)["reason"])
         self.put("spec", "# spec\nStatus: APPROVED\n")
+        self.assertTrue(self.is_blocked(self.gate("arch")), "a Status line alone no longer opens the gate")
+        self.grant("spec")
         self.assertFalse(self.is_blocked(self.gate("arch")))
 
     def test_gat_01b_missing_spec_file_blocks(self) -> None:
@@ -120,6 +136,8 @@ class GAT02FullChain(GateVault):
         self.assertTrue(self.is_blocked(self.gate("arch")))
         self.set_status("spec", "APPROVED")
         self.set_status("state", "SPEC_APPROVED")
+        self.assertTrue(self.is_blocked(self.gate("arch")), "no owner approval yet")
+        self.grant("spec")
         self.assertFalse(self.is_blocked(self.gate("arch")))
         # dev is blocked while the design is only complete, not approved.
         self.set_status("design", "DESIGN_COMPLETE")
@@ -128,7 +146,14 @@ class GAT02FullChain(GateVault):
         # The owner approves the design, so dev may start (first block).
         self.set_status("design", "DESIGN_APPROVED")
         self.set_status("state", "DESIGN_APPROVED")
+        self.assertTrue(self.is_blocked(self.gate("dev")), "no owner approval yet")
+        self.grant("design")
         self.assertFalse(self.is_blocked(self.gate("dev")))
+        # An edit after the approval blocks again; re-approving opens it.
+        self.set_status("design", "DESIGN_APPROVED\nchanged")
+        self.assertTrue(self.is_blocked(self.gate("dev")))
+        self.set_status("design", "DESIGN_APPROVED")
+        self.grant("design")
         # Later block: state IN_DEV still passes dev, but qa is still blocked.
         self.set_status("state", "IN_DEV")
         self.assertFalse(self.is_blocked(self.gate("dev")))
@@ -147,7 +172,7 @@ class GAT02FullChain(GateVault):
 
 
 class GAT03OverrideFile(GateVault):
-    def override_line(self, skill: str = "arch") -> str:
+    def override_line(self, skill: str = "qa") -> str:
         return "Override: {0} {1} owner decision\n".format(skill, TODAY.isoformat())
 
     def model_write(self, path: str, tool: str = "Write") -> subprocess.CompletedProcess:
@@ -159,13 +184,19 @@ class GAT03OverrideFile(GateVault):
 
     def test_gat_03_owner_created_override_opens_the_gate(self) -> None:
         self.set_status("state", "ROUTED")
-        self.assertTrue(self.is_blocked(self.gate("arch")))
+        self.assertTrue(self.is_blocked(self.gate("qa")))
         # The owner creates the file from a terminal (a plain file write here).
         self.put("gate-override", self.override_line())
-        self.assertFalse(self.is_blocked(self.gate("arch")))
-        self.assertIn("override arch T-001", self.log_text())
+        self.assertFalse(self.is_blocked(self.gate("qa")))
+        self.assertIn("override qa T-001", self.log_text())
         # It covers one skill only.
         self.assertTrue(self.is_blocked(self.gate("dev")))
+
+    def test_gat_03e_override_file_no_longer_opens_arch_or_dev(self) -> None:
+        self.set_status("state", "ROUTED")
+        for skill in ("arch", "dev"):
+            self.put("gate-override", self.override_line(skill))
+            self.assertTrue(self.is_blocked(self.gate(skill)), skill)
 
     def test_gat_03b_model_write_to_override_file_is_blocked(self) -> None:
         target = os.path.join(self.ticket_dir, "{0}-gate-override.md".format(KEY))
@@ -184,8 +215,8 @@ class GAT03OverrideFile(GateVault):
     def test_gat_03d_expired_override_does_not_count(self) -> None:
         self.set_status("state", "ROUTED")
         old = TODAY - datetime.timedelta(days=1)
-        self.put("gate-override", "Override: arch {0} stale\n".format(old.isoformat()))
-        self.assertTrue(self.is_blocked(self.gate("arch")))
+        self.put("gate-override", "Override: qa {0} stale\n".format(old.isoformat()))
+        self.assertTrue(self.is_blocked(self.gate("qa")))
 
 
 class GAT04FixedNames(GateVault):
@@ -197,6 +228,7 @@ class GAT04FixedNames(GateVault):
         self.assertIn("/tg-spec {0}".format(KEY), reason)
         self.set_status("spec", "APPROVED")
         self.set_status("state", "SPEC_APPROVED")
+        self.grant("spec")
         self.assertFalse(self.is_blocked(self.gate("arch")))
 
     def test_gat_04b_old_prefix_variable_is_ignored(self) -> None:
