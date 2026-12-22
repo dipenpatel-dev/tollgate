@@ -279,6 +279,11 @@
       "Read($TOLLGATE_SCRIPTS/**)",
       "Read($CLAUDE_DOTFILES/**)"
     ],
+    "deny": [
+      "Bash(sudo:*)",
+      "Edit(//Library/Tollgate/**)",
+      "Edit(//var/lib/tollgate/**)"
+    ],
     "additionalDirectories": []
   }
 }
