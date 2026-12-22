@@ -112,7 +112,7 @@ def shared_paths(env: Optional[Dict[str, str]] = None) -> Any:
     try:
         from core import paths  # type: ignore
         return paths
-    except Exception:
+    except BaseException:  # agent writable code must not end the hook with sys.exit
         return None
 
 
@@ -122,7 +122,7 @@ def default_log_path() -> str | None:
     if loader is not None:
         try:
             return os.path.join(str(loader.get_path("state")), "gate_check.log")
-        except Exception:
+        except BaseException:
             pass
     return None
 
@@ -150,8 +150,8 @@ def command_label(skill: str) -> str:
 
 def clean_command_name(command_name: str) -> str:
     """Strip spaces, lower case, drop a leading slash, keep the part after the last colon."""
-    name = command_name.strip().lower().lstrip("/")
-    return name.rsplit(NAME_SEPARATOR, 1)[-1].strip()
+    words = command_name.strip().lower().lstrip("/").split()
+    return words[0].rsplit(NAME_SEPARATOR, 1)[-1] if words else ""
 
 
 def skill_from_command(command_name: str) -> Optional[str]:
@@ -373,12 +373,14 @@ def not_checked_warning(skill: str, why: str) -> str:
     )
 
 
-def unresolved_block(skill: str, why: str) -> str:
+def unresolved_block(skill: str, why: str, hint: bool = False) -> str:
     """Block message for arch and dev when the gate cannot tell which ticket or whether it was approved."""
     if "owner approval" not in why:
         why = "owner approval cannot be checked: " + why
-    return "Gate check blocked /{0}: {1}. Write the ticket id after the command, for example /{0} TG-3.".format(
-        command_label(skill), why)
+    text = "Gate check blocked /{0}: {1}.".format(command_label(skill), why)
+    if hint:
+        text += " Write one ticket id after the command, for example /{0} TG-3.".format(command_label(skill))
+    return text
 
 
 def default_pinned_root() -> Tuple[Optional[str], str]:
@@ -398,23 +400,27 @@ def evaluate_signed(
     """Gate for arch and dev: every case that cannot be checked blocks. Never reads TOLLGATE_KNOWLEDGE."""
     candidates = find_ticket_ids(args)
     if not candidates:
-        return _blocked(skill, "no ticket id was given")
+        return _blocked(skill, "no ticket id was given", True)
     tickets_root, why = (pinned_root or default_pinned_root)()
     if tickets_root is None:
         return _blocked(skill, why)
-    key = first_existing_ticket(candidates, tickets_root, use_loader=False)
-    if key is None:
-        return _blocked(skill, "no ticket folder named {0} under the pinned tickets folder".format(" or ".join(candidates)))
-    ticket_dir = ticket_folder(key, tickets_root, use_loader=False) or os.path.join(tickets_root, key)
+    found = [k for k in dict.fromkeys(candidates) if ticket_folder(k, tickets_root, use_loader=False)]
+    if not found:
+        return _blocked(skill, "no ticket folder named {0} under the pinned tickets folder".format(
+            " or ".join(candidates)), True)
+    if len(found) > 1:
+        return _blocked(skill, "more than one ticket was named ({0}), and owner approval is checked for one".format(
+            ", ".join(found)), True)
+    ticket_dir = ticket_folder(found[0], tickets_root, use_loader=False) or os.path.join(tickets_root, found[0])
     if not is_under(tickets_root, ticket_dir):
-        return _blocked(skill, "the ticket folder for {0} is outside the pinned tickets folder".format(key))
-    return decide(skill, key, tickets_root, ticket_dir, today, approval_check)
+        return _blocked(skill, "the ticket folder for {0} is outside the pinned tickets folder".format(found[0]), True)
+    return decide(skill, found[0], tickets_root, ticket_dir, today, approval_check)
 
 
-def _blocked(skill: str, why: str) -> str:
+def _blocked(skill: str, why: str, hint: bool = False) -> str:
     """Log and return the unresolved block message."""
     log_line("block", "{0} unresolved: {1}".format(skill, why))
-    return unresolved_block(skill, why)
+    return unresolved_block(skill, why, hint)
 
 
 def evaluate(
@@ -436,9 +442,17 @@ def evaluate(
     skill = skill_from_command(str(payload.get("command_name", "")))
     if skill not in GATED_SKILLS:
         return None
+    args = str(payload.get("command_args", ""))
     if skill in SIGNED_SKILLS:
-        return evaluate_signed(skill, str(payload.get("command_args", "")), today, approval_check, pinned_root)
-    candidates = find_ticket_ids(str(payload.get("command_args", "")))
+        return evaluate_signed(skill, args, today, approval_check, pinned_root)
+    return evaluate_qa(skill, args, env, today, warnings)
+
+
+def evaluate_qa(
+    skill: str, args: str, env: Dict[str, str], today: datetime.date, warnings: List[str]
+) -> Optional[str]:
+    """Gate for qa, as before: a case that cannot be checked allows with a visible warning."""
+    candidates = find_ticket_ids(args)
     knowledge = env.get(KNOWLEDGE_ENV, "")
     if not candidates or not knowledge:
         log_line("allow", "no ticket id or {0} unset ({1})".format(KNOWLEDGE_ENV, skill))
@@ -500,17 +514,18 @@ def normalize_payload(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
     A PreToolUse payload for any other tool yields an empty command name, so nothing is gated.
     """
     if payload.get("hook_event_name") == "PreToolUse" or "tool_name" in payload:
-        if payload.get("tool_name") != "Skill":
+        if str(payload.get("tool_name") or "").strip().lower() != "skill":
             return {"command_name": "", "command_args": ""}, True
         tool_input = payload.get("tool_input")
         name = tool_input.get("skill") if isinstance(tool_input, dict) else None
         if not isinstance(name, str) or not name.strip():
             return {"command_name": "", "command_args": "", "unreadable_skill": True}, True
-        return {"command_name": name, "command_args": str(tool_input.get("args") or "")}, True
+        head, _, rest = name.strip().partition(" ")
+        return {"command_name": head, "command_args": (rest + " " + str(tool_input.get("args") or "")).strip()}, True
     return payload, False
 
 
-def is_gated_call(payload: Dict[str, Any], env: Dict[str, str]) -> bool:
+def is_gated_call(payload: Dict[str, Any]) -> bool:
     """True when the command is one of the gated chain skills (tg-arch, tg-dev, tg-qa)."""
     return skill_from_command(str(payload.get("command_name", ""))) in GATED_SKILLS
 
@@ -520,6 +535,20 @@ def parse_payload(raw: str) -> Dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("payload is not a JSON object")
     return data
+
+
+def emit_result(message: Optional[str], warnings: List[str], pretool: bool, emit: Callable[[str], None]) -> None:
+    """Print the block (typed command) or deny (Skill tool) line, or the warning line, or nothing."""
+    if message and pretool:
+        emit(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": message,
+        }}))
+    elif message:
+        emit(json.dumps({"decision": "block", "reason": message}))
+    elif warnings:
+        emit(json.dumps({"systemMessage": " ".join(warnings)}))
 
 
 def main(
@@ -544,7 +573,7 @@ def main(
         message = evaluate(payload, environment, today or datetime.date.today(), warnings, approval_check, pinned_root)
     except Exception as error:
         detail = "{0}: {1}".format(type(error).__name__, error)
-        if is_gated_call(payload, environment):
+        if is_gated_call(payload):
             log_line("fail_closed", detail)
             LOGGER.warning("gate check failed for a gated skill, blocking: %s", type(error).__name__)
             message = "The gate check could not run ({0}), so this skill is blocked. See the gate log.".format(
@@ -553,17 +582,7 @@ def main(
             log_line("fail_open", detail)
             LOGGER.warning("gate check skipped (internal error, see gate log): %s", type(error).__name__)
             return 0
-    if message:
-        if pretool:
-            emit(json.dumps({"hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": message,
-            }}))
-        else:
-            emit(json.dumps({"decision": "block", "reason": message}))
-    elif warnings:
-        emit(json.dumps({"systemMessage": " ".join(warnings)}))
+    emit_result(message, warnings, pretool, emit)
     return 0
 
 

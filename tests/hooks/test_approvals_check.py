@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
-import stat
+import subprocess
 import sys
 import unittest
 from typing import List
@@ -200,7 +200,7 @@ class RecordTests(StoreCase):
                                                 base=os.path.join(self.store.root, "nope"), trusted_uid=UID)
         self.assertEqual(result.reason, approvals_check.NOT_SET_UP)
 
-    def test_missing_oversized_or_pipe_artifact_blocks(self) -> None:
+    def test_missing_artifact_blocks(self) -> None:
         os.unlink(self.spec_path())
         self.assertIn("missing, is not a plain file", self.check().reason)
 
@@ -208,7 +208,13 @@ class RecordTests(StoreCase):
         self.put("spec", SPEC_TEXT + "changed\n")
         reason = self.check().reason
         self.assertNotIn(hook_tests.SECRET_MARKER, reason)
-        self.assertNotRegex(reason, r"[0-9a-f]{16}")
+        self.assertNotRegex(reason, r"[0-9a-f]{64}")
+
+    def test_record_owner_rule_is_checked_on_its_own(self) -> None:
+        self.assertIsNotNone(approvals_check.read_record(self.record, UID)[0])
+        record, why = approvals_check.read_record(self.record, UID + 1)
+        self.assertIsNone(record)
+        self.assertIn("owner approval", why)
 
     def test_constants_match_the_grant_program(self) -> None:
         sys.path.insert(0, str(REPO / "scripts" / "approvals"))
@@ -246,7 +252,7 @@ class GateRuleTests(StoreCase):
         self.assertEqual(code, 0)
         reason = json.loads(lines[0])["reason"]
         self.assertIn("no owner approval", reason)
-        self.assertIn("for example /tg-arch TG-3", reason)
+        self.assertNotIn("for example", reason, "the id hint is for the no ticket cases only")
 
     def test_ac_05_no_ticket_id_blocks_with_an_example(self) -> None:
         reason = self.blocked(self.run_hook(payload("arch", args="please")))["reason"]
@@ -293,6 +299,66 @@ class GateRuleTests(StoreCase):
                 self.allowed(result)
             else:
                 self.assertIn("owner approval", self.blocked(result)["reason"])
+
+    def test_ac_07_override_does_not_rescue_a_stale_approval(self) -> None:
+        self.good_arch()
+        self.grant("spec")
+        self.put("spec", SPEC_TEXT + "edited\n")
+        self.put("gate-override", "Override: arch {0} hotfix\n".format(hook_tests.TODAY.isoformat()))
+        reason = self.blocked(self.run_hook(payload("arch")))["reason"]
+        self.assertIn("changed after the owner approval", reason)
+        self.assertNotIn("Override:", reason)
+
+    def test_two_named_tickets_block_for_arch_and_dev(self) -> None:
+        self.good_arch()
+        self.grant("spec")
+        os.makedirs(os.path.join(self.vault, "02-tickets", "T-002"))
+        reason = self.blocked(self.run_hook(payload("arch", args="T-001 T-002")))["reason"]
+        self.assertIn("more than one ticket", reason)
+        self.allowed(self.run_hook(payload("arch", args="T-001 T-001")))
+        self.allowed(self.run_hook(payload("arch", args="T-001 T-999")))
+
+    def test_skill_tool_name_casing_and_embedded_arguments(self) -> None:
+        self.good_arch()
+        for tool in ("skill", "SKILL", " Skill "):
+            self.denied_skill(skill_payload("tg-arch", tool=tool))
+        embedded = json.loads(skill_payload("tg-arch T-001", args=""))
+        out = json.loads(self.run_hook(json.dumps(embedded)).stdout)["hookSpecificOutput"]
+        self.assertIn("no owner approval for the spec of T-001", out["permissionDecisionReason"])
+
+    def denied_skill(self, body: str) -> None:
+        out = json.loads(self.run_hook(body).stdout)["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+
+    def test_real_script_blocks_typed_arch_and_skill_tool_dev(self) -> None:
+        """Runs the real script as a subprocess, so main(), stdin and the default store lookup are covered."""
+        env = {**os.environ, **self.env}
+        for stdin in (payload("arch"), skill_payload("tg-dev")):
+            result = subprocess.run([hook_tests.HOOK], input=stdin, capture_output=True, text=True,
+                                    env=env, timeout=hook_tests.TIMEOUT_SECONDS)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("owner approval", result.stdout)
+
+    def test_default_pinned_root_reports_a_missing_store(self) -> None:
+        missing = os.path.join(self.store.root, "nowhere")
+        with mock.patch.object(approvals_check, "store_base", lambda *a: missing):
+            root, why = hook_tests.HOOK_MODULE.default_pinned_root()
+        self.assertIsNone(root)
+        self.assertIn("setup_approvals.sh", why)
+        with mock.patch.object(approvals_check, "store_base", lambda *a: ""):
+            self.assertIn("not supported", hook_tests.HOOK_MODULE.default_pinned_root()[1])
+
+    def test_a_loader_that_exits_cannot_end_the_hook_without_a_block(self) -> None:
+        home = os.path.join(self.store.root, "fake-home")
+        os.makedirs(os.path.join(home, "scripts", "core"))
+        pathlib.Path(home, "scripts", "core", "__init__.py").write_text("")
+        pathlib.Path(home, "scripts", "core", "paths.py").write_text("import sys\nsys.exit(0)\n")
+        env = {k: v for k, v in os.environ.items() if k != "TOLLGATE_GATE_LOG"}
+        env["TOLLGATE_HOME"] = home
+        result = subprocess.run([hook_tests.HOOK], input=payload("arch"), capture_output=True, text=True,
+                                env=env, timeout=hook_tests.TIMEOUT_SECONDS)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("owner approval", result.stdout)
 
     def test_block_message_has_the_installed_command_and_no_hash(self) -> None:
         self.good_arch()

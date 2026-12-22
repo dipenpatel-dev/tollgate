@@ -1,7 +1,7 @@
 """Owner approval check for the gate: reads the root owned record and compares it with the file.
 
 Author: Dipen Patel (dipenpatel-dev)
-Date: 2026-12-21
+Date:
 Scope: helper module for hooks/pre-prompt-expansion-check-gates.py. Not a hook entry. Read only.
 Ticket: TG-3
 
