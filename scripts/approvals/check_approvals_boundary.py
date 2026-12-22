@@ -112,18 +112,29 @@ def check_acl(base: str, approvals: str, platform: str) -> Check:
     return name, result.returncode == 0 and not entries, "ok" if not entries else "entries found: %d" % len(entries)
 
 
+def run_sudo_probe(sudo_cmd: Sequence[str], detached: bool) -> int:
+    """Run the sudo probe. Return its exit code. A detached run is a new session with no terminal."""
+    result = subprocess.run(list(sudo_cmd), stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=SUBPROCESS_TIMEOUT_SECONDS, start_new_session=detached)
+    return result.returncode
+
+
 def check_sudo(sudo_cmd: Sequence[str]) -> Check:
-    """Check 7: sudo without a password fails, both normally and from a detached session."""
+    """Check 7: sudo without a password must fail from a detached session, the way an agent runs it.
+
+    A plain run in your own terminal may succeed when you just typed your password there, because sudo
+    caches it per terminal. That is reported, not failed. Passwordless sudo succeeds in both runs and fails.
+    """
     name = "agent cannot use your sudo"
-    for detached in (False, True):
-        try:
-            result = subprocess.run(list(sudo_cmd), stdin=subprocess.DEVNULL, capture_output=True,
-                                    timeout=SUBPROCESS_TIMEOUT_SECONDS, start_new_session=detached)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return name, False, "inconclusive (%s)" % type(exc).__name__
-        if result.returncode == 0:
-            return name, False, "sudo worked without a password (detached session: %s)" % detached
-    return name, True, "refused in both cases"
+    try:
+        plain = run_sudo_probe(sudo_cmd, False)
+        detached = run_sudo_probe(sudo_cmd, True)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return name, False, "inconclusive (%s)" % type(exc).__name__
+    if detached == 0:
+        return name, False, "sudo worked without a password from a detached session"
+    note = "refused from a detached session"
+    return name, True, note + ("; this terminal has a cached sudo password (expected after you ran sudo here)" if plain == 0 else "")
 
 
 def run_checks(base: str, trusted_uid: int = TRUSTED_UID, chain_start: str = "/",

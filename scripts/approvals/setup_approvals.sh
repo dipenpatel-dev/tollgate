@@ -4,7 +4,7 @@
 # author: Dipen Patel (dipenpatel-dev)
 # date:
 # version: 1.0.0
-# scope: Run as: sudo bash scripts/approvals/setup_approvals.sh
+# scope: Run as: sudo bash scripts/approvals/setup_approvals.sh [TICKETS_FOLDER]  (the folder is asked from Tollgate paths when not given)
 # ticket: TG-3
 # change_log:
 #   1.0.0: TG-3. First version.
@@ -45,7 +45,11 @@ fi
 /usr/bin/install -m 0644 -o root -g "$GROUP" "$GRANT_SOURCE" "$BASE/tollgate_approve.py"
 echo "sha256 of the installed grant program: $("${HASH_CMD[@]}" "$BASE/tollgate_approve.py" | /usr/bin/cut -d' ' -f1)"
 
-TICKETS="$(/usr/bin/sudo -u "$SUDO_USER" "$TG_PATH" tickets)" || die "the tickets folder is not set up. Set up Tollgate paths first."
+if [ "$#" -ge 1 ]; then
+  TICKETS="$1"
+else
+  TICKETS="$(/usr/bin/sudo -u "$SUDO_USER" "$TG_PATH" tickets)" || die "Tollgate paths are not set up. Run setup again with the tickets folder as an argument."
+fi
 case "$TICKETS" in /*) ;; *) die "the tickets folder is not an absolute path." ;; esac
 [ -d "$TICKETS" ] || die "the tickets folder does not exist."
 TICKETS="$(cd "$TICKETS" && pwd -P)"

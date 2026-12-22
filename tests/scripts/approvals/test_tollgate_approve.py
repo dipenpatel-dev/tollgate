@@ -332,6 +332,12 @@ class BoundaryTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("without a password", detail)
 
+    def test_sudo_cached_for_this_terminal_only_is_reported_and_passes(self):
+        cached = (sys.executable, "-c", "import os, sys; sys.exit(1 if os.getsid(0) == os.getpid() else 0)")
+        ok, detail = self.run_all(sudo_cmd=cached)["agent cannot use your sudo"]
+        self.assertTrue(ok)
+        self.assertIn("cached sudo password", detail)
+
     def test_missing_sudo_program_is_inconclusive_and_fails(self):
         ok, detail = self.run_all(sudo_cmd=("/nonexistent/sudo",))["agent cannot use your sudo"]
         self.assertFalse(ok)
