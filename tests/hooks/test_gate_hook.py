@@ -1,10 +1,14 @@
 """Tests for hooks/pre-prompt-expansion-check-gates.py.
 
 Scope: UserPromptExpansion payloads against synthetic ticket folders in a temp
-dir. Fake ids like T-001, no real data. Runs the hook as a subprocess.
-Ticket: n/a
+dir. Fake ids like T-001, no real data. Runs the hook as a subprocess, except for
+/tg-arch and /tg-dev, which run in process against a temp approval store.
+Ticket: TG-3
 
 ChangeLog:
+  - TG-3: arch and dev tests run in process with an injected approval store (a record in a temp folder, the real
+    check). Override tests moved to qa, because the override file no longer applies to arch and dev. Cases that
+    warned for arch and dev now block; the warning cases are tested on qa.
   - TG-5: test 27i now proves no state folder means no gate log and no ~/.tollgate folder (with and
     without the path loader).
   - Fixed tg- command names (tg-arch, tg-dev, tg-qa); TOLLGATE_SKILL_PREFIX is not read. Test 21 now
@@ -20,6 +24,9 @@ ChangeLog:
 from __future__ import annotations
 
 import datetime
+import functools
+import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -28,6 +35,7 @@ import tempfile
 import threading
 import unittest
 from typing import Dict, List, Optional
+from unittest import mock
 
 HOOKS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "hooks"))
 FIXTURE_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "pre-prompt-expansion-check-gates")
@@ -36,6 +44,8 @@ if HOOKS_DIR not in sys.path:
     sys.path.insert(0, HOOKS_DIR)
 
 from state_file_io import write_state_atomic  # noqa: E402  (path setup must come first)
+import approvals_check  # noqa: E402
+import gate_rules  # noqa: E402
 
 PREFIX = "tg"
 KEY = "T-001"
@@ -45,6 +55,78 @@ SECRET_MARKER = "UNIQUE_BODY_MARKER_7431"
 CONCURRENT_RUNS = 12
 CONCURRENT_WRITES = 150
 TIMEOUT_SECONDS = 30
+UID = os.getuid()
+SIGNED_NAMES = ("tg-arch", "tg-dev")
+_SPEC = importlib.util.spec_from_file_location("gate_hook_under_test", HOOK)
+HOOK_MODULE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(HOOK_MODULE)
+
+
+class ApprovalStore:
+    """A temp approval store owned by the test user, with the same folder layout as the real one."""
+
+    def __init__(self, root: str, tickets_root: str) -> None:
+        self.root = os.path.realpath(root)
+        self.base = os.path.join(self.root, "store")
+        self.approvals = os.path.join(self.base, "approvals")
+        os.makedirs(self.approvals, exist_ok=True)
+        for folder in (self.base, self.approvals):
+            os.chmod(folder, 0o755)
+        self.write_config(tickets_root)
+
+    def write_config(self, tickets_root: str, mode: int = 0o644) -> None:
+        path = os.path.join(self.base, "config")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("tickets_root={0}\n".format(os.path.realpath(tickets_root)))
+        os.chmod(path, mode)
+
+    def record_path(self, ticket: str, stage: str) -> str:
+        return os.path.join(self.approvals, "{0}-{1}.json".format(ticket, stage))
+
+    def grant(self, ticket: str, stage: str, artifact_path: str) -> str:
+        """Write a record for the file as it is now, the way the grant program would."""
+        with open(artifact_path, "rb") as handle:
+            digest = hashlib.sha256(handle.read()).hexdigest()
+        record = {"v": 1, "ticket": ticket, "stage": stage, "sha256": digest,
+                  "granted_at": "2026-12-21T10:00:00", "granted_by_uid": UID}
+        path = self.record_path(ticket, stage)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
+        os.chmod(path, 0o644)
+        return path
+
+    def approval_check(self):
+        return functools.partial(approvals_check.check_approval, base=self.base, trusted_uid=UID, chain_start=self.root)
+
+    def pinned_root(self):
+        return lambda: approvals_check.tickets_root_from_config(self.base, UID, self.root)
+
+
+def is_signed_payload(stdin: str) -> bool:
+    """True when the payload names tg-arch or tg-dev, typed or through the Skill tool."""
+    try:
+        data = json.loads(stdin)
+        if not isinstance(data, dict):
+            return False
+        tool_input = data.get("tool_input")
+        name = tool_input.get("skill") if isinstance(tool_input, dict) else data.get("command_name")
+        return isinstance(name, str) and HOOK_MODULE.clean_command_name(name) in SIGNED_NAMES
+    except ValueError:
+        return False
+
+
+def run_in_process(stdin: str, env: Dict[str, str], store: ApprovalStore, patch_rules: bool = False):
+    """Run the hook main() in this process against the temp store. Returns a CompletedProcess."""
+    lines: List[str] = []
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("forced")
+
+    with mock.patch.dict(os.environ, env, clear=True):
+        with mock.patch.object(gate_rules, "check_arch", boom if patch_rules else gate_rules.check_arch):
+            code = HOOK_MODULE.main(stdin, env, None, lines.append, store.approval_check(), store.pinned_root())
+    out = "".join(line + "\n" for line in lines)
+    return subprocess.CompletedProcess(args=[HOOK], returncode=code, stdout=out, stderr="")
 
 
 def state(value: str) -> str:
@@ -79,9 +161,10 @@ class GateHookBase(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.vault = os.path.join(self._tmp.name, "vault")
+        self.vault = os.path.join(os.path.realpath(self._tmp.name), "vault")
         self.ticket_dir = os.path.join(self.vault, "02-tickets", KEY)
         os.makedirs(self.ticket_dir)
+        self.store = ApprovalStore(self._tmp.name, os.path.join(self.vault, "02-tickets"))
         self.log = os.path.join(self._tmp.name, "logs", "gate.log")
         self.env = {
             "TOLLGATE_KNOWLEDGE": self.vault,
@@ -95,14 +178,23 @@ class GateHookBase(unittest.TestCase):
             handle.write(text)
         return path
 
+    def grant(self, stage: str) -> str:
+        """Record an owner approval for the file as it is now."""
+        return self.store.grant(KEY, stage, os.path.join(self.ticket_dir, "{0}-{1}.md".format(KEY, stage)))
+
     def run_hook(self, stdin: str, drop: Optional[List[str]] = None, **extra: str):
         env = {k: v for k, v in os.environ.items() if k not in (drop or [])}
         env.update({k: v for k, v in self.env.items() if k not in (drop or [])})
         env.update(extra)
+        if is_signed_payload(stdin):
+            return run_in_process(stdin, env, self.store)
         return subprocess.run([HOOK], input=stdin, capture_output=True, text=True,
                               env=env, timeout=TIMEOUT_SECONDS)
 
     def run_with_broken_rules(self, stdin: str) -> subprocess.CompletedProcess:
+        if is_signed_payload(stdin):
+            env = {**os.environ, **self.env}
+            return run_in_process(stdin, env, self.store, patch_rules=True)
         script = (
             "import importlib.util, sys\n"
             "sys.path.insert(0, {0!r})\n"
@@ -155,6 +247,7 @@ class ArchTests(GateHookBase):
     def test_10_arch_approved_spec_and_state_allowed(self) -> None:
         self.put("spec", spec_doc())
         self.put("state", state("SPEC_APPROVED"))
+        self.grant("spec")
         self.allowed(self.run_hook(payload("arch")))
 
     def test_11_arch_missing_spec_blocks_and_names_path(self) -> None:
@@ -177,6 +270,7 @@ class DevTests(GateHookBase):
         self.put("state", state("DESIGN_APPROVED"))
         self.blocked(self.run_hook(payload("dev")))
         self.put("design", design_doc())
+        self.grant("design")
         self.allowed(self.run_hook(payload("dev")))
 
     def test_13b_dev_with_state_design_complete_blocks(self) -> None:
@@ -187,6 +281,7 @@ class DevTests(GateHookBase):
     def test_14_dev_in_dev_with_approved_design_allowed(self) -> None:
         self.put("design", design_doc())
         self.put("state", state("IN_DEV"))
+        self.grant("design")
         self.allowed(self.run_hook(payload("dev")))
 
 
@@ -214,21 +309,30 @@ class AllowPathTests(GateHookBase):
             self.allowed(self.run_hook(payload("spec", name=name)))
         self.assertEqual(self.log_text(), "")
 
-    def test_19_no_ticket_id_allowed_and_logged(self) -> None:
-        self.allowed(self.run_hook(payload("arch", args="no id here")))
+    def test_19_no_ticket_id_allowed_and_logged_for_qa_blocked_for_arch_and_dev(self) -> None:
+        self.allowed(self.run_hook(payload("qa", args="no id here")))
         self.assertIn("no ticket id", self.log_text())
+        for skill in ("arch", "dev"):
+            reason = self.blocked(self.run_hook(payload(skill, args="no id here")))["reason"]
+            self.assertIn("owner approval", reason)
 
-    def test_19b_unset_knowledge_dir_allowed_and_logged(self) -> None:
-        self.warned(self.run_hook(payload("arch"), drop=["TOLLGATE_KNOWLEDGE"]),
+    def test_19b_unset_knowledge_dir_warns_for_qa_and_is_not_read_for_arch_and_dev(self) -> None:
+        self.warned(self.run_hook(payload("qa"), drop=["TOLLGATE_KNOWLEDGE"]),
                     "TOLLGATE_KNOWLEDGE is not set")
         self.assertIn("allow", self.log_text())
+        self.put("state", state("ROUTED"))
+        reason = self.blocked(self.run_hook(payload("arch"), drop=["TOLLGATE_KNOWLEDGE"]))["reason"]
+        self.assertIn("SPEC_APPROVED", reason)
 
-    def test_19c_missing_ticket_folder_warns_for_arch_dev_qa(self) -> None:
-        for skill in ("arch", "dev", "qa"):
-            self.warned(self.run_hook(payload(skill, args="T-777")), "T-777", "02-tickets")
+    def test_19c_missing_ticket_folder_warns_for_qa_and_blocks_arch_and_dev(self) -> None:
+        self.warned(self.run_hook(payload("qa", args="T-777")), "T-777", "02-tickets")
+        for skill in ("arch", "dev"):
+            reason = self.blocked(self.run_hook(payload(skill, args="T-777")))["reason"]
+            self.assertIn("T-777", reason)
+            self.assertIn("owner approval", reason)
 
     def test_19d_no_warning_when_there_is_no_ticket_id_or_folder_found(self) -> None:
-        self.allowed(self.run_hook(payload("arch", args="no id here")))
+        self.allowed(self.run_hook(payload("qa", args="no id here")))
         self.put("state", state("ROUTED"))
         self.blocked(self.run_hook(payload("arch")))
 
@@ -236,7 +340,8 @@ class AllowPathTests(GateHookBase):
         outside = os.path.join(self.vault, "02-tickets", "..", "secret")
         os.makedirs(outside)
         for args in ("../secret", "T-001/../../x", "a/b"):
-            self.allowed(self.run_hook(payload("arch", args=args)))
+            self.allowed(self.run_hook(payload("qa", args=args)))
+            self.blocked(self.run_hook(payload("arch", args=args)))
         self.assertIn("no ticket id", self.log_text())
 
     def test_20b_symlinked_ticket_folder_outside_vault_allowed_and_logged(self) -> None:
@@ -244,8 +349,9 @@ class AllowPathTests(GateHookBase):
         os.makedirs(outside)
         link_key = "T-002"
         os.symlink(outside, os.path.join(self.vault, "02-tickets", link_key))
-        self.warned(self.run_hook(payload("arch", args=link_key)), link_key)
+        self.warned(self.run_hook(payload("qa", args=link_key)), link_key)
         self.assertIn("no ticket id", self.log_text())
+        self.assertIn(link_key, self.blocked(self.run_hook(payload("arch", args=link_key)))["reason"])
 
     def test_20f_trailing_punctuation_does_not_skip_the_gate(self) -> None:
         self.put("state", state("ROUTED"))
@@ -266,8 +372,9 @@ class AllowPathTests(GateHookBase):
 
     def test_20d_token_without_a_folder_is_no_ticket(self) -> None:
         self.put("state", state("ROUTED"))
-        self.warned(self.run_hook(payload("arch", args="UTF-8")), "UTF-8")
+        self.warned(self.run_hook(payload("qa", args="UTF-8")), "UTF-8")
         self.assertIn("no ticket id", self.log_text())
+        self.blocked(self.run_hook(payload("arch", args="UTF-8")))
 
     def test_20e_lowercase_id_still_gated(self) -> None:
         self.put("state", state("ROUTED"))
@@ -308,6 +415,7 @@ class NestedLayoutTests(GateHookBase):
         self.nest("T")
         self.put("spec", spec_doc())
         self.put("state", state("SPEC_APPROVED"))
+        self.grant("spec")
         self.allowed(self.run_hook(payload("arch")))
 
     def test_27c_prefix_folder_case_does_not_matter(self) -> None:
@@ -323,7 +431,7 @@ class NestedLayoutTests(GateHookBase):
             handle.write("tickets: {0}\n".format(renamed))
         with open(os.path.join(renamed, KEY, "{0}-state.md".format(KEY)), "w", encoding="utf-8") as handle:
             handle.write(state("ROUTED"))
-        data = self.blocked(self.run_hook(payload("arch"), TOLLGATE_PATHS=paths_file))
+        data = self.blocked(self.run_hook(payload("qa"), TOLLGATE_PATHS=paths_file))
         self.assertIn(os.path.join(renamed, KEY), data["reason"])
 
     def test_27h_gate_log_goes_to_the_state_folder_of_the_paths_file(self) -> None:
@@ -335,13 +443,13 @@ class NestedLayoutTests(GateHookBase):
         env = {k: v for k, v in os.environ.items() if k != "TOLLGATE_STATE_DIR"}
         env.update({k: v for k, v in self.env.items() if k != "TOLLGATE_GATE_LOG"})
         env.update({"TOLLGATE_PATHS": paths_file, "HOME": self._tmp.name})
-        result = subprocess.run([HOOK], input=payload("arch"), capture_output=True, text=True,
+        result = subprocess.run([HOOK], input=payload("qa"), capture_output=True, text=True,
                                 env=env, timeout=TIMEOUT_SECONDS)
         self.blocked(result)
         log_file = os.path.join(state_dir, "gate_check.log")
         self.assertTrue(os.path.exists(log_file))
         with open(log_file, encoding="utf-8") as handle:
-            self.assertIn("block arch T-001", handle.read())
+            self.assertIn("block qa T-001", handle.read())
         self.assertFalse(os.path.exists(os.path.join(self._tmp.name, ".tollgate")))
 
     def _run_without_state(self, drop_home: bool) -> subprocess.CompletedProcess:
@@ -350,7 +458,7 @@ class NestedLayoutTests(GateHookBase):
         env = {k: v for k, v in os.environ.items() if k not in gone}
         env.update({k: v for k, v in self.env.items() if k not in gone})
         env["HOME"] = self._tmp.name
-        return subprocess.run([HOOK], input=payload("arch"), capture_output=True, text=True, env=env,
+        return subprocess.run([HOOK], input=payload("qa"), capture_output=True, text=True, env=env,
                               timeout=TIMEOUT_SECONDS)
 
     def test_27i_no_state_folder_and_no_loader_writes_no_log_and_no_tollgate_folder(self) -> None:
@@ -365,7 +473,7 @@ class NestedLayoutTests(GateHookBase):
         self.assertFalse(os.path.exists(os.path.join(self._tmp.name, ".tollgate")))
 
     def test_27g_gate_warns_when_the_path_loader_cannot_be_found(self) -> None:
-        self.warned(self.run_hook(payload("arch"), drop=["TOLLGATE_HOME"]), "TOLLGATE_HOME is not set")
+        self.warned(self.run_hook(payload("qa"), drop=["TOLLGATE_HOME"]), "TOLLGATE_HOME is not set")
 
     def test_27d_flat_folder_wins_over_nested(self) -> None:
         self.put("state", state("ROUTED"))
@@ -379,7 +487,8 @@ class NestedLayoutTests(GateHookBase):
         os.rmdir(self.ticket_dir)
         os.makedirs(os.path.join(self.vault, "02-tickets", "T"))
         os.symlink(outside, os.path.join(self.vault, "02-tickets", "T", KEY))
-        self.warned(self.run_hook(payload("arch")), KEY)
+        self.warned(self.run_hook(payload("qa")), KEY)
+        self.blocked(self.run_hook(payload("arch")))
 
 
 class FailOpenTests(GateHookBase):
@@ -455,6 +564,7 @@ class SkillToolTests(GateHookBase):
     def test_30b_model_called_gated_skill_is_allowed_when_chain_is_ready(self) -> None:
         self.put("spec", spec_doc())
         self.put("state", state("SPEC_APPROVED"))
+        self.grant("spec")
         self.allowed(self.run_hook(skill_payload("{0}-arch".format(PREFIX))))
 
     def test_30c_leading_slash_in_skill_name_is_ignored(self) -> None:
@@ -466,10 +576,12 @@ class SkillToolTests(GateHookBase):
         self.allowed(self.run_hook(skill_payload("status")))
         self.allowed(self.run_hook(skill_payload("{0}-arch".format(PREFIX), tool="Bash")))
 
-    def test_30e_override_lets_a_model_called_skill_through(self) -> None:
+    def test_30e_override_lets_a_model_called_qa_through_but_not_arch(self) -> None:
         self.put("state", state("ROUTED"))
+        self.put("gate-override", "Override: qa {0} hotfix\n".format(TODAY.isoformat()))
+        self.allowed(self.run_hook(skill_payload("{0}-qa".format(PREFIX))))
         self.put("gate-override", "Override: arch {0} hotfix\n".format(TODAY.isoformat()))
-        self.allowed(self.run_hook(skill_payload("{0}-arch".format(PREFIX))))
+        self.denied(self.run_hook(skill_payload("{0}-arch".format(PREFIX))))
 
     def test_30f_internal_error_for_a_gated_model_call_is_denied(self) -> None:
         self.put("spec", spec_doc())
@@ -486,58 +598,65 @@ class OverrideTests(GateHookBase):
         super().setUp()
         self.put("state", state("ROUTED"))
 
-    def override(self, skill: str = "arch", date: datetime.date = TODAY, reason: str = "hotfix") -> None:
+    def override(self, skill: str = "qa", date: datetime.date = TODAY, reason: str = "hotfix") -> None:
         self.put("gate-override", "Override: {0} {1} {2}\n".format(skill, date.isoformat(), reason))
 
     def test_24_valid_override_allows_and_logs(self) -> None:
         self.override()
-        self.allowed(self.run_hook(payload("arch")))
-        self.assertIn("override arch T-001", self.log_text())
+        self.allowed(self.run_hook(payload("qa")))
+        self.assertIn("override qa T-001", self.log_text())
+
+    def test_24a_override_no_longer_opens_arch_or_dev(self) -> None:
+        for skill in ("arch", "dev"):
+            self.override(skill=skill)
+            reason = self.blocked(self.run_hook(payload(skill)))["reason"]
+            self.assertIn("owner approval", reason)
+            self.assertNotIn("Override:", reason)
 
     def test_24b_wrong_skill_blocks(self) -> None:
         self.override(skill="dev")
-        self.blocked(self.run_hook(payload("arch")))
+        self.blocked(self.run_hook(payload("qa")))
 
     def test_24c_yesterday_blocks(self) -> None:
         self.override(date=YESTERDAY)
-        self.blocked(self.run_hook(payload("arch")))
+        self.blocked(self.run_hook(payload("qa")))
 
     def test_24d_no_reason_blocks(self) -> None:
-        self.put("gate-override", "Override: arch {0}\n".format(TODAY.isoformat()))
-        self.blocked(self.run_hook(payload("arch")))
-        self.put("gate-override", "Override: arch {0}   \n".format(TODAY.isoformat()))
-        self.blocked(self.run_hook(payload("arch")))
+        self.put("gate-override", "Override: qa {0}\n".format(TODAY.isoformat()))
+        self.blocked(self.run_hook(payload("qa")))
+        self.put("gate-override", "Override: qa {0}   \n".format(TODAY.isoformat()))
+        self.blocked(self.run_hook(payload("qa")))
 
 
 class OverrideHardeningTests(GateHookBase):
     def setUp(self) -> None:
         super().setUp()
         self.put("state", state("ROUTED"))
-        self.line = "Override: arch {0} hotfix".format(TODAY.isoformat())
+        self.line = "Override: qa {0} hotfix".format(TODAY.isoformat())
 
     def test_24e_override_inside_a_fence_is_ignored(self) -> None:
         self.put("gate-override", "```\n{0}\n```\n".format(self.line))
-        self.blocked(self.run_hook(payload("arch")))
+        self.blocked(self.run_hook(payload("qa")))
         self.put("gate-override", "~~~\n{0}\n```\n".format(self.line))
-        self.blocked(self.run_hook(payload("arch")))
+        self.blocked(self.run_hook(payload("qa")))
 
     def test_24f_override_after_a_closed_fence_counts(self) -> None:
         self.put("gate-override", "```\ncode\n```\n{0}\n".format(self.line))
-        self.allowed(self.run_hook(payload("arch")))
+        self.allowed(self.run_hook(payload("qa")))
 
     def test_24g_symlinked_override_is_refused_and_logged(self) -> None:
         real = os.path.join(self._tmp.name, "real-override.md")
         with open(real, "w", encoding="utf-8") as handle:
             handle.write(self.line + "\n")
         os.symlink(real, os.path.join(self.ticket_dir, "T-001-gate-override.md"))
-        self.blocked(self.run_hook(payload("arch")))
+        self.blocked(self.run_hook(payload("qa")))
         self.assertIn("override_refused", self.log_text())
 
     def test_24j_non_regular_override_is_refused_and_does_not_hang(self) -> None:
         fifo = os.path.join(self.ticket_dir, "T-001-gate-override.md")
         os.mkfifo(fifo)
         try:
-            result = self.run_hook_short(payload("arch"))
+            result = self.run_hook_short(payload("qa"))
         finally:
             os.unlink(fifo)
         self.blocked(result)
@@ -553,12 +672,12 @@ class OverrideHardeningTests(GateHookBase):
 
     def test_24h_bom_before_override_line_still_counts(self) -> None:
         self.put("gate-override", "\ufeff" + self.line + "\n")
-        self.allowed(self.run_hook(payload("arch")))
+        self.allowed(self.run_hook(payload("qa")))
 
     def test_24i_unicode_digit_date_does_not_count(self) -> None:
         wide = "".join(chr(0xFF10 + int(ch)) if ch.isdigit() else ch for ch in TODAY.isoformat())
-        self.put("gate-override", "Override: arch {0} hotfix\n".format(wide))
-        self.blocked(self.run_hook(payload("arch")))
+        self.put("gate-override", "Override: qa {0} hotfix\n".format(wide))
+        self.blocked(self.run_hook(payload("qa")))
 
 
 class UnreadableFileTests(GateHookBase):
@@ -584,6 +703,7 @@ class ConcurrencyAndLeakTests(GateHookBase):
     def test_25_reader_never_sees_a_half_written_state_file(self) -> None:
         self.put("spec", spec_doc())
         state_path = self.put("state", state("SPEC_APPROVED"))
+        self.grant("spec")
         stop = threading.Event()
 
         def writer() -> None:

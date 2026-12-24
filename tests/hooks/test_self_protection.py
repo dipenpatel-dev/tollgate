@@ -6,6 +6,8 @@ Scope: tests that the Write/Edit and Bash guards protect Tollgate's own files, a
        gate override Bash guard catches names built from pieces
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-3: the owner approval folders and the approvals scripts are protected (Write, Edit, Bash redirect,
+    lower case, link).
   - TG-5: state folder (TOLLGATE_STATE_DIR) and the whole code folder are protected; <state>/memory
     stays writable, typed or through a link. The old ~/.tollgate state folder is no longer created.
   - Created.
@@ -114,6 +116,21 @@ class WriteGuardProtectsOwnFiles(Home):
     def test_memory_folder_itself_is_denied(self) -> None:
         self.assertTrue(is_deny(self.write(os.path.join(self.state, "memory"))))
 
+    def test_owner_approval_folders_are_denied(self) -> None:
+        for base in ("/Library/Tollgate", "/var/lib/tollgate", "/library/tollgate", "/LIBRARY/TOLLGATE"):
+            for tool in ("Write", "Edit"):
+                with self.subTest(base=base, tool=tool):
+                    body = json.dumps({"tool_name": tool, "tool_input": {"file_path": base + "/approvals/TG-3-spec.json"}})
+                    self.assertTrue(is_deny(run(WRITE_GUARD, body, self.env)))
+
+    def test_link_into_the_approvals_folder_is_denied(self) -> None:
+        link = self.p("approvals-link")
+        os.symlink("/Library/Tollgate/approvals", link)
+        self.assertTrue(is_deny(self.write(os.path.join(link, "TG-3-spec.json"))))
+
+    def test_approvals_scripts_are_denied(self) -> None:
+        self.assertTrue(is_deny(self.write(os.path.join(self.repo, "scripts", "approvals", "tollgate_approve.py"))))
+
     def test_symlink_to_protected_file_is_denied(self) -> None:
         link = self.p("innocent.txt")
         os.symlink(self.p(".zshrc"), link)
@@ -163,6 +180,19 @@ class BashGuardProtectsOwnFiles(Home):
             "echo x > $TOLLGATE_STATE_DIR/config/y", "echo x > ${TOLLGATE_STATE_DIR}/gate_check.log",
             "echo x > $TOLLGATE_HOME/README.md", "touch %s/README.md" % self.repo,
             "rm -rf $TOLLGATE_STATE_DIR/memory", "ln -sfn %s/config %s/memory" % (self.state, self.state),
+        ]
+        for case in cases:
+            with self.subTest(case=case):
+                self.assertTrue(is_deny(self.bash(case)), case)
+
+    def test_redirects_into_the_approvals_folder_are_denied(self) -> None:
+        cases = [
+            "echo x > /Library/Tollgate/approvals/TG-3-spec.json",
+            "echo x >> /var/lib/tollgate/approvals/TG-3-design.json",
+            "echo x > /library/tollgate/approvals/TG-3-spec.json",
+            "cp /tmp/a /Library/Tollgate/approvals/TG-3-spec.json",
+            "tee /Library/Tollgate/config",
+            "touch %s/scripts/approvals/tollgate_approve.py" % self.repo,
         ]
         for case in cases:
             with self.subTest(case=case):

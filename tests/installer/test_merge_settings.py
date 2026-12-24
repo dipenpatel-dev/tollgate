@@ -5,6 +5,7 @@ Date:
 Scope: unit tests for installer/merge_settings.py (merge rules, backup, restore)
 Ticket: none
 ChangeLog:
+  - TG-3: the owner approval deny rules survive a merge into a user file.
   - TG-5: tests for --backup-dir (backups go to the folder, restore reads it first, then beside the file).
   - Tests for the "$$" literal escape, the two tg-search permission rules (absolute and literal), manifest
     ownership and uninstall of both, the removal of old search rules, and the old TOLLGATE_SKILL_PREFIX env.
@@ -36,6 +37,15 @@ TEMPLATE = {
 
 
 class MergeRules(unittest.TestCase):
+    def test_owner_approval_deny_rules_survive_a_merge_into_a_user_file(self) -> None:
+        template = json.load(open(os.path.join(REPO, "settings.json"), encoding="utf-8"))
+        user = {"permissions": {"deny": ["Bash(rm:*)"], "allow": ["Bash(ls:*)"]}}
+        merged = merge_settings.merge(user, template, {})
+        deny = merged["permissions"]["deny"]
+        for rule in ("Bash(rm:*)", "Bash(sudo:*)", "Edit(//Library/Tollgate/**)", "Edit(//var/lib/tollgate/**)"):
+            self.assertIn(rule, deny)
+        self.assertEqual(deny, merge_settings.merge(merged, template, {})["permissions"]["deny"])
+
     def test_user_interpreter_hook_is_not_mistaken_for_ours(self) -> None:
         user = {"hooks": {"PreToolUse": [{"hooks": [cmd("/home/me/mine.py", "python3")]}]}}
         out = merge_settings.merge(user, TEMPLATE, {})

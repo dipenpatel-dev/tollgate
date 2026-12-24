@@ -3,8 +3,10 @@
 Author: Dipen Patel (dipenpatel-dev)
 Date:
 Scope: shared list of Tollgate's own files that a model tool call must not write
-Ticket: none (Tollgate is not Jira tracked)
+Ticket: TG-3
 ChangeLog:
+  - TG-3: the owner approval folders (/Library/Tollgate and /var/lib/tollgate) are protected folders. The
+    approvals scripts folder is already covered because the whole Tollgate code folder is protected.
   - TG-5: protects the whole Tollgate code folder and the state folder (TOLLGATE_STATE_DIR), except
     the contents of <state>/memory, which stay writable. The memory folder itself stays protected,
     and the exemption is built from the resolved state folder, so relinking memory exempts nothing.
@@ -36,6 +38,7 @@ PROTECTED_EXIT = 10
 HOME_FILES = (".claude/settings.json", ".claude/credentials.sh", ".claude/tollgate-config",
               ".zshrc", ".bashrc", ".bash_profile", ".profile")
 HOME_DIRS = (".tollgate", ".claude/tollgate")
+SYSTEM_DIRS = ("/Library/Tollgate", "/var/lib/tollgate")
 REPO_FILES = ("settings.json",)
 ENV_DIR_VARS = ("TOLLGATE_STATE_DIR",)
 EXEMPT_SUBDIRS = ("memory",)
@@ -75,6 +78,8 @@ def protected_roots(env: Optional[Dict[str, str]] = None) -> List[Root]:
         roots += [(form, False) for form in _both(os.path.join(home, name))]
     for name in HOME_DIRS:
         roots += [(form, True) for form in _both(os.path.join(home, name))]
+    for name in SYSTEM_DIRS:
+        roots += [(form, True) for form in _both(name)]
     for name in ENV_FILE_VARS:
         roots += [(form, False) for form in _both(env[name])] if env.get(name) else []
     for repo in repo_dirs:

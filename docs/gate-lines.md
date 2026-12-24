@@ -4,6 +4,8 @@ This page is the single source for the exact lines that skills write and later s
 
 The gate reads one kind of line: `Status:`. It matches the dotfiles chain commands. Dated approval lines are no longer read.
 
+For `/tg-arch` and `/tg-dev` a `Status:` line is necessary but not enough. The gate also needs an owner approval record for the spec (arch) or the design (dev), which the owner writes with `sudo` and which holds the file's hash. See [approvals.md](approvals.md). A `Status:` line the model wrote does not start these two skills.
+
 ## State file
 
 Path: `$TOLLGATE_KNOWLEDGE/02-tickets/{KEY}/{KEY}-state.md`. The gate also finds `02-tickets/PREFIX/KEY/` (the prefix is the letters before the hyphen, matched without case), so a prefix folder between `02-tickets` and the key is fine.

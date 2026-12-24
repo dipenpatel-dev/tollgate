@@ -34,6 +34,9 @@ jobs:
       - name: Python unit tests
         run: python3 -m unittest discover -s tests/hooks -p 'test_*.py'
 
+      - name: Approvals script tests
+        run: bash tests/scripts/approvals/run.sh
+
       - name: Installer tests
         run: bash tests/installer/run.sh
 
