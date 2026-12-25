@@ -3,7 +3,7 @@ module_name: build_index.py
 description: Build or update the search index. Three collections: vault, tickets, references, plus optional code and standards. Incremental by file time.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.4.0
 change_log:
   1.0.0: Ported from the personal vector search. Folders come from the path loader. Embedder is injectable
          (hash, local, auto). Context generation is off unless --context is given. Reference chunks added

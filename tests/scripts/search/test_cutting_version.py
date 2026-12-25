@@ -2,7 +2,7 @@
 module_name: test_cutting_version.py
 description: TG-7 AC-06 and AC-07. The index records a cutting version; a change or a missing version rebuilds in full once.
 author: Dipen Patel (dipenpatel-dev)
-date: 2026-12-25
+date:
 version: 1.0.0
 change_log:
   1.0.0: TG-7. Initial version. Synthetic corpus, hash embedder, throwaway home. No real index or vault.

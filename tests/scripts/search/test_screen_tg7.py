@@ -2,7 +2,7 @@
 module_name: test_screen_tg7.py
 description: TG-7 AC-05 and AC-08. Search output withholds flagged passages and fails closed; eval_rag.py reads a fixed question file.
 author: Dipen Patel (dipenpatel-dev)
-date: 2026-12-25
+date:
 version: 1.0.0
 change_log:
   1.0.0: TG-7. Initial version. The patient ID is synthetic and built at run time by tests/hooks/fake_phi.py.

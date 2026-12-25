@@ -2,7 +2,7 @@
 module_name: screen.py
 description: Patient-data screen for search output. Withholds any passage with a finding, and every passage when the screen cannot load.
 author: Dipen Patel (dipenpatel-dev)
-date: 2026-12-25
+date:
 version: 1.0.0
 change_log:
   1.0.0: TG-7. Initial version. Shared by ground.py, query_index.py and reference_query.py. Uses scan_levels
