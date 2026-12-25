@@ -43,7 +43,7 @@ Token rights: `contents: read` only. {src:.github/workflows/tests-macos.yml:14}
 
 One job, shown as `test (macos-latest)`, the same check name the Mac half had before the split. {src:.github/workflows/tests-macos.yml:18} A job that runs longer than 30 minutes is cancelled. {src:.github/workflows/tests-macos.yml:20}
 
-The steps and commands are the same as in [tests](tests.md), in the same order, from `Hook shell tests` {src:.github/workflows/tests-macos.yml:32} to `Harness tests` {src:.github/workflows/tests-macos.yml:53}.
+The steps and commands are the same as in [tests](tests.md), in the same order, from `Hook shell tests` {src:.github/workflows/tests-macos.yml:32} to `PHI benchmark check against baseline` {src:.github/workflows/tests-macos.yml:58}.
 
 ## Diagram
 
