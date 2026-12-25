@@ -4,8 +4,10 @@ module_name: reference_query.py
 description: Search the reference store and print passages with source and tag. Local only, no network.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 change_log:
+  1.1.0: TG-7. Passages pass through the patient-data screen (screen.py) before they print. A flagged excerpt
+         prints as withheld with a blank heading, and every excerpt does when the screen cannot load.
   1.0.0: Initial version. Situations map to tags in references.yaml next to the paths file (empty by default).
 usage: python3 reference_query.py --situation spec_define --stakes medium --skill NAME --query "words" --top 3
   --situation  a name the calling command gives (spec_define, arch_design, dev_implement, qa_review ...).
@@ -26,6 +28,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
 import refstore  # noqa: E402
+import screen  # noqa: E402
 from core.paths import NotSetUp  # noqa: E402
 
 
@@ -70,6 +73,7 @@ def main(argv=None) -> int:
     if not results:
         print("no match")
         return 0
+    results = screen.screen_passages(results)
     for n, r in enumerate(results, 1):
         tag = ",".join(refstore.meta_to_tags(r.get("tags", ""))) or "none"
         print(f"[{n}] source: {r['file']} | {r['heading']} | tag: {tag} | score {r['score']}")

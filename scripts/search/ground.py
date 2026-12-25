@@ -4,8 +4,10 @@ module_name: ground.py
 description: Grounding lookup for a command. Prints a state line, a collections line, an optional detail line, then passages.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.1.0
+version: 1.2.0
 change_log:
+  1.2.0: TG-7. Passages pass through the patient-data screen (screen.py) before they print. A flagged
+         excerpt prints as withheld, and every excerpt does when the screen cannot load.
   1.1.0: A query argument of `-` is read from standard input (a quoted heredoc), so any character in the
          query is safe. Used by the dev and qa commands.
   1.0.0: Initial version. Read only. No network. Always exits 0 so a caller never breaks on it.
@@ -25,6 +27,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
+import screen  # noqa: E402
 
 TOP = 5
 
@@ -73,7 +76,7 @@ def main(argv=None) -> int:
     print(f"COLLECTIONS: {line}")
     if detail:
         print(f"DETAIL: {detail}")
-    for n, r in enumerate(results, 1):
+    for n, r in enumerate(screen.screen_passages(results), 1):
         print(f"[{n}] {r['file']} | {r['heading']} | {r['collection']} | {r['score']}")
         print(r["excerpt"])
         print()
