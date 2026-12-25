@@ -57,6 +57,7 @@ Steps, in order:
 | Leak scan of the repo | `bash tests/leak/run.sh scan .` {src:.github/workflows/tests.yml:44} |
 | Command file tests | `bash tests/commands/run.sh` {src:.github/workflows/tests.yml:47} |
 | Harness tests | `bash tests/harness/run.sh` {src:.github/workflows/tests.yml:50} |
+| PHI benchmark check against baseline | `python3 tests/benchmark/run_benchmark.py --check`, which fails when any benchmark case scores worse than `tests/benchmark/baseline.json` {src:.github/workflows/tests.yml:57} |
 
 The two leak steps differ by one word. With no argument, `tests/leak/run.sh` runs the unit tests in its own folder. {src:tests/leak/run.sh:10} With `scan` as the first argument, it hands the rest of the arguments to `scan_leaks.py`, so the scan step checks the whole checkout. {src:tests/leak/run.sh:6} {src:tests/leak/run.sh:8}
 

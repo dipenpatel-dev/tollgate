@@ -51,3 +51,7 @@ jobs:
 
       - name: Harness tests
         run: bash tests/harness/run.sh
+
+      - name: PHI benchmark check against baseline
+        # Fails if any case scores worse than tests/benchmark/baseline.json.
+        run: python3 tests/benchmark/run_benchmark.py --check

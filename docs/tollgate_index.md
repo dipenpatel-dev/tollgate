@@ -2,7 +2,7 @@
 doc_type: repo_index
 repo: tollgate
 status: ACTIVE
-last_updated: 2026-11-21
+last_updated: 2026-12-24
 tags: []
 links: []
 ---
@@ -194,6 +194,15 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [scripts/sync/vault_write_scan.py](scripts/sync/vault_write_scan.md) - A shared helper for the scripts that copy conversation transcripts and meeting notes into the vault.
 - [scripts/validation/validate_state_files.py](scripts/validation/validate_state_files.md) - A small command-line checker for ticket state files.
 - [settings.json](settings.md) - `settings.json` in the repo root is a template, not the live file.
+- [tests/benchmark/bench_core.py](tests/benchmark/bench_core.md) - The engine of the PHI benchmark: it sends each case to the real PHI hook scripts in Claude Code's payload shapes, sorts what the hooks did (blocked, asked, flagged, passed, error) and turns that into credit.
+- [tests/benchmark/bench_values.py](tests/benchmark/bench_values.md) - Supplies the benchmark's invented people: `person(n)` returns the same fake identity every run, built from reserved or invalid ranges, plus address and label join helpers.
+- [tests/benchmark/cases_ab.py](tests/benchmark/cases_ab.md) - The first 16 benchmark records: family A with plainly labeled identifiers and family B with identifiers inside HL7, FHIR, DICOM, pandas, Databricks and X12 shapes.
+- [tests/benchmark/cases_cd.py](tests/benchmark/cases_cd.md) - Fourteen benchmark records: family C with unlabeled identifiers and combinations that single out one person, and family D with email, IP address, card, VIN, device serial and URL identifiers.
+- [tests/benchmark/cases_ef.py](tests/benchmark/cases_ef.md) - Benchmark family E (6 sloppy agent routes that should be blocked) and family F (14 clean look alike records that must pass).
+- [tests/benchmark/cases_g.py](tests/benchmark/cases_g.md) - Benchmark family G: 10 clinical document records (C-CDA, FHIR, HL7 v2, notes, a chat prompt) with identifiers in free text, including 2 clean templates.
+- [tests/benchmark/check_source_clean.py](tests/benchmark/check_source_clean.md) - A command line check that runs the real PHI detector over the `.py`, `.md` and `.json` files in the benchmark folder and exits 1 on any finding.
+- [tests/benchmark/run_benchmark.py](tests/benchmark/run_benchmark.md) - The PHI benchmark runner: it scores every case, computes the net score (recall times one minus the false alarm rate), writes the scorecard, and with `--check` fails if any case is worse than `baseline.json`.
+- [tests/benchmark/test_benchmark.py](tests/benchmark/test_benchmark.md) - Unit tests for the PHI benchmark itself: case list shape, repeatable builds, reserved range fake values, scoring credit rules and the check for PHI shaped text in the folder.
 - [tests/commands/run.sh](tests/commands/run.md) - The launcher for the command file tests.
 - [tests/commands/test_commands.py](tests/commands/test_commands.md) - Rule checks on the command files in `commands/`.
 - [tests/e2e/check_gate.py](tests/e2e/check_gate.md) - This script is the assertion half of the live gate test.
