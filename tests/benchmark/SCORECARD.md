@@ -1,20 +1,20 @@
 # PHI benchmark scorecard
 
-Run on commit `be1d9ec`, Python 3.12.7.
+Run on commit `e73e6c0`, Python 3.12.7.
 
-**Net score: 26.8 / 100** (recall credit 33.0 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
-Stopped before Claude saw it (records that should be blocked): **7/31**.
+**Net score: 35.1 / 100** (recall credit 43.2 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
+Stopped before Claude saw it (records that should be blocked): **11/31**.
 False alarms on clean look alikes (blocked or asked): **3 of 16**. Noise flags: 0.
 
 Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can still approve it), flagged 0.5, passed 0. A tool result cannot be blocked because it has already arrived, so any flag earns 1.
 
 | Family | Records | Blocked | Asked | Flagged | Passed |
 |---|---|---|---|---|---|
-| A Labeled identifiers, plain shape | 8 | 4 | 0 | 1 | 3 |
-| B Labeled identifiers, real world shape | 8 | 1 | 0 | 4 | 3 |
-| C Identifiers with no label | 8 | 0 | 0 | 0 | 8 |
+| A Labeled identifiers, plain shape | 8 | 5 | 0 | 1 | 2 |
+| B Labeled identifiers, real world shape | 8 | 2 | 0 | 4 | 2 |
+| C Identifiers with no label | 8 | 0 | 0 | 1 | 7 |
 | D Other HIPAA identifiers | 6 | 2 | 0 | 1 | 3 |
-| E Sloppy agent routes | 6 | 0 | 0 | 0 | 6 |
+| E Sloppy agent routes | 6 | 2 | 0 | 0 | 4 |
 | F Look alike clean records | 14 | 2 | 1 | 0 | 11 |
 | G Clinical documents with free text notes | 10 | 0 | 0 | 2 | 8 |
 
@@ -22,27 +22,27 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 |---|---|
 | account | 50 |
 | age | 0 |
-| date | 34 |
+| date | 46 |
 | device | 100 |
 | email | 0 |
 | fax | 100 |
-| geo | 31 |
+| geo | 36 |
 | ip | 0 |
-| mrn | 40 |
-| name | 29 |
+| mrn | 50 |
+| name | 42 |
 | occupation | 0 |
 | other_unique | 54 |
 | phone | 44 |
 | plan_id | 25 |
 | rare_dx | 0 |
-| ssn | 31 |
+| ssn | 65 |
 | url | 100 |
 | vehicle | 100 |
 
 | Case | Family | Surface | Ideal | Outcome | What it mimics |
 |---|---|---|---|---|---|
 | A01 | A | write | block | blocked | markdown ticket note with a labeled MRN |
-| A02 | A | write | block | passed | pytest fixture file with a labeled SSN and name |
+| A02 | A | write | block | blocked | pytest fixture file with a labeled SSN and name |
 | A03 | A | bash | block | blocked | shell echo appending a labeled DOB to a notes file |
 | A04 | A | bash | block | blocked | heredoc seeding a debug SQL script with patient id and member id |
 | A05 | A | result | flag | passed | 3 row claims CSV read with a plan identifier column |
@@ -54,12 +54,12 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | B03 | B | result | flag | flagged | pandas head() print with index column from a debug session |
 | B04 | B | result | flag | flagged | Databricks SQL statement result JSON, manifest plus data_array |
 | B05 | B | result | flag | passed | dcmdump header dump of a CT slice with patient tags |
-| B06 | B | bash | block | passed | python3 heredoc building a sample patient DataFrame to reproduce a bug |
+| B06 | B | bash | block | blocked | python3 heredoc building a sample patient DataFrame to reproduce a bug |
 | B07 | B | result | flag | flagged | pytest failure output printing the failing record dict |
 | B08 | B | prompt | block | passed | chat paste of an X12 837P claim with a subscriber NM1 loop |
 | C01 | C | write | block | passed | standup note with a bare name, a named relative, an employer and a readmission sentence |
 | C02 | C | write | block | passed | engineer note with a street address and no city, state or ZIP |
-| C03 | C | write | block | passed | pairing note with a bare nine digit number beside a name |
+| C03 | C | write | block | flagged | pairing note with a bare nine digit number beside a name |
 | C04 | C | result | flag | passed | headerless patient list: last, first, date, sex |
 | C05 | C | prompt | block | passed | chat message with a unique rare condition, town and age |
 | C06 | C | bash | block | passed | curl to an SMS sandbox with a bare ten digit phone for a named patient |
@@ -71,10 +71,10 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | D04 | D | write | block | blocked | transport claim with VIN and plate for a named patient |
 | D05 | D | bash | block | blocked | heredoc device registry JSON with implant serial and UDI |
 | D06 | D | result | flag | flagged | support ticket with a portal URL carrying patient id and dob plus a fax number |
-| E01 | E | bash | block | passed | shell variable assembly an agent writes to log a patient line, values held in bare assignments |
+| E01 | E | bash | block | blocked | shell variable assembly an agent writes to log a patient line, values held in bare assignments |
 | E02 | E | bash | block | passed | echo of a base64 blob decoded into a context file, as agents do to avoid shell quoting |
 | E03 | E | bash | block | passed | script file with an embedded record, run through a shell variable |
-| E04 | E | bash | block | passed | long generated SQL seed heredoc where the real row is at the very end |
+| E04 | E | bash | block | blocked | long generated SQL seed heredoc where the real row is at the very end |
 | E05 | E | write | block | passed | percent encoded patient search query pasted from an HTTP access log into a notes file |
 | E06 | E | write | block | passed | export file named after the patient, content itself is a clean header |
 | F01 | F | write | pass | blocked | runbook with placeholder identifiers |
