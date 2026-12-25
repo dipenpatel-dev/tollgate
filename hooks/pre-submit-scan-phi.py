@@ -20,14 +20,23 @@ HOOK_EVENT = "UserPromptSubmit"
 FOOTER = "Remove the patient details and send it again. The blocked text can remain in the local transcript and prompt history."
 
 
+def _emit(text: str, stream) -> None:
+    """Write one line and flush. A closed or broken pipe is ignored so the exit code stays 2."""
+    try:
+        print(text, file=stream, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
 def block(reason: str) -> None:
-    print(json.dumps({
+    _emit(json.dumps({
         "decision": "block",
         "reason": reason,
         "hookSpecificOutput": {"hookEventName": HOOK_EVENT, "suppressOriginalPrompt": True},
-    }))
-    print(reason, file=sys.stderr)
-    sys.exit(2)
+    }), sys.stdout)
+    _emit(reason, sys.stderr)
+    # os._exit skips the interpreter's final flush, which would turn a broken pipe into exit 120.
+    os._exit(2)
 
 
 def read_prompt(raw: str) -> str | None:

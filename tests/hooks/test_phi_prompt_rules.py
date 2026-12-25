@@ -4,6 +4,7 @@ Date:
 Scope: tests for the two prompt rules in the shared PHI scan: pt shorthand name and only case phrase
 Ticket: TG-8
 ChangeLog:
+  - Review fix: a font size with three spaces before pt stays quiet.
   - Created. Every value is joined from parts at run time, so no PHI shaped literal sits in this file.
 
 Run: python3 -m unittest discover -s tests/hooks -p 'test_*.py'
@@ -71,6 +72,7 @@ class ShorthandLookAlikes(unittest.TestCase):
         cases = {
             "font size": f"12 {PT} Times New Roman",
             "font size two spaces": f"12  {PT} Times New Roman",
+            "font size three spaces": f"12   {PT} Times New Roman",
             "glued font size": f"10{PT} Helvetica Neue Bold",
             "locale": f"{PT}-BR",
             "lowercase name": f"{PT} {fake_phi.FAKE_FIRST_NAME.lower()} {fake_phi.FAKE_LAST_NAME.lower()}",

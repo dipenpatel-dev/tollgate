@@ -379,9 +379,10 @@ NAME_RULES = [re.compile(_NAME_LABEL), re.compile(_BARE_LABEL_VALUE)]
 LOOSE_NAME_RULE = re.compile(_LOOSE_NAME_LABEL)
 TITLE_NAME_RULE = re.compile(_TITLE_NAME)
 
-# Nurse shorthand: pt or Pt, then a first and last name, no colon. The three lookbehinds skip a
-# letter, digit or path character before pt, and a number before it (12 pt Times New Roman).
-_SHORTHAND_NAME = (r"(?<![A-Za-z0-9_.\-/])(?<!\d\s)(?<!\d\s\s)[Pp]t\s" + _repeat(1, SPACE_RUN_MAX)
+# Nurse shorthand: pt or Pt, then a first and last name, no colon. The lookbehinds skip a
+# letter, digit or path character before pt, and a number one to three spaces before it
+# (12 pt Times New Roman).
+_SHORTHAND_NAME = (r"(?<![A-Za-z0-9_.\-/])(?<!\d\s)(?<!\d\s\s)(?<!\d\s\s\s)[Pp]t\s" + _repeat(1, SPACE_RUN_MAX)
                    + r"(?P<value>" + _NAME_VALUE + r")")
 SHORTHAND_NAME_RULE = re.compile(_SHORTHAND_NAME)
 

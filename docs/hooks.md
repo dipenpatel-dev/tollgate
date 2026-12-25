@@ -153,7 +153,7 @@ flowchart TD
 
 **Off switch:** remove the `pre-submit-scan-phi.py` entry from `~/.claude/settings.json`, outside the session if the hook is blocking every prompt. Re-running `install.sh` puts it back.
 
-**Known false alarm:** `pt` followed by two capitalized words that are not a name, such as a language name, asks and so blocks. Reword the prompt (for example write the locale code) and send it again.
+**Known false alarms:** `pt` followed by two capitalized words that are not a name, such as a language name or a place, asks and so blocks. Reword the prompt (for example write the locale code) and send it again. The only case phrase also fires on some engineering wording that uses a place word, such as "the only case in this region of the parser" or "the only patient in the clinic dimension"; reword it (for example "the one case in this part of the parser").
 
 **Limits:**
 - The blocked text can remain in the local transcript and prompt history. The hook stops Claude from processing it; it does not erase it.
