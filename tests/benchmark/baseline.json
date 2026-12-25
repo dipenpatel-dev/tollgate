@@ -1,5 +1,5 @@
 {
-  "net_score": 40.6,
+  "net_score": 50.0,
   "outcomes": {
     "A01": "blocked",
     "A02": "blocked",
@@ -37,12 +37,12 @@
     "E04": "blocked",
     "E05": "passed",
     "E06": "passed",
-    "F01": "blocked",
+    "F01": "passed",
     "F02": "passed",
     "F03": "passed",
     "F04": "passed",
-    "F05": "asked",
-    "F06": "blocked",
+    "F05": "passed",
+    "F06": "flagged",
     "F07": "passed",
     "F08": "passed",
     "F09": "passed",

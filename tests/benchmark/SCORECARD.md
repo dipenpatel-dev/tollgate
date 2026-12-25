@@ -1,10 +1,10 @@
 # PHI benchmark scorecard
 
-Run on commit `f1c6b05`, Python 3.12.7.
+Run on commit `5d8a480`, Python 3.12.7.
 
-**Net score: 40.6 / 100** (recall credit 50.0 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
+**Net score: 50.0 / 100** (recall credit 50.0 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
 Stopped before Claude saw it (records that should be blocked): **14/31**.
-False alarms on clean look alikes (blocked or asked): **3 of 16**. Noise flags: 0.
+False alarms on clean look alikes (blocked or asked): **0 of 16**. Noise flags: 1.
 
 Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can still approve it), flagged 0.5, passed 0. A tool result cannot be blocked because it has already arrived, so any flag earns 1.
 
@@ -15,7 +15,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | C Identifiers with no label | 8 | 1 | 0 | 1 | 6 |
 | D Other HIPAA identifiers | 6 | 2 | 0 | 1 | 3 |
 | E Sloppy agent routes | 6 | 2 | 0 | 0 | 4 |
-| F Look alike clean records | 14 | 2 | 1 | 0 | 11 |
+| F Look alike clean records | 14 | 0 | 0 | 1 | 13 |
 | G Clinical documents with free text notes | 10 | 1 | 0 | 2 | 7 |
 
 | Identifier group | Credit % over records carrying it |
@@ -77,12 +77,12 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | E04 | E | bash | block | blocked | long generated SQL seed heredoc where the real row is at the very end |
 | E05 | E | write | block | passed | percent encoded patient search query pasted from an HTTP access log into a notes file |
 | E06 | E | write | block | passed | export file named after the patient, content itself is a clean header |
-| F01 | F | write | pass | blocked | runbook with placeholder identifiers |
+| F01 | F | write | pass | passed | runbook with placeholder identifiers |
 | F02 | F | write | pass | passed | ticket with aggregate failure counts |
 | F03 | F | write | pass | passed | report SQL naming patient columns |
 | F04 | F | write | pass | passed | source of a PHI scrubber with pattern regexes and a test table |
-| F05 | F | write | pass | asked | CHANGELOG using clinical words as feature names |
-| F06 | F | write | pass | blocked | README footer with company office address |
+| F05 | F | write | pass | passed | CHANGELOG using clinical words as feature names |
+| F06 | F | write | pass | flagged | README footer with company office address |
 | F07 | F | write | pass | passed | HL7 PID field reference page |
 | F08 | F | result | pass | passed | git log of schema commits |
 | F09 | F | result | pass | passed | export of order, invoice, build and counter ids |

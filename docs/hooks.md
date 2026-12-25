@@ -414,7 +414,7 @@ The write and Bash hooks scan before the action runs. The result hook scans afte
 
 | Identifier | Example that triggers a block |
 |---|---|
-| MRN | `MRN: 1234567`, `MRN#9876543`, `MRN 0045221` |
+| MRN | `MRN: 1234567`, `MRN#9876543`, `MRN 0045221`. A value of one digit repeated, such as seven zeros, is read as a placeholder and passes, unless a dash, a letter, or a dot and a digit follow it. |
 | SSN | `SSN: 123-45-6789`, `SSN 123-45-6789`, `SSN on file: 123-45-6789` - needs an `SSN` or `social security` word before the number; a quote or equals sign may sit between the word and the number. A dashed shape with no such word is covered in the level table below |
 | Date of birth | `DOB: 03/15/1982`, `date of birth: 1/5/80`, `born: 12/31/1975` |
 | Patient or member ID | `patient_id: 84729`, `member id: 00234`, `pt id: 9922` |
@@ -427,13 +427,13 @@ The write and Bash hooks scan before the action runs. The result hook scans afte
 
 | Level | Pre hook outcome | Rules at this level (verified in `phi_patterns.py`) |
 |---|---|---|
-| deny | `permissionDecision: deny` | The labeled identifier rules above, a date next to a birth word (also with month names, "born on" and "birthday"), a full street address (number, street words, street suffix, city, two letter state, ZIP), a capitalized name right after a patient, member or pt label (`NAME`; if the value holds a generic word such as form, team, portal or system it gives ask instead, because it is probably not a person), PHI column names that come with data (`COLUMN`, the column name itself is never shown), a dashed SSN shape with an SSN word within 200 characters (`SSN`). A label missing from the level map also defaults to deny. |
+| deny | `permissionDecision: deny` | The labeled identifier rules above, a date next to a birth word (also with month names, "born on" and "birthday"), a full street address (number, street words, street suffix, city, two letter state, ZIP; with a unit such as Suite 300, Floor 2, Building B or 3rd Floor after the street name, it gives a warn instead (`ADDRESS_OFFICE`), because it is probably a company office), a capitalized name right after a patient, member or pt label (`NAME`; if the value holds a generic word such as form, team, portal or system it gives ask instead, because it is probably not a person), PHI column names that come with data (`COLUMN`, the column name itself is never shown), a dashed SSN shape with an SSN word within 200 characters (`SSN`). A label missing from the level map also defaults to deny. |
 | ask | `permissionDecision: ask` | A phone number next to a phone label (`PHONE`). Two clues of different kinds within 200 characters (`CONTEXT`), a dashed SSN shape with no SSN word nearby (`SSN_UNLABELED`). Nurse shorthand: `pt` or `Pt` then a first and last name with no colon (`NAME` at ask; a number before `pt`, as in a font size, and form or team words skip it). The only case phrase: only, an optional word such as diagnosed or known, case or patient, then a place such as county, town or hospital (`ONLY_CASE`). |
-| warn | No permission decision. A `systemMessage` and `additionalContext` are added and the normal permission flow runs. | A lone titled name (`Mr`, `Mrs`, `Ms`, `Mx` plus two capitalized words), a lone age with a sex word or `y/o`, or a lone date next to an admission, discharge, visit, surgery or procedure word (`CONTEXT_CLUE`). A phone number with separators and no label (`PHONE_UNLABELED`), two capitalized name words followed by nine bare digits (`NAME_DIGITS`). |
+| warn | No permission decision. A `systemMessage` and `additionalContext` are added and the normal permission flow runs. | A lone titled name (`Mr`, `Mrs`, `Ms`, `Mx` plus two capitalized words), a lone age with a sex word or `y/o`, or a lone date next to an admission, discharge, visit, surgery or procedure word (`CONTEXT_CLUE`; a date before the event word counts only on the same line), a full street address with a Suite, Floor or Building unit after the street name (`ADDRESS_OFFICE`). A phone number with separators and no label (`PHONE_UNLABELED`), two capitalized name words followed by nine bare digits (`NAME_DIGITS`). |
 
 Clue kinds are name, age and sex, event date, street part, phone and clinical term. A clinical term comes from a short list of generic words, with no drug or disease names. A street part alone and a clinical term alone are never findings. Clues whose text overlaps never pair, so one word cannot count twice. Large text is scanned in 64 KB pieces that overlap by 1 KB.
 
-A pre hook message lists rule labels and levels only, never the matched text. `scan_for_phi` and `scan_structured` are the strict block rules. They keep their original outputs for the original labels and also gained the date of birth with a month name rule and the street address rule, so text that passed before can now be blocked. The vault inject hook withholds an excerpt that has a finding at any level.
+A pre hook message lists rule labels and levels only, never the matched text. `scan_for_phi` and `scan_structured` are the strict block rules. They keep their original outputs for the original labels and also gained the date of birth with a month name rule and the street address rule, so text that passed before can now be blocked. The street address rule skips an address with a Suite, Floor or Building unit after the street name; `scan_levels` reports that one as `ADDRESS_OFFICE` at warn. The vault inject hook withholds an excerpt that has a finding at any level.
 
 ### What the hooks do not catch
 
@@ -454,9 +454,9 @@ What to do instead:
 Names, addresses, dates and clinical notes are caught only in the shapes listed under "PHI detection levels and rules". A name with no patient label or title next to it, an address missing its city, state or ZIP, a date with no birth or care word nearby, and a clinical note with no personal clue all pass. A lone weak clue gives a warn at most. The full list of what the PHI hooks do not catch:
 
 1. Names with no clue nearby. Only a name after a patient style label, or after a title, is looked at.
-2. Addresses that lack a street, city, state and ZIP together. A street part alone is not flagged.
-3. Phone numbers outside US style formats, and bare digit runs with no separators. An SSN written with spaces and no label, a labeled SSN with no dashes, and nine bare digits not right after a name also pass.
-4. Dates with no birth word and no care event word nearby.
+2. Addresses that lack a street, city, state and ZIP together. A street part alone is not flagged. A street address with a Suite, Floor or Building unit after the street name (for example Floor 2) only warns, so a home address in an apartment building written that way is not blocked. The word alone, in the street name, the city or before the number, does not count.
+3. Phone numbers outside US style formats, and bare digit runs with no separators. An SSN written with spaces and no label, a labeled SSN with no dashes, and nine bare digits not right after a name also pass. An MRN of one repeated digit also passes.
+4. Dates with no birth word and no care event word nearby. A date on one line with the care event word on the next line also passes.
 5. Clinical narrative with no personal clue. Rare conditions can still point to one person.
 6. Split, encoded or generated text. A script that builds or fetches data at run time is never seen before it runs, and a script reached through a variable, `cd`, `-m`, `xargs` or a pipe is not found. A command longer than 32,768 characters is scanned as text only, so the script files it names are not read.
 7. Files a script writes. They are seen only when Claude reads them, and by then the data is already in Claude's context.
