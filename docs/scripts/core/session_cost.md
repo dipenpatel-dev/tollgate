@@ -39,7 +39,7 @@ links: []
 
 **Used by.**
 - Product code (command files that tell the model to run it): the start command runs it with `--mode start` {src:commands/tg-start.md:174}; the close command runs it with `--mode=close` {src:commands/tg-close.md:67}, reads its stdout {src:commands/tg-close.md:71} and puts it in the session log text {src:commands/tg-close.md:88}. No Python file imports it.
-- Tests: {src:tests/scripts/core/test_bootstrap.py:177} {src:tests/scripts/core/test_bootstrap.py:192} {src:tests/scripts/core/test_bootstrap.py:200} {src:tests/scripts/core/test_paths.py:227} {src:tests/commands/test_commands.py:410}.
+- Tests: {src:tests/scripts/core/test_bootstrap.py:177} {src:tests/scripts/core/test_bootstrap.py:192} {src:tests/scripts/core/test_bootstrap.py:200} {src:tests/scripts/core/test_paths.py:227} {src:tests/commands/test_commands.py:479}.
 
 ## Behavior
 
@@ -116,5 +116,5 @@ flowchart TD
 - Unset vault test: close with no `TOLLGATE_KNOWLEDGE` exits non-zero with `not set up` {src:tests/scripts/core/test_bootstrap.py:188-195}.
 - Unknown session folder tests: start mode skips with exit 0; close mode still fails. See [test_bootstrap](../../tests/scripts/core/test_bootstrap.md).
 - Slug test: `/a.b/c_d e` gives `-a-b-c-d-e` {src:tests/scripts/core/test_paths.py:226-228}.
-- Command file test only checks that the close command names the script path {src:tests/commands/test_commands.py:410}.
+- Command file test only checks that the close command names the script path {src:tests/commands/test_commands.py:479}.
 - Not covered: the `start` happy path, a repeated close, the multiple-recent-sessions warning, the no-assistant-entries warning, the zero-price guard and a corrupt ledger. No test depends on a machine path or on a Python version beyond 3.7 (`datetime.fromisoformat`, f-strings).

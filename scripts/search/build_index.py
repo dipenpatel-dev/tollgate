@@ -3,7 +3,7 @@ module_name: build_index.py
 description: Build or update the search index. Three collections: vault, tickets, references, plus optional code and standards. Incremental by file time.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.4.0
 change_log:
   1.0.0: Ported from the personal vector search. Folders come from the path loader. Embedder is injectable
          (hash, local, auto). Context generation is off unless --context is given. Reference chunks added
@@ -16,6 +16,13 @@ change_log:
   1.3.0: TG-1. A file in the references folder that reference_add.py added (with or without tags) is skipped by the build,
          and its untagged build chunks are removed, so a passage is never stored twice. Edits to such a file
          reach the index when it is added again. reference_key() gives the key both scripts use for it.
+  1.4.0: TG-7. The index records config.CUTTING_VERSION in embedder.json. A build over an index whose recorded
+         version differs or is missing prints why and rebuilds in full, and re-cuts files added with
+         reference_add.py from inside the references folder, tags kept. Files added from outside it are counted
+         and the add command is printed. The version is written last, so a build that stops early leaves it
+         unrecorded and the next build rebuilds in full again.
+         Idempotency: overwrite with a named guard (recorded cutting_version == CUTTING_VERSION). When equal,
+         the build is incremental as before and an unchanged rerun re-cuts nothing.
 usage: python3 build_index.py [--full] [--source vault|tickets|references|code|standards] [--embedder hash|local|auto] [--context]
   --full      Re-embed everything (drops build chunks, keeps chunks added with reference_add.py)
   --source    Limit to one collection (default: all)
@@ -42,6 +49,7 @@ from dataclasses import dataclass, field
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
 import embedder as embedder_mod  # noqa: E402
+import refstore  # noqa: E402
 from core.paths import NotSetUp, get_path  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -451,6 +459,85 @@ def _run_context_pass(records: list[FileRecord]) -> int:
     return calls
 
 
+# ── Cutting version ───────────────────────────────────────────────────────────
+
+ADD_STATE_FILE = "add_state.json"
+
+
+def stale_cut_reason(root: pathlib.Path, only: str | None) -> str | None:
+    """Why the index must be re-cut in full, or None. A fresh index (no marker) and a one-collection build never are."""
+    if only or not (root / embedder_mod.EMBEDDER_FILE).is_file():
+        return None
+    recorded = embedder_mod.read_cutting_version(root)
+    if recorded == config.CUTTING_VERSION:
+        return None
+    shown = "none" if recorded is None else recorded
+    return f"cutting rules changed (recorded {shown}, now {config.CUTTING_VERSION})"
+
+
+def reference_path(key: str) -> pathlib.Path | None:
+    """The file inside the references folder whose key is `key`, or None when no such file exists there."""
+    for collection, root, prefix in source_roots():
+        if collection != "references":
+            continue
+        rel = key[len(prefix) + 1:] if prefix and key.startswith(prefix + "/") else key
+        candidate = root / rel
+        if candidate.is_file() and reference_key(candidate) == key:
+            return candidate
+    return None
+
+
+def _added_files(col) -> dict[str, str]:
+    """{file key: tags} for chunks added with reference_add.py. Tags come from the first chunk of each file."""
+    got = col.get(where={"origin": "add"}, include=["metadatas"])
+    found: dict[str, str] = {}
+    for meta in got["metadatas"]:
+        key = (meta or {}).get("file")
+        if key and key not in found:
+            found[key] = meta.get("tags") or ""
+    return found
+
+
+def _report_unrecut(errors: int, outside_tags: set[str], outside: int) -> None:
+    if errors:
+        print(f"search index: {errors} imported reference files could not be read and keep their old cut.",
+              file=sys.stderr)
+    if outside:
+        tag_opts = "".join(f" --tag {t}" for t in sorted(outside_tags))
+        print(f"search index: {outside} imported reference files were added from outside the references folder "
+              f"and keep their old cut. Add them again: tg-search add <folder>{tag_opts}", file=sys.stderr)
+
+
+def recut_added_references(col, emb) -> dict[str, int]:
+    """Re-cut every file added with reference_add.py that lives inside the references folder, keeping its tags."""
+    state_file = config.collection_dir("references") / ADD_STATE_FILE
+    state = load_state(state_file)
+    groups: dict[str, list[FileRecord]] = {}
+    recut, errors, outside, outside_tags = 0, 0, 0, set()
+    for key, tags in _added_files(col).items():
+        path = reference_path(key)
+        if path is None:
+            outside += 1
+            outside_tags.update(refstore.meta_to_tags(tags))
+            continue
+        try:
+            chunks, text = read_chunks(path, key, "references")
+        except Exception as exc:
+            logger.error("Failed to re-cut %s: %s", key, exc)
+            errors += 1
+            continue
+        recut += 1
+        if not chunks:
+            _delete_file(col, key, "add")
+            continue
+        record = FileRecord(path, key, "references", str(path.stat().st_mtime), text, chunks)
+        groups.setdefault(tags, []).append(record)
+    for tags, records in groups.items():
+        embed_records(records, col, emb, state, state_file, origin="add", tags=tags)
+    _report_unrecut(errors, outside_tags, outside)
+    return {"recut_files": recut, "recut_errors": errors, "recut_outside": outside}
+
+
 # ── Orchestration ─────────────────────────────────────────────────────────────
 
 def build(only: str | None = None, full: bool = False, embedder_name: str | None = None,
@@ -459,8 +546,13 @@ def build(only: str | None = None, full: bool = False, embedder_name: str | None
     root = config.index_root()
     root.mkdir(parents=True, exist_ok=True)
     emb = emb or embedder_mod.get_embedder(embedder_name)
+    # An automatic rebuild still refuses a mixed-embedder index. Only an explicit --full switches models.
     if not full or only:
         embedder_mod.check_marker(root, emb)
+    reason = stale_cut_reason(root, only)
+    if reason:
+        print(f"search index: {reason}; rebuilding in full", file=sys.stderr)
+        full = True
     active = active_collections()
     if only and only not in active:
         raise ValueError(f"{only} is off: set its folder first (the {'repos' if only == 'code' else only} path)")
@@ -544,11 +636,18 @@ def build(only: str | None = None, full: bool = False, embedder_name: str | None
         col, state, state_file = registry[name]
         if group:
             total += embed_records(group, col, emb, state, state_file)
+    recut = {"recut_files": 0, "recut_errors": 0, "recut_outside": 0}
+    if reason and "references" in registry:
+        recut = recut_added_references(registry["references"][0], emb)
+    if not only:
+        # Last step: a build that stops before here leaves the version unrecorded, so the next one rebuilds in full.
+        embedder_mod.write_cutting_version(root, config.CUTTING_VERSION)
     return {
         "files_indexed": len(records), "files_skipped": skipped, "chunks_added": total,
         "orphans_deleted": orphans, "context_calls": context_calls, "errors": errors,
         "seconds": round(time.time() - started, 1), "embedder": emb.name,
         "counts": {n: registry[n][0].count() for n in names},
+        "full_rebuild_reason": reason, **recut,
     }
 
 

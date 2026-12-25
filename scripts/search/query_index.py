@@ -4,11 +4,13 @@ module_name: query_index.py
 description: Query the search index and print relevant chunks as JSON. Prints `not set up` (exit 2) when there is no index.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.2.0
 change_log:
   1.0.0: Ported from the personal vector search. Delegates to router.query_all. Adds --situation and --embedder.
   1.1.0: The query can come from standard input (`--stdin`, or `-` as the query), so a prompt never shows in the
          process list and may start with dashes. The index folder comes from the path loader (there is no --index).
+  1.2.0: TG-7. Results pass through the patient-data screen (screen.py) before they print. A flagged excerpt
+         prints as withheld with a blank heading, and every excerpt does when the screen cannot load.
 usage: python3 query_index.py "your query" [--top 5] [--min-score 0.3] [--intent teach] [--situation spec_define]
        printf '%s' "$PROMPT" | python3 query_index.py --stdin [--top 3]
 output: JSON array of {file, heading, excerpt, score, tier, tier_label, collection}
@@ -23,6 +25,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
+import screen  # noqa: E402
 from core.paths import NotSetUp  # noqa: E402
 
 
@@ -69,6 +72,7 @@ def main(argv=None) -> int:
 
     output = [{k: r[k] for k in ("file", "heading", "excerpt", "score", "tier", "tier_label", "collection")}
               for r in results if r.get("score", 0) >= floor]
+    output = screen.screen_passages(output)
     print(json.dumps(output, indent=2))
     return 0
 

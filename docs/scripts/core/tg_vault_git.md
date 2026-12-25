@@ -41,7 +41,7 @@ links: []
 **Used by.** Searched 2026-11-19 across the whole repo except `.git`, `docs/`, virtual environments and caches, for `tg_vault_git`.
 - Product code: three command files tell the model to run it: `commands/tg-close.md` {src:commands/tg-close.md:272}, `commands/tg-dev.md` {src:commands/tg-dev.md:468} and again {src:commands/tg-dev.md:523}, and `commands/tg-qa.md` {src:commands/tg-qa.md:691}.
 - The installer `install.sh` does not call it. It names only the `vault_git` setting and reimplements the lookup in shell {src:install.sh:956}.
-- Tests: `tests/scripts/core/test_vault_git.py` {src:tests/scripts/core/test_vault_git.py:23}, `tests/installer/test_vault_git.sh` {src:tests/installer/test_vault_git.sh:88} and `tests/commands/test_commands.py` {src:tests/commands/test_commands.py:437}.
+- Tests: `tests/scripts/core/test_vault_git.py` {src:tests/scripts/core/test_vault_git.py:23}, `tests/installer/test_vault_git.sh` {src:tests/installer/test_vault_git.sh:88} and `tests/commands/test_commands.py` {src:tests/commands/test_commands.py:506}.
 
 ## Behavior
 

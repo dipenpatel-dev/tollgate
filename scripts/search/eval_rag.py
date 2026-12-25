@@ -4,10 +4,13 @@ module_name: eval_rag.py
 description: Measure search quality against a file of known questions. Run before and after index changes.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 change_log:
   1.0.0: Ported from the personal eval. The question list is a file you give (the original list was tied to one vault). Retrieval is injectable. Hit@1, hit@N, reciprocal rank, critical misses.
-usage: python3 eval_rag.py --golden QUESTIONS.json [--top-k 3] [--min-hit-rate 0.8] [--json]
+  1.1.0: TG-7. With no --golden and no TOLLGATE_EVAL_CASES, the questions come from <state>/eval/questions.json.
+         When that file is missing, the script exits 2 and prints its full path.
+usage: python3 eval_rag.py [--golden QUESTIONS.json] [--top-k 3] [--min-hit-rate 0.8] [--json]
+question file: --golden wins, then TOLLGATE_EVAL_CASES, then <state>/eval/questions.json
 question fields: id, question, expected (list of file keys), optional must_outrank (a file that must not rank above the expected one),
                  critical (true: a miss is flagged HALLUCINATION_RISK), expect_none (true: nothing should be returned)
 Exit: 0 when the hit rate meets --min-hit-rate and no critical question missed, 1 otherwise, 2 not set up
@@ -27,6 +30,7 @@ from core.paths import NotSetUp  # noqa: E402
 
 ENV_CASES = "TOLLGATE_EVAL_CASES"
 RETURN_LIMIT = 5
+DEFAULT_QUESTIONS_PARTS: tuple[str, str] = ("eval", "questions.json")
 
 Retrieve = Callable[[str], list[str]]
 
@@ -39,6 +43,11 @@ def default_retrieve(question: str) -> list[str]:
     emb = embedder_mod.embedder_for_index(root)
     found = router.query_all(question, intent="ambiguous", top=RETURN_LIMIT, index_root=root, embedder=emb)
     return [r["file"] for r in found if r["score"] >= emb.base_floor]
+
+
+def default_questions_file() -> pathlib.Path:
+    """The owner's own question file: <state>/eval/questions.json. Raises NotSetUp without a state folder."""
+    return config.get_path("state") / DEFAULT_QUESTIONS_PARTS[0] / DEFAULT_QUESTIONS_PARTS[1]
 
 
 def first_rank(results: list[str], expected: list[str]) -> int | None:
@@ -116,8 +125,16 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true", help="Print rows as JSON")
     args = parser.parse_args(argv)
     if not args.golden:
-        print("no question file: pass --golden FILE or set " + ENV_CASES, file=sys.stderr)
-        return 2
+        try:
+            path = default_questions_file()
+        except NotSetUp:
+            print("not set up")
+            return 2
+        if not path.is_file():
+            print(f"no question file: pass --golden FILE, set {ENV_CASES}, or put your questions at {path}",
+                  file=sys.stderr)
+            return 2
+        args.golden = str(path)
     cases = json.loads(pathlib.Path(args.golden).read_text(encoding="utf-8"))
     try:
         rows = evaluate(cases, top_k=args.top_k)

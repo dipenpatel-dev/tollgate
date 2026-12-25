@@ -54,7 +54,7 @@ Skipped: straight-line script with no branches.
 
 ## Notes
 
-- The header comment says the script runs "CMD-01 to CMD-05" {src:tests/commands/run.sh:2}. The test file also holds classes for the quoting test, the fixed prefix and the vault git step, which discovery runs too {src:tests/commands/test_commands.py:320} {src:tests/commands/test_commands.py:365} {src:tests/commands/test_commands.py:413}.
+- The header comment says the script runs "CMD-01 to CMD-05" {src:tests/commands/run.sh:2}. The test file also holds classes for the quoting test, the fixed prefix and the vault git step, which discovery runs too {src:tests/commands/test_commands.py:320} {src:tests/commands/test_commands.py:434} {src:tests/commands/test_commands.py:482}.
 - The usage line shows `TOLLGATE_REQUIRE_SCRIPTS=1` before `bash` {src:tests/commands/run.sh:3}. That works because the variable is passed through to the Python process.
 - No check exists on the environment or the arguments; arguments are ignored. Nothing reaches a file path, shell command or network address from outside.
 - The script writes no file. The tests it starts write only to temporary folders.

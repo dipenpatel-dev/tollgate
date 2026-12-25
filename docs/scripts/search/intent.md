@@ -35,10 +35,10 @@ Decides what kind of help a search is for, so the router can lean slightly towar
 - [[config]] (no doc yet): `config.load_routing`, which reads `routing.yaml` {src:scripts/search/intent.py:46} {src:scripts/search/intent.py:55}
 - `scripts/search/routing.yaml`: the `situation_map` and `skill_map` tables {src:scripts/search/routing.yaml:24-29} {src:scripts/search/routing.yaml:31-37}
 - Standard library: `logging`, `pathlib`, `sys`
-- Outside package: PyYAML, loaded inside `config.load_routing` {src:scripts/search/config.py:161}
+- Outside package: PyYAML, loaded inside `config.load_routing` {src:scripts/search/config.py:167}
 
 **Used by:**
-- Product code: [[router]] (no doc yet) imports `classify_intent` and calls it once per query {src:scripts/search/router.py:25} {src:scripts/search/router.py:223}; [ground](ground.md) / [[ground]] imports `map_skill` {src:scripts/search/ground.py:46}
+- Product code: [[router]] (no doc yet) imports `classify_intent` and calls it once per query {src:scripts/search/router.py:25} {src:scripts/search/router.py:223}; [ground](ground.md) / [[ground]] imports `map_skill` {src:scripts/search/ground.py:49}
 - `map_situation` has no caller outside this file (searched with `git grep map_situation` excluding `docs/`, 2026-11-20); it is reached through `classify_intent` {src:scripts/search/intent.py:39}.
 - Tests: [test_review_fixes](../../tests/scripts/search/test_review_fixes.md) / [[test_review_fixes]] {src:tests/scripts/search/test_review_fixes.py:132} {src:tests/scripts/search/test_review_fixes.py:133}; [[test_ground]] (no doc yet) {src:tests/scripts/search/test_ground.py:114-116}
 
@@ -92,9 +92,9 @@ flowchart TD
 - The change log says intent comes "only from --intent, --situation or the skill map" {src:scripts/search/intent.py:10}. That matches the code; there is no keyword guessing left.
 
 **Behavior worth knowing.**
-- An explicit intent that is not valid and not `ambiguous` (a typo such as `teech`) is dropped without a message and the situation, if any, is tried next {src:scripts/search/intent.py:36-42}. `query_index.py` passes `--intent` through unchecked {src:scripts/search/query_index.py:43} {src:scripts/search/query_index.py:61}.
+- An explicit intent that is not valid and not `ambiguous` (a typo such as `teech`) is dropped without a message and the situation, if any, is tried next {src:scripts/search/intent.py:36-42}. `query_index.py` passes `--intent` through unchecked {src:scripts/search/query_index.py:46} {src:scripts/search/query_index.py:64}.
 - `map_situation` warns about a bad table entry {src:scripts/search/intent.py:48}; `map_skill` returns None silently for the same problem {src:scripts/search/intent.py:58}.
-- If `routing.yaml` or PyYAML is missing, `load_routing` returns an empty table, so both maps are empty and every call ends `ambiguous` with no message {src:scripts/search/config.py:158-163}. A routing file with broken YAML would raise from `yaml.safe_load` and is not caught {src:scripts/search/config.py:164}.
+- If `routing.yaml` or PyYAML is missing, `load_routing` returns an empty table, so both maps are empty and every call ends `ambiguous` with no message {src:scripts/search/config.py:164-169}. A routing file with broken YAML would raise from `yaml.safe_load` and is not caught {src:scripts/search/config.py:170}.
 - The routing file is re-read on every call {src:scripts/search/intent.py:46} {src:scripts/search/intent.py:55}.
 
 **Unchecked inputs.** The situation and skill strings are used only as dictionary keys {src:scripts/search/intent.py:46} {src:scripts/search/intent.py:57}. None reaches a file path, shell command, network address or outbound text.

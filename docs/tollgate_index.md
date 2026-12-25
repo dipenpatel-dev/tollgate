@@ -164,7 +164,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [scripts/search/eval_judge.py](scripts/search/eval_judge.md) - A command line check on search quality that asks a different question from the hit-rate eval: of the passages the search returns for each known questi
 - [scripts/search/eval_rag.py](scripts/search/eval_rag.md) - Scores the search index against a file of known questions, each with the files that should come back.
 - [scripts/search/eval_retrieval.py](scripts/search/eval_retrieval.md) - An end to end retrieval check that does not need a ready-made index.
-- [scripts/search/ground.py](scripts/search/ground.md) - The search lookup that the dev and qa commands run before they start work.
+- [scripts/search/ground.py](scripts/search/ground.md) - The search lookup that six commands (support, spec, arch, whiteboard, dev and qa) run before they start work.
 - [scripts/search/intent.py](scripts/search/intent.md) - Decides what kind of help a search is for, so the router can lean slightly toward the collections that suit it (for example reference material for tea
 - [scripts/search/query_index.py](scripts/search/query_index.md) - The main search command.
 - [scripts/search/rebuild.sh](scripts/search/rebuild.md) - A short launcher that rebuilds the search index.
@@ -173,6 +173,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [scripts/search/refstore.py](scripts/search/refstore.md) - Small shared helpers for the reference store, so that the tool that adds documents and the tool that searches them agree on three things: where the re
 - [scripts/search/router.py](scripts/search/router.md) - The search engine core.
 - [scripts/search/routing.yaml](scripts/search/routing.md) - The tuning file for the search router.
+- [scripts/search/screen.py](scripts/search/screen.md) - The patient-data screen for search output: a passage that holds a flagged pattern prints with its excerpt withheld, and every excerpt is withheld when the screen cannot load.
 - [scripts/search/tg-search](scripts/search/tg-search.md) - `tg-search` is one fixed command that fronts five Python search tools (query, ground, reference, add, health).
 - [scripts/search/vault_health.py](scripts/search/vault_health.md) - A health check for the notes vault and its search index.
 - [scripts/setup/status.py](scripts/setup/status.md) - A read only status of Jira, vault search and the nightly job.

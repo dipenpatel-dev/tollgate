@@ -318,6 +318,9 @@ class TestKnownGaps(unittest.TestCase):
         self.assertEqual(sorted(set(failing) - KNOWN_GAPS), [])
 
 
+GROUNDED_COMMANDS = ("tg-dev", "tg-qa", "tg-support", "tg-spec", "tg-arch", "tg-whiteboard")
+
+
 class TestGroundingQuoteSafe(unittest.TestCase):
     """Q-10: an apostrophe, dollar sign or backtick in the query must not break out of the quoting.
 
@@ -333,14 +336,14 @@ class TestGroundingQuoteSafe(unittest.TestCase):
         return m.group(1)
 
     def test_dev_and_qa_use_a_quoted_heredoc_not_single_quotes(self):
-        for name in ("tg-dev", "tg-qa"):
+        for name in GROUNDED_COMMANDS:
             snip = self.snippet(name)
             self.assertNotIn("'{query}'", snip, name)
             self.assertIn("<<'TG_QUERY'", snip, name)
             self.assertIn("tg-search ground '{skill}' -", snip, name)
 
     def test_nasty_query_arrives_as_one_unchanged_argument(self):
-        for name in ("tg-dev", "tg-qa"):
+        for name in GROUNDED_COMMANDS:
             for query in self.NASTY:
                 with tempfile.TemporaryDirectory() as tmp:
                     marker = os.path.join(tmp, "MARKER")
@@ -361,6 +364,72 @@ class TestGroundingQuoteSafe(unittest.TestCase):
                     import json
                     got = json.load(open(os.path.join(scripts, "tg-search.out")))
                     self.assertEqual(got, ["ground", "ex-" + name, "-", q])
+
+
+class TestSearchLookupsTg7(unittest.TestCase):
+    """TG-7 AC-01 to AC-04: the early chain commands ground themselves in notes and references.
+
+    Author: Dipen Patel. Added 2026-12-25.
+    """
+    FOUR = ("tg-support", "tg-spec", "tg-arch", "tg-whiteboard")
+    FIRST_STEP = {"tg-support": "## Step 1 - INTAKE", "tg-spec": "## Step 1: RESTATE",
+                  "tg-arch": "## Step 1: DESIGN OPTIONS", "tg-whiteboard": "## Step 2: First pass"}
+    REFERENCE_BLOCKS = {"tg-support": 2, "tg-spec": 2, "tg-arch": 2, "tg-whiteboard": 1}
+    GROUND_BLOCK = re.compile(r"```bash\n\$TOLLGATE_HOME/scripts/search/tg-search ground '\{skill\}' - "
+                              r"2>/dev/null <<'TG_QUERY'\n\{query\}\nTG_QUERY\n```")
+
+    def fences(self, name):
+        return re.findall(r"```bash\n(.*?)```", text_of(name), re.S)
+
+    def test_four_commands_ground_before_first_step(self):
+        for name in self.FOUR:
+            text = text_of(name)
+            blocks = [m.start() for m in self.GROUND_BLOCK.finditer(text)]
+            self.assertEqual(len(blocks), 1, name)
+            self.assertLess(blocks[0], text.index(self.FIRST_STEP[name]), name)
+            self.assertIn("set to `%s`" % name, text, name)
+            self.assertIn("Continuing.", text, name)
+            self.assertIn("Never put in data values", text, name)
+        for name in ("tg-support", "tg-spec", "tg-arch"):
+            self.assertIn("Not grounded and flagged: stop before generating", text_of(name), name)
+            self.assertIn("`phi_surface` or `touches_live_state`", text_of(name), name)
+
+    def test_four_commands_state_search_again_and_limit(self):
+        for name in self.FOUR:
+            text = text_of(name)
+            self.assertIn("Search again when a new client, system or decision name appears", text, name)
+            self.assertIn("Run at most 3 extra searches per invocation.", text, name)
+            self.assertIn("An extra search never stops the run", text, name)
+            self.assertIn("Never a patient's or any other person's name.", text, name)
+
+    def test_support_has_two_reference_lookups(self):
+        text = text_of("tg-support")
+        refs = [f for f in self.fences("tg-support") if "tg-search reference" in f]
+        self.assertEqual(len(refs), 2)
+        self.assertIn("--stakes medium", refs[0])
+        self.assertIn("--stakes high", refs[1])
+        self.assertTrue(all("--situation support_triage" in f for f in refs))
+        self.assertLess(text.index(refs[0]), text.index("### Present INTAKE"))
+        self.assertLess(text.index("### Present INTAKE"), text.index(refs[1]))
+        self.assertLess(text.index(refs[1]), text.index("### Present TROUBLESHOOT"))
+        self.assertIn("## Reference store handling", text)
+
+    def test_spec_arch_whiteboard_keep_reference_lookup(self):
+        for name, count in self.REFERENCE_BLOCKS.items():
+            refs = [f for f in self.fences(name) if "tg-search reference" in f]
+            self.assertEqual(len(refs), count, name)
+
+    def test_ticket_writes_related_notes_and_chain_reads_them(self):
+        text = text_of("tg-ticket")
+        self.assertIn("Add a `## Related notes` section to the state file.", text)
+        self.assertIn("at most 5 results", text)
+        self.assertIn("Write no excerpt text and no score.", text)
+        self.assertIn("Leave out any result whose excerpt was withheld", text)
+        self.assertIn("replace its body", text)
+        self.assertIn("Keep the file and collection of every result with score 0.5 or higher;", text)
+        for name in ("tg-spec", "tg-support", "tg-arch"):
+            step0 = text_of(name).split("## Step 0", 1)[1].split("\n## ", 1)[0]
+            self.assertIn("`## Related notes` in the state file", step0, name)
 
 
 class TestFixedPrefix(unittest.TestCase):

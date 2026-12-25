@@ -33,7 +33,7 @@ A health check for the search index. It runs a list of probe questions, each nam
 
 **Depends on.**
 - Repo files: [[config]] and [config](config.md) {src:scripts/search/check_index_health.py:24}; [[embedder]] and [embedder](embedder.md) {src:scripts/search/check_index_health.py:25}; refstore (no doc yet) {src:scripts/search/check_index_health.py:26}; paths (no doc yet) for `NotSetUp` and `get_path` {src:scripts/search/check_index_health.py:27}; router (no doc yet), imported inside `run_checks` {src:scripts/search/check_index_health.py:63}.
-- Outside packages: the vector database client, reached through `config.chroma_client` {src:scripts/search/config.py:242}.
+- Outside packages: the vector database client, reached through `config.chroma_client` {src:scripts/search/config.py:248}.
 - Environment: `TOLLGATE_PATHS`, read by `refstore.situations_file` to find the probe file's folder {src:scripts/search/refstore.py:26}.
 - Files read: `index_health.json` next to the paths file {src:scripts/search/check_index_health.py:36}, or the file named with `--checks` {src:scripts/search/check_index_health.py:99}.
 
@@ -94,7 +94,7 @@ The gates are in `run_checks` {src:scripts/search/check_index_health.py:66-89}.
 **Behavior worth knowing (read from the code, not run).**
 - A `--checks` file that does not exist, or has bad JSON, gives an empty probe list {src:scripts/search/check_index_health.py:39-42}. That list is not `None`, so the default probe file is not used {src:scripts/search/check_index_health.py:81}. The run then checks only that chunks exist and can report a pass with zero probes. A mistyped path passes quietly.
 - A probe that names an unknown `collection` is run against all collections {src:scripts/search/check_index_health.py:82}.
-- With the hash embedder the floor is 0.1 {src:scripts/search/embedder.py:45}, a low bar.
+- With the hash embedder the floor is 0.1 {src:scripts/search/embedder.py:48}, a low bar.
 
 **Inputs reaching paths, commands, addresses or outbound text.**
 - The `--checks` value is read as a file path with no check beyond the read itself {src:scripts/search/check_index_health.py:99} {src:scripts/search/check_index_health.py:40}.
