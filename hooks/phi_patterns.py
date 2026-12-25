@@ -30,6 +30,13 @@ ChangeLog:
     generic words in a name value give ask instead of deny; accented and
     lowercase names; yo age phrase; Medical Record Number; event date on
     the next line.
+  - TG-9: a dash before the SSN shape blocks the match only after a digit, and the
+    SSN word must be a whole word at the window edge (a cut word like a word plus
+    a trailing letter no longer counts).
+  - TG-9: the SSN label now allows a quote or equals sign before the value. A
+    dashed SSN shape denies (SSN) with an SSN word within 200 characters and asks
+    (SSN_UNLABELED) without one. Two capitalized name words then nine bare
+    digits warn (NAME_DIGITS).
 
 Not a hook. Imported by hooks via sys.path from the hooks directory.
 """
@@ -75,6 +82,8 @@ SSN_GAP_MAX = 25
 SSN_FIRST_DIGITS = 3
 SSN_MIDDLE_DIGITS = 2
 SSN_LAST_DIGITS = 4
+SSN_WORD_WINDOW = 200
+BARE_ID_DIGITS = 9
 NPI_DIGITS = 10
 INSURANCE_ID_MIN = 6
 INSURANCE_ID_MAX = 20
@@ -146,7 +155,7 @@ _PHONE_BARE = (r'(?<![\d\-.])(?:\([2-9]\d' + _exact(PHONE_AREA_TAIL_DIGITS) + r'
 PHI_PATTERNS: list[tuple[str, str]] = [
     (r'(?<![A-Za-z])(?:MRN\w{0,' + str(LABEL_SUFFIX_MAX) + r'}|medical[\s_]record[\s_]?(?:number|num|no)\.?)'
      + _SEP + r'\d' + _repeat(MRN_DIGITS_MIN, MRN_DIGITS_MAX) + r'\b', 'MRN'),
-    (r'\b(?:SSN|social[\s_]security(?:[\s_]number)?)[,:\s][^.\n\d]' + _repeat(0, SSN_GAP_MAX)
+    (r'\b(?:SSN|social[\s_]security(?:[\s_]number)?)["\']?[,:=\s][^.\n\d]' + _repeat(0, SSN_GAP_MAX)
      + r'\d' + _exact(SSN_FIRST_DIGITS) + r'[-\s]\d' + _exact(SSN_MIDDLE_DIGITS)
      + r'[-\s]\d' + _exact(SSN_LAST_DIGITS) + r'\b', 'SSN'),
     (r'(?<![A-Za-z])' + _DOB_LABEL + _SEP + _DOB_DATE, 'DOB'),
@@ -184,6 +193,10 @@ COMPILED: list[tuple[re.Pattern[str], str]] = [
 ]
 LABELED_PHONE_RULE = re.compile(LEVELED_PATTERNS[0][0], re.IGNORECASE)
 BARE_PHONE_RULE = re.compile(_PHONE_BARE)
+_SSN_SHAPE = (r'(?<!\d)(?<!\d-)\d' + _exact(SSN_FIRST_DIGITS) + r'-\d' + _exact(SSN_MIDDLE_DIGITS)
+              + r'-\d' + _exact(SSN_LAST_DIGITS) + r'(?![\d\-])')
+SSN_SHAPE_RULE = re.compile(_SSN_SHAPE)
+SSN_WORD_RULE = re.compile(r'(?<![A-Za-z])(?:ssns?|social[\s_]security)(?![A-Za-z])', re.IGNORECASE)
 
 
 
@@ -206,6 +219,8 @@ LABEL_LEVELS: dict[str, Level] = {
     "ADDRESS": Level.DENY,
     "PHONE": Level.ASK,
     "PHONE_UNLABELED": Level.WARN,
+    "SSN_UNLABELED": Level.ASK,
+    "NAME_DIGITS": Level.WARN,
     "NAME": Level.DENY,
     "CONTEXT": Level.ASK,
     "CONTEXT_CLUE": Level.WARN,
@@ -362,6 +377,9 @@ AGE_SEX_RULE = re.compile(_AGE_SEX, re.IGNORECASE)
 EVENT_DATE_RULE = re.compile(_EVENT_DATE, re.IGNORECASE)
 STREET_PART_RULE = re.compile(_STREET_PART, re.IGNORECASE)
 CLINICAL_RULE = re.compile(_CLINICAL, re.IGNORECASE)
+_NAME_DIGITS = (r'(?P<value>' + _NAME_WORD + r'\s' + _repeat(1, SPACE_RUN_MAX) + _NAME_WORD + r')'
+                r',?\s' + _repeat(1, SPACE_RUN_MAX) + r'\d' + _exact(BARE_ID_DIGITS) + r'(?![\d\-])')
+NAME_DIGITS_RULE = re.compile(_NAME_DIGITS)
 
 
 @dataclass(frozen=True)
@@ -500,12 +518,38 @@ def _structured_labels(texts: list[str]) -> set[str]:
     return {COLUMN_LABEL} if scan_structured(texts) else set()
 
 
+def _ssn_word_in_window(text: str, lo: int, hi: int) -> bool:
+    """
+    True when a whole SSN word lies inside text[lo:hi]. The search runs one character
+    past hi so the trailing letter check sees real text, and a match must end by hi.
+    The leading check already sees real text before lo.
+    """
+    return any(m.end() <= hi for m in SSN_WORD_RULE.finditer(text, lo, min(len(text), hi + 1)))
+
+
+def scan_ssn_shapes(texts: list[str]) -> set[str]:
+    """
+    SSN for a dashed SSN shape with an SSN word within SSN_WORD_WINDOW characters on
+    either side. SSN_UNLABELED for a shape with no word nearby. NAME_DIGITS for two
+    capitalized name words followed by nine bare digits.
+    """
+    found: set[str] = set()
+    for text in map(normalize_text, texts):
+        for shape in SSN_SHAPE_RULE.finditer(text):
+            start = max(0, shape.start() - SSN_WORD_WINDOW)
+            near_word = _ssn_word_in_window(text, start, shape.end() + SSN_WORD_WINDOW)
+            found.add("SSN" if near_word else "SSN_UNLABELED")
+        if any(_is_name(m.group("value")) for m in NAME_DIGITS_RULE.finditer(text)):
+            found.add("NAME_DIGITS")
+    return found
+
+
 def scan_levels(texts: list[str]) -> list[Finding]:
     """
     All findings with levels, strongest first, then by label. Covers the labeled
     patterns and the structured column checks. Duplicate labels are reported once.
     """
-    labels = set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts)
+    labels = set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts) | scan_ssn_shapes(texts)
     findings = {Finding(label, _level_for(label)) for label in labels}
     findings.update(scan_context(texts))
     return sorted(findings, key=lambda f: (LEVEL_RANK[f.level], f.label))
