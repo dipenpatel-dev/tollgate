@@ -173,6 +173,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [scripts/search/refstore.py](scripts/search/refstore.md) - Small shared helpers for the reference store, so that the tool that adds documents and the tool that searches them agree on three things: where the re
 - [scripts/search/router.py](scripts/search/router.md) - The search engine core.
 - [scripts/search/routing.yaml](scripts/search/routing.md) - The tuning file for the search router.
+- [scripts/search/screen.py](scripts/search/screen.md) - The patient-data screen for search output: a passage that holds a flagged pattern prints with its excerpt withheld, and every excerpt is withheld when the screen cannot load.
 - [scripts/search/tg-search](scripts/search/tg-search.md) - `tg-search` is one fixed command that fronts five Python search tools (query, ground, reference, add, health).
 - [scripts/search/vault_health.py](scripts/search/vault_health.md) - A health check for the notes vault and its search index.
 - [scripts/setup/status.py](scripts/setup/status.md) - A read only status of Jira, vault search and the nightly job.
