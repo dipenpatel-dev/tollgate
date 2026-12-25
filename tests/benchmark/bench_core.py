@@ -2,8 +2,11 @@
 Author: Dipen Patel (dipenpatel-dev)
 Date:
 Scope: case model, hook delivery and scoring for the 50 record PHI benchmark
-Ticket: none (Tollgate is not Jira tracked)
+Ticket: TG-18
 ChangeLog:
+  - TG-18: the mcp result payload now has the shape captured from a live
+    Claude Code session (tool_response is a list of content blocks, plus an
+    mcp_server key).
   - Review fixes: five outcomes (blocked, asked, flagged, passed, error). A
     hook that crashes or times out is an error, never a pass, and a run with
     errors exits 3. The post hook counts decision and systemMessage output as
@@ -188,10 +191,15 @@ def deliver(case: Case) -> str:
             resp = {"stdout": text, "stderr": "", "interrupted": False, "isImage": False,
                     "noOutputExpected": False}
         else:
-            resp = {"content": [{"type": "text", "text": text}]}
+            # Shape captured from a live Claude Code session (TG-18): an MCP tool
+            # result arrives as a bare list of content blocks, not wrapped in a
+            # {"content": [...]} object, and the payload carries an mcp_server key.
+            resp = [{"type": "text", "text": text}]
             tool = "mcp__bench__get_record"
         payload = {"tool_name": tool, "tool_input": {}, "tool_response": resp,
                    "hook_event_name": "PostToolUse"}
+        if tool.startswith("mcp__"):
+            payload["mcp_server"] = {"name": "bench", "source": "dynamic"}
         return _classify_post(_run([os.path.join(HOOKS, POST_HOOK)], payload))
     if case.surface == "prompt":
         strongest = PASSED

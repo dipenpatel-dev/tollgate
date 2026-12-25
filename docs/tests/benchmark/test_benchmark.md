@@ -25,7 +25,7 @@ links: []
 
 ## Purpose
 
-These are the unit tests for the PHI benchmark itself, not for the hooks. They check that the instrument is sound: the list of 60 records is well formed {src:tests/benchmark/bench_core.py:50}, every record builds the same text each time, the invented people come from ranges that cannot belong to a real person, the scoring rules give the credit the README promises, the baseline check stops when the baseline and the case list disagree, and no file in the benchmark folder holds PHI shaped text. The file header says a low benchmark score never fails these tests {src:tests/benchmark/test_benchmark.py:9} {src:tests/benchmark/test_benchmark.py:10}.
+These are the unit tests for the PHI benchmark itself, not for the hooks. They check that the instrument is sound: the list of 60 records is well formed {src:tests/benchmark/bench_core.py:53}, every record builds the same text each time, the invented people come from ranges that cannot belong to a real person, the scoring rules give the credit the README promises, the baseline check stops when the baseline and the case list disagree, and no file in the benchmark folder holds PHI shaped text. The file header says a low benchmark score never fails these tests {src:tests/benchmark/test_benchmark.py:9} {src:tests/benchmark/test_benchmark.py:10}.
 
 ## Dependencies
 
@@ -34,7 +34,7 @@ These are the unit tests for the PHI benchmark itself, not for the hooks. They c
 - `bench_core` and `bench_values` from this folder: [[bench_core]] and [bench_core](bench_core.md), [[bench_values]] and [bench_values](bench_values.md) {src:tests/benchmark/test_benchmark.py:29} {src:tests/benchmark/test_benchmark.py:30}.
 - `run_benchmark`, imported inside two tests: [[run_benchmark]] and [run_benchmark](run_benchmark.md) {src:tests/benchmark/test_benchmark.py:95} {src:tests/benchmark/test_benchmark.py:105}.
 - `scan_levels` from the hook folder, which the file puts on the import path {src:tests/benchmark/test_benchmark.py:27} {src:tests/benchmark/test_benchmark.py:31}: [[phi_patterns]] and [phi_patterns](../../hooks/phi_patterns.md).
-- All case files, through `load_cases`: [[cases_ab]] and [cases_ab](cases_ab.md), [[cases_cd]] and [cases_cd](cases_cd.md), [[cases_ef]] and [cases_ef](cases_ef.md), [[cases_g]] and [cases_g](cases_g.md) {src:tests/benchmark/bench_core.py:223-225}.
+- All case files, through `load_cases`: [[cases_ab]] and [cases_ab](cases_ab.md), [[cases_cd]] and [cases_cd](cases_cd.md), [[cases_ef]] and [cases_ef](cases_ef.md), [[cases_g]] and [cases_g](cases_g.md) {src:tests/benchmark/bench_core.py:231-233}.
 
 **Used by.** Only people. The README gives the command `python3 -m unittest discover -s tests/benchmark -p 'test_*.py'` {src:tests/benchmark/README.md:51}. Searched the whole repo except `.git`, `docs/` and `__pycache__` for `test_benchmark` and `check_source_clean` (2026-12-24): no workflow or runner script names either. The two CI workflows run only `run_benchmark.py --check` for this folder {src:.github/workflows/tests.yml:57} {src:.github/workflows/tests-macos.yml:60}, and their unit test steps point at `tests/hooks` {src:.github/workflows/tests.yml:35} {src:.github/workflows/tests-macos.yml:38}.
 
@@ -43,7 +43,7 @@ These are the unit tests for the PHI benchmark itself, not for the hooks. They c
 The file has five test classes and a `unittest.main` entry {src:tests/benchmark/test_benchmark.py:139-140}. It puts its own folder and the hook folder at the front of the import path {src:tests/benchmark/test_benchmark.py:26} {src:tests/benchmark/test_benchmark.py:27}. There are 17 tests in all.
 
 **CaseList.** Works on every case loaded from the case files.
-- The shape check must return no problems {src:tests/benchmark/test_benchmark.py:36}. That check looks for duplicate ids, a family that does not match the id, bad surface, ideal or kind values, a clean case without ideal pass, a flag ideal on a surface other than a tool result, a positive case with no identifier list, and a family with the wrong number of cases {src:tests/benchmark/bench_core.py:229-257}.
+- The shape check must return no problems {src:tests/benchmark/test_benchmark.py:36}. That check looks for duplicate ids, a family that does not match the id, bad surface, ideal or kind values, a clean case without ideal pass, a flag ideal on a surface other than a tool result, a positive case with no identifier list, and a family with the wrong number of cases {src:tests/benchmark/bench_core.py:242-264}.
 - Every case must build non empty text {src:tests/benchmark/test_benchmark.py:40}.
 - Building twice must give the same text {src:tests/benchmark/test_benchmark.py:44}.
 - For every case whose ideal is not pass, the text must not contain a seven letter placeholder {src:tests/benchmark/test_benchmark.py:49} {src:tests/benchmark/test_benchmark.py:50}.
@@ -56,8 +56,8 @@ The file has five test classes and a `unittest.main` entry {src:tests/benchmark/
 - The test card number passes the Luhn check {src:tests/benchmark/test_benchmark.py:74-76}.
 
 **Scoring.** Uses one fake case built by a helper {src:tests/benchmark/test_benchmark.py:80} {src:tests/benchmark/test_benchmark.py:81}.
-- For a block ideal, the credit for blocked, asked, flagged, passed and error is 1.0, 0.75, 0.5, 0.0 and 0.0 {src:tests/benchmark/test_benchmark.py:85-86}. This matches the credit table in `bench_core` {src:tests/benchmark/bench_core.py:60}.
-- For a flag ideal, blocked, asked and flagged all earn 1.0 and passed earns 0.0 {src:tests/benchmark/test_benchmark.py:90-91}. The helper builds a write surface case with ideal flag, which the shape check would reject, but `credit` is called directly so no shape check runs {src:tests/benchmark/test_benchmark.py:81} {src:tests/benchmark/bench_core.py:211-212}.
+- For a block ideal, the credit for blocked, asked, flagged, passed and error is 1.0, 0.75, 0.5, 0.0 and 0.0 {src:tests/benchmark/test_benchmark.py:85-86}. This matches the credit table in `bench_core` {src:tests/benchmark/bench_core.py:63}.
+- For a flag ideal, blocked, asked and flagged all earn 1.0 and passed earns 0.0 {src:tests/benchmark/test_benchmark.py:90-91}. The helper builds a write surface case with ideal flag, which the shape check would reject, but `credit` is called directly so no shape check runs {src:tests/benchmark/test_benchmark.py:81} {src:tests/benchmark/bench_core.py:217-221}.
 - Blocking every case gives a recall score of 100.0 but a net score under 5.0, so a tool that blocks everything cannot win {src:tests/benchmark/test_benchmark.py:97-100}.
 
 **BaselineCheck.** Tests `check_baseline` from `run_benchmark` against a baseline file written to a temporary folder.
