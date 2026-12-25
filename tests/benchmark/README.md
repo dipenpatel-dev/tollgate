@@ -79,7 +79,7 @@ This is the proposed bar, not a standard:
 
 ## Limits of this instrument
 
-1. The MCP result payload comes from a fixture, not a live capture.
+1. The MCP result payload shape comes from one live Claude Code capture (TG-18); other MCP servers may add fields the hooks do not read.
 2. Only the PHI hooks run; other hooks on the same matcher are not part of the score.
 3. The 5 PHI records on the prompt surface cannot earn credit until a prompt scanner exists.
 4. Family G was reviewed once, after the first 50 records; see `REVIEW.md`.

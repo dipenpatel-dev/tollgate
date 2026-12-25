@@ -39,7 +39,7 @@ Fourteen records of the PHI benchmark, in two families. Family C holds eight rec
 
 **Used by.**
 
-- Product code: none outside the benchmark folder. `bench_core.load_cases` imports every file in the folder whose name starts with `cases_` and reads its `CASES` list {src:tests/benchmark/bench_core.py:223} {src:tests/benchmark/bench_core.py:224} {src:tests/benchmark/bench_core.py:225}. `run_benchmark.py` calls it {src:tests/benchmark/run_benchmark.py:54}.
+- Product code: none outside the benchmark folder. `bench_core.load_cases` imports every file in the folder whose name starts with `cases_` and reads its `CASES` list {src:tests/benchmark/bench_core.py:231} {src:tests/benchmark/bench_core.py:232} {src:tests/benchmark/bench_core.py:233}. `run_benchmark.py` calls it {src:tests/benchmark/run_benchmark.py:54}.
 - Tests: `test_benchmark.py` calls `load_cases` {src:tests/benchmark/test_benchmark.py:31} {src:tests/benchmark/test_benchmark.py:34} {src:tests/benchmark/test_benchmark.py:38}.
 - `check_source_clean.py` scans this file as source text {src:tests/benchmark/check_source_clean.py:28}.
 - Docs: the README Files table {src:tests/benchmark/README.md:62}.

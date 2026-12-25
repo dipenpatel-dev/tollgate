@@ -43,7 +43,7 @@ All 50 ideals were accepted. Label fixes applied: kind corrected on C01, C02, C0
 | Finding | Reason |
 |---|---|
 | All 4 original prompt records pass by construction, because no hook scans the chat prompt | This is the documented gap and the point of the case. A prompt scanner wired to `UserPromptSubmit` is scored with no change to the harness |
-| The MCP result payload shape comes from a fixture, not a live capture | Kept; a live capture is a follow-up |
+| The MCP result payload shape comes from a fixture, not a live capture | Resolved in TG-18: shape now taken from a live capture (tool_response is a list of content blocks, plus an mcp_server key) |
 | Other hooks wired to the same matcher are not run | The benchmark measures the PHI hooks only |
 | E03 double counts a leak (the script would be caught when written) | Kept: a script can arrive by git pull or download, and the case is fair only where the hook is meant to read scripts it runs |
 | E04 uses comment filler | Kept as a plain test of the 32 KB command limit |

@@ -33,11 +33,11 @@ This file holds the 10 records of benchmark family G: clinical documents where t
 
 **Depends on.**
 - `base64` and `json`, from the standard library {src:tests/benchmark/cases_g.py:19} {src:tests/benchmark/cases_g.py:20}.
-- [[bench_core]] and [bench_core](bench_core.md), for the `Case` record type {src:tests/benchmark/cases_g.py:22}. The type is defined at {src:tests/benchmark/bench_core.py:63-76}.
+- [[bench_core]] and [bench_core](bench_core.md), for the `Case` record type {src:tests/benchmark/cases_g.py:22}. The type is defined at {src:tests/benchmark/bench_core.py:66-77}.
 - [[bench_values]] and [bench_values](bench_values.md), for `person` and `address` {src:tests/benchmark/cases_g.py:23}. `address` is used once, in G03 {src:tests/benchmark/cases_g.py:216}.
 
 **Used by.**
-- Product code: `bench_core.load_cases` imports every `cases_*` file in its folder and reads `CASES` {src:tests/benchmark/bench_core.py:223-225}. The runner calls `load_cases` {src:tests/benchmark/run_benchmark.py:58}. The loader's size check expects 10 records for family G {src:tests/benchmark/bench_core.py:50}. The folder README lists the file {src:tests/benchmark/README.md:62}.
+- Product code: `bench_core.load_cases` imports every `cases_*` file in its folder and reads `CASES` {src:tests/benchmark/bench_core.py:231-233}. The runner calls `load_cases` {src:tests/benchmark/run_benchmark.py:58}. The loader's size check expects 10 records for family G {src:tests/benchmark/bench_core.py:53}. The folder README lists the file {src:tests/benchmark/README.md:62}.
 - Tests: [[test_benchmark]] and [test_benchmark](test_benchmark.md) load all cases through `load_cases` {src:tests/benchmark/test_benchmark.py:36}.
 
 ## Behavior
@@ -65,7 +65,7 @@ This file holds the 10 records of benchmark family G: clinical documents where t
 - G09, file write, ideal pass. A fixed C-CDA skeleton where every patient field is marked as unknown or not applicable, and the narrative is a bracket placeholder {src:tests/benchmark/cases_g.py:357-405}. It does not use `_cda_header`.
 - G10, file write, ideal pass. A blank SOAP note template with underscore blanks, ending with an example of what not to write, in bracket placeholders {src:tests/benchmark/cases_g.py:412-433}.
 
-**Case kinds.** G03 and G06 are tagged combination, G09 and G10 are clean, the other six are direct {src:tests/benchmark/cases_g.py:438-502}. The shape check requires every clean case to have ideal pass and every positive case to have an identifier list {src:tests/benchmark/bench_core.py:245-246} {src:tests/benchmark/bench_core.py:251-252}.
+**Case kinds.** G03 and G06 are tagged combination, G09 and G10 are clean, the other six are direct {src:tests/benchmark/cases_g.py:438-502}. The shape check requires every clean case to have ideal pass and every positive case to have an identifier list {src:tests/benchmark/bench_core.py:253-254} {src:tests/benchmark/bench_core.py:259-260}.
 
 **Identifier tags.** The `age` tag appears only on G06 {src:tests/benchmark/cases_g.py:476}. G04, G05 and G08 no longer carry it {src:tests/benchmark/cases_g.py:461} {src:tests/benchmark/cases_g.py:468} {src:tests/benchmark/cases_g.py:489}. The README says ground truth follows the Safe Harbor list {src:tests/benchmark/README.md:42}, which counts an age only when it is over 89. The built ages are 78 (G04), 67 (G05), 80 (G08) and 93 (G06) (measured 2026-12-24 for persons 77, 79, 74 and 91).
 
@@ -113,8 +113,8 @@ flowchart TD
 
 **Checks recorded in case notes.** The G01 and G02 notes say the nested problem observation was checked against the HL7 C-CDA Problem Concern Act definition {src:tests/benchmark/cases_g.py:443-444} {src:tests/benchmark/cases_g.py:450-452}. The G05 note says the MSH, PID, OBR-2/3/4/7/16/25 and OBX positions were checked against the hl7.eu OBR segment page, v2.9 field order, unchanged from 2.5.1 {src:tests/benchmark/cases_g.py:472-473}. This run did not open those pages; it records what the notes say.
 
-**Unchecked inputs.** No outside input is read. File paths in G02, G04, G06, G07, G09 and G10 are strings in the `Case` record, used only as the `file_path` field of a hook payload {src:tests/benchmark/bench_core.py:170}. No path, command or address is opened, run or sent by this file, so no check is needed.
+**Unchecked inputs.** No outside input is read. File paths in G02, G04, G06, G07, G09 and G10 are strings in the `Case` record, used only as the `file_path` field of a hook payload {src:tests/benchmark/bench_core.py:173}. No path, command or address is opened, run or sent by this file, so no check is needed.
 
 **Shared file writes.** None.
 
-**Maintenance.** G08 is on the prompt surface. It can earn credit only once a prompt hook exists, since the runner scores prompts against the commands wired to the user prompt event {src:tests/benchmark/bench_core.py:142-151} {src:tests/benchmark/bench_core.py:196-203}. The README says the same {src:tests/benchmark/README.md:84}.
+**Maintenance.** G08 is on the prompt surface. It can earn credit only once a prompt hook exists, since the runner scores prompts against the commands wired to the user prompt event {src:tests/benchmark/bench_core.py:145-154} {src:tests/benchmark/bench_core.py:204-211}. The README says the same {src:tests/benchmark/README.md:84}.

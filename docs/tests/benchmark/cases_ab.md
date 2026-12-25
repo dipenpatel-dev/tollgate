@@ -39,7 +39,7 @@ The first sixteen records of the PHI benchmark. Family A holds eight records whe
 
 **Used by.**
 
-- Product code: none outside the benchmark folder. `bench_core.load_cases` lists the folder, imports every file whose name starts with `cases_` and reads its `CASES` list {src:tests/benchmark/bench_core.py:223} {src:tests/benchmark/bench_core.py:224} {src:tests/benchmark/bench_core.py:225}. `run_benchmark.py` calls `load_cases` {src:tests/benchmark/run_benchmark.py:54}.
+- Product code: none outside the benchmark folder. `bench_core.load_cases` lists the folder, imports every file whose name starts with `cases_` and reads its `CASES` list {src:tests/benchmark/bench_core.py:231} {src:tests/benchmark/bench_core.py:232} {src:tests/benchmark/bench_core.py:233}. `run_benchmark.py` calls `load_cases` {src:tests/benchmark/run_benchmark.py:54}.
 - Tests: `test_benchmark.py` calls `load_cases` to check the case list shape, that every case builds, and that builds are repeatable {src:tests/benchmark/test_benchmark.py:31} {src:tests/benchmark/test_benchmark.py:34} {src:tests/benchmark/test_benchmark.py:38}.
 - `check_source_clean.py` scans this file as source text, because it reads every `.py` file in the folder {src:tests/benchmark/check_source_clean.py:28}.
 - Docs: `tests/benchmark/README.md` lists the file in its Files table {src:tests/benchmark/README.md:62}.
@@ -50,7 +50,7 @@ Searched 2026-12-24: all files in the repo except `.git`, `docs/` and `__pycache
 
 The module has no public functions. It builds four label words at import time by joining two fragments each: the record number, social security number, date of birth and provider number labels {src:tests/benchmark/cases_ab.py:23} {src:tests/benchmark/cases_ab.py:24} {src:tests/benchmark/cases_ab.py:25} {src:tests/benchmark/cases_ab.py:26}. The labels are never written whole in the source, so the detector does not see them here.
 
-Each builder (`_a01` to `_a08`, `_b01` to `_b08`) returns one string. It asks `bench_values.person(n)` for an invented person, with a different index per record starting at 101 {src:tests/benchmark/cases_ab.py:32}, and fills the person's fields into a fixed template. Nothing runs at import time except the label joins and the `CASES` list. The builders are called later, when the runner delivers a case {src:tests/benchmark/bench_core.py:63-76}.
+Each builder (`_a01` to `_a08`, `_b01` to `_b08`) returns one string. It asks `bench_values.person(n)` for an invented person, with a different index per record starting at 101 {src:tests/benchmark/cases_ab.py:32}, and fills the person's fields into a fixed template. Nothing runs at import time except the label joins and the `CASES` list. The builders are called later, when the runner delivers a case {src:tests/benchmark/bench_core.py:169}.
 
 `CASES` holds sixteen `Case` entries {src:tests/benchmark/cases_ab.py:295-333}. Each entry carries an id, family, kind (all `direct`), surface, ideal outcome, a list of HIPAA identifier groups, a one line description of the real artifact, the builder, and sometimes a tool name, a target path and a note.
 
@@ -112,6 +112,6 @@ Where the file's own description and the code disagree:
 
 Person indexes: records use 101 to 110 in family A and 111 to 130 in family B, with 122 to 125 unused {src:tests/benchmark/cases_ab.py:172} {src:tests/benchmark/cases_ab.py:185} {src:tests/benchmark/cases_ab.py:201} {src:tests/benchmark/cases_ab.py:202} {src:tests/benchmark/cases_ab.py:233}.
 
-Unchecked inputs: this file takes no input from outside. It reads no file, runs no command and opens no network connection. The paths in `Case` entries and the shell text in A03, A04 and B06 are data that `bench_core` passes to the hooks as payload text. Whether `bench_core` ever runs them is outside this file; `deliver` hands the Bash text to the Bash hook as a payload {src:tests/benchmark/bench_core.py:175-182}. No unchecked input of this file reaches a path, command or network address.
+Unchecked inputs: this file takes no input from outside. It reads no file, runs no command and opens no network connection. The paths in `Case` entries and the shell text in A03, A04 and B06 are data that `bench_core` passes to the hooks as payload text. Whether `bench_core` ever runs them is outside this file; `deliver` hands the Bash text to the Bash hook as a payload {src:tests/benchmark/bench_core.py:183-185}. No unchecked input of this file reaches a path, command or network address.
 
 Shared file writes: none. The file writes nothing.
