@@ -17,7 +17,7 @@ jobs:
         os: [ubuntu-latest] # macOS runs in tests-macos.yml, on pull requests and by hand
     steps:
       - name: Check out repository
-        # Pinned to a commit. Bump with the weekly Dependabot pull request.
+        # Pinned to a commit. Bump with the monthly Dependabot pull request.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.12
