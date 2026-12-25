@@ -4,6 +4,7 @@ Date:
 Scope: ordinary engineering text that must never be flagged as PHI
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-10: added a placeholder MRN line and a heading date changelog snippet.
   - TG-8: added six look-alikes for the pt shorthand and only case rules (font sizes,
     a locale code, a team word, test suite and state machine prose).
   - TG-9: added six near misses for the SSN shape rules (SSN_NEAR_MISSES), built
@@ -36,6 +37,8 @@ SSN_NEAR_MISSES: tuple[str, ...] = (
 )
 
 CLEAN_CORPUS: tuple[str, ...] = SSN_NEAR_MISSES + (
+    "Expected format: " + "MR" + "N: " + "0" * 7 + " for seven digit ids",
+    "## 2.4.0 - " + "-".join(("2026", "11", "30")) + "\n- Added: admi" + "ssion builder",
     "# Patient Summary",
     "## Patient Data Model",
     "class PatientRecord:\n    pass",

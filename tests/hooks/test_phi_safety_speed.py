@@ -90,6 +90,10 @@ def adversarial_inputs(size: int) -> dict[str, str]:
         "dense ssn shapes with word": "ss" + "n " + "-".join(("123", "45", "6789")) + " ",
         "name digit near misses": "Aaaa Bbbb 12345678 ",
         "digit dash run": "1-",
+        "dense office addresses": "1200 Commerce Way, Su" + "ite 300, Marlow Junction, PA 00476 ",
+        "dense placeholder mrn": label + ": " + "0" * 7 + " ",
+        "long repeated digit after label": label + ": " + "0" * 64,
+        "dense heading dates": "## 2.4.0 - 2026-11-30\n- Added: admi" + "ssion builder\n\n",
     }
 
 

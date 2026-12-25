@@ -4,6 +4,13 @@ Date:
 Scope: shared PHI detection and tool payload text extraction for all Tollgate hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-10: three false alarms removed. An MRN value of one repeated digit is read as a
+    placeholder and skipped. A date before the care event word counts only on the same
+    line. A full street address with Suite, Floor or Building inside it gives
+    ADDRESS_OFFICE at warn instead of ADDRESS at deny.
+  - TG-10 review fixes: the office word counts only after the street suffix and only as a
+    unit (Suite 300, Floor 2, Building B, 3rd Floor). A placeholder MRN must not be
+    followed by a word character, a dash, or a dot and a digit.
   - Created. Single source for PHI patterns previously duplicated in
     pre-tool-write-scan-phi.py and post-tool-result-scan-phi.py.
     Extraction handles real Claude Code payload shapes (Bash stdout/stderr,
@@ -158,7 +165,8 @@ _PHONE_BARE = (r'(?<![\d\-.])(?:\([2-9]\d' + _exact(PHONE_AREA_TAIL_DIGITS) + r'
 
 PHI_PATTERNS: list[tuple[str, str]] = [
     (r'(?<![A-Za-z])(?:MRN\w{0,' + str(LABEL_SUFFIX_MAX) + r'}|medical[\s_]record[\s_]?(?:number|num|no)\.?)'
-     + _SEP + r'\d' + _repeat(MRN_DIGITS_MIN, MRN_DIGITS_MAX) + r'\b', 'MRN'),
+     + _SEP + r'(?!(?P<rep>\d)(?P=rep)' + _repeat(MRN_DIGITS_MIN - 1, MRN_DIGITS_MAX - 1) + r'(?![\w\-]|\.\d))'
+     + r'\d' + _repeat(MRN_DIGITS_MIN, MRN_DIGITS_MAX) + r'\b', 'MRN'),
     (r'\b(?:SSN|social[\s_]security(?:[\s_]number)?)["\']?[,:=\s][^.\n\d]' + _repeat(0, SSN_GAP_MAX)
      + r'\d' + _exact(SSN_FIRST_DIGITS) + r'[-\s]\d' + _exact(SSN_MIDDLE_DIGITS)
      + r'[-\s]\d' + _exact(SSN_LAST_DIGITS) + r'\b', 'SSN'),
@@ -168,7 +176,6 @@ PHI_PATTERNS: list[tuple[str, str]] = [
     (r'\b(?:insurance[\s_]?id|policy[\s_]?number|subscriber[\s_]?id)' + _SEP + r'[A-Za-z0-9\-]'
      + _repeat(INSURANCE_ID_MIN, INSURANCE_ID_MAX) + r'\b', 'INSURANCE_ID'),
     (_DOB_LABEL + r'(?:\s' + _repeat(1, SPACE_RUN_MAX) + r'(?:on|is))?' + _SEP_B + r'(?:' + _DOB_DATE + '|' + _MONTH_DATE + ')', 'DOB'),
-    (_ADDRESS, 'ADDRESS'),
 ]
 
 # Rules seen only by scan_levels. Their levels are below deny, so scan_for_phi (which
@@ -197,6 +204,14 @@ COMPILED: list[tuple[re.Pattern[str], str]] = [
 ]
 LABELED_PHONE_RULE = re.compile(LEVELED_PATTERNS[0][0], re.IGNORECASE)
 BARE_PHONE_RULE = re.compile(_PHONE_BARE)
+ADDRESS_RULE = re.compile(_ADDRESS, re.IGNORECASE)
+OFFICE_WORDS: tuple[str, ...] = ("suite", "floor", "building")
+UNIT_ID_MAX = 4
+FLOOR_ORDINAL_DIGITS_MAX = 3
+OFFICE_WORD_RULE = re.compile(r'(?<![A-Za-z])(?:(?:' + "|".join(OFFICE_WORDS) + r')\s' + _repeat(1, SPACE_RUN_MAX)
+                              + r'(?:\d[A-Za-z0-9]' + _repeat(0, UNIT_ID_MAX) + r'|[A-Za-z])'
+                              + r'|\d' + _repeat(1, FLOOR_ORDINAL_DIGITS_MAX) + r'(?:st|nd|rd|th)\s'
+                              + _repeat(1, SPACE_RUN_MAX) + r'floor)(?![A-Za-z0-9])', re.IGNORECASE)
 _SSN_SHAPE = (r'(?<!\d)(?<!\d-)\d' + _exact(SSN_FIRST_DIGITS) + r'-\d' + _exact(SSN_MIDDLE_DIGITS)
               + r'-\d' + _exact(SSN_LAST_DIGITS) + r'(?![\d\-])')
 SSN_SHAPE_RULE = re.compile(_SSN_SHAPE)
@@ -221,6 +236,7 @@ LABEL_LEVELS: dict[str, Level] = {
     COLUMN_LABEL: Level.DENY,
     "DOB": Level.DENY,
     "ADDRESS": Level.DENY,
+    "ADDRESS_OFFICE": Level.WARN,
     "PHONE": Level.ASK,
     "PHONE_UNLABELED": Level.WARN,
     "SSN_UNLABELED": Level.ASK,
@@ -271,6 +287,8 @@ def scan_for_phi(texts: list[str]) -> list[str]:
         for pattern, label in COMPILED:
             if pattern.search(text):
                 found.add(label)
+        if "ADDRESS" in address_labels(text):
+            found.add("ADDRESS")
     return sorted(found)
 
 
@@ -287,6 +305,28 @@ def scan_phone_labels(texts: list[str]) -> set[str]:
         if BARE_PHONE_RULE.search(remainder):
             found.add("PHONE_UNLABELED")
     return found
+
+
+def address_labels(text: str) -> set[str]:
+    """
+    ADDRESS for a full street address. ADDRESS_OFFICE for one where, after the street
+    suffix, Suite, Floor or Building reads as a unit (the word then a unit id such as
+    300, 2 or B, or an ordinal then Floor), which is probably a company office.
+    Text is expected to be normalized already.
+    """
+    found: set[str] = set()
+    for m in ADDRESS_RULE.finditer(text):
+        street = STREET_PART_RULE.match(text, m.start())
+        tail_start = street.end() if street else m.end()
+        office = OFFICE_WORD_RULE.search(text, tail_start, m.end())
+        found.add("ADDRESS_OFFICE" if office else "ADDRESS")
+    return found
+
+
+def scan_office_addresses(texts: list[str]) -> set[str]:
+    """ADDRESS_OFFICE when any full street address in the texts holds an office word."""
+    return {"ADDRESS_OFFICE"} if any("ADDRESS_OFFICE" in address_labels(t)
+                                     for t in map(normalize_text, texts)) else set()
 
 
 # Context rules. A clue is weak on its own. Two clues of different kinds inside one
@@ -366,7 +406,8 @@ _EVENT_WORD = (r"(?<![A-Za-z0-9_])(?:admit(?:ted)?|admission|discharged?|seen|vi
                r"|procedure)(?![A-Za-z0-9_])")
 _GAP = (r"(?:[^\n]{0," + str(EVENT_GAP) + r"}?|[^\n]{0," + str(EVENT_GAP) + r"}\n[^\n]{0,"
         + str(EVENT_GAP) + r"}?)")
-_EVENT_DATE = (r"(?:" + _EVENT_WORD + _GAP + _ANY_DATE + r"|" + _ANY_DATE + _GAP + _EVENT_WORD + r")")
+_SAME_LINE_GAP = r"[^\n]{0," + str(EVENT_GAP) + r"}?"
+_EVENT_DATE = (r"(?:" + _EVENT_WORD + _GAP + _ANY_DATE + r"|" + _ANY_DATE + _SAME_LINE_GAP + _EVENT_WORD + r")")
 _STREET_PART = (r"(?<!\w)\d" + _repeat(1, ADDRESS_NUMBER_MAX) + r"\s" + _repeat(1, SPACE_RUN_MAX)
                 + r"(?:" + _WORD + r"\s" + _repeat(1, SPACE_RUN_MAX) + r")"
                 + _repeat(1, ADDRESS_WORDS_MAX) + r"(?P<suffix>" + _STREET_SUFFIX + r")\b")
@@ -581,7 +622,7 @@ def scan_levels(texts: list[str]) -> list[Finding]:
     All findings with levels, strongest first, then by label. Covers the labeled
     patterns and the structured column checks. Duplicate labels are reported once.
     """
-    labels = set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts) | scan_ssn_shapes(texts)
+    labels = set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts) | scan_ssn_shapes(texts) | scan_office_addresses(texts)
     findings = {Finding(label, _level_for(label)) for label in labels}
     findings.update(scan_context(texts))
     return sorted(findings, key=lambda f: (LEVEL_RANK[f.level], f.label))
