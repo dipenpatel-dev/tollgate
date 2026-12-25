@@ -3,9 +3,11 @@ module_name: embedder.py
 description: Injectable embedders. A deterministic hashing embedder (no model, no network) and an optional local model that loads only when it is already on disk.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.0
+version: 1.1.0
 change_log:
   1.0.0: Initial version. Index remembers which embedder built it so queries use the same one.
+  1.1.0: TG-7. embedder.json also holds cutting_version (read_cutting_version, write_cutting_version).
+         write_marker keeps a recorded cutting_version, so rewriting the embedder name never erases it.
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
 
 EMBEDDER_FILE = "embedder.json"
+CUTTING_KEY: str = "cutting_version"
 _STOP = frozenset(
     "a an and are as at be by do does did for from how i in is it of on or our that the "
     "their there this to was we what when where which who why with you your can could should "
@@ -148,9 +151,40 @@ def get_embedder(name: str | None = None):
         return HashEmbedder()
 
 
+def _read_marker_object(index_root: pathlib.Path) -> dict:
+    """The marker file as a dict, or {} when it is missing, unreadable or not a JSON object."""
+    try:
+        data = json.loads((index_root / EMBEDDER_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def write_marker(index_root: pathlib.Path, embedder) -> None:
     index_root.mkdir(parents=True, exist_ok=True)
-    (index_root / EMBEDDER_FILE).write_text(json.dumps({"name": embedder.name}), encoding="utf-8")
+    data = {"name": embedder.name}
+    version = read_cutting_version(index_root)
+    if version is not None:
+        data[CUTTING_KEY] = version
+    (index_root / EMBEDDER_FILE).write_text(json.dumps(data), encoding="utf-8")
+
+
+def read_cutting_version(index_root: pathlib.Path) -> int | None:
+    """The cutting version the index records, or None when there is none or it is not a whole number."""
+    value = _read_marker_object(index_root).get(CUTTING_KEY)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def write_cutting_version(index_root: pathlib.Path, version: int) -> None:
+    """Record the cutting version, keeping the other marker keys. Written to a temp file, then moved into place."""
+    data = _read_marker_object(index_root)
+    data[CUTTING_KEY] = version
+    target = index_root / EMBEDDER_FILE
+    tmp = index_root / (EMBEDDER_FILE + ".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, target)
 
 
 def read_marker(index_root: pathlib.Path) -> str | None:

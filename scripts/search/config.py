@@ -3,7 +3,7 @@ module_name: config.py
 description: Central settings for the search scripts. Folders come from the path loader, never from literals.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.2.0
+version: 1.3.0
 change_log:
   1.0.0: Ported from the personal vector search. Three collections (vault, tickets, references).
          Paths resolved lazily through core.paths. Embedding and re-ranking are optional and local only.
@@ -11,6 +11,8 @@ change_log:
          path tokens, not word substrings. Skip folders come from the layout. The knowledge collection
          (written by sweep) is queried.
   1.2.0: TG-5. The embedding model cache (SENTENCE_TRANSFORMERS_HOME) defaults to the state folder's cache/models.
+  1.3.0: TG-7. CUTTING_VERSION names the current cutting rules. The index records it, and a build over an index
+         with a different or missing version rebuilds in full once.
 """
 from __future__ import annotations
 
@@ -76,6 +78,8 @@ ENV_RERANK = "TOLLGATE_RERANK"       # 1 turns the optional local re-ranker on
 MIN_CHUNK_CHARS: int = 80
 MAX_CHUNK_CHARS: int = 2000
 OVERLAP_CHARS: int = 200
+# Bump by hand when MIN_CHUNK_CHARS, MAX_CHUNK_CHARS, OVERLAP_CHARS or any chunk_* function in build_index.py changes. test_cutting_version.py fails until you do.
+CUTTING_VERSION: int = 1
 
 # ── Retrieval ─────────────────────────────────────────────────────────────────
 

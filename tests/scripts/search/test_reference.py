@@ -3,8 +3,10 @@ module_name: test_reference.py
 description: reference_add.py and reference_query.py: tags, situation to tag map, no match, not set up, no network.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.0.1
+version: 1.0.2
 change_log:
+  1.0.2: TG-7. The edit test builds the index before the first add. An index first made by an add has no cutting
+         version, so its first build re-cuts added files once (AC-07); the test checks the steady state after that.
   1.0.1: TG-5. State, logs and probe files are under the state folder, not the old dot folder in home.
   1.0.0: Initial version. Documents are synthetic and name nothing real.
 """
@@ -198,6 +200,8 @@ class ReferenceStore(unittest.TestCase):
         import build_index
         lib = self.make_library()
         design = lib / "design"
+        with in_env(self.env):
+            build_index.build(embedder_name="hash")
         self.assertEqual(run_script("reference_add.py", [str(design), "--tag", "design"], self.env).returncode, 0)
         write(design / "seams.md", "# Seams\n\nA brand new paragraph about orchard ladders, which are tall and narrow and lean on the tree trunk.\n")
         with in_env(self.env):
