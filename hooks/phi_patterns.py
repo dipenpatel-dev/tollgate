@@ -37,6 +37,10 @@ ChangeLog:
     dashed SSN shape denies (SSN) with an SSN word within 200 characters and asks
     (SSN_UNLABELED) without one. Two capitalized name words then nine bare
     digits warn (NAME_DIGITS).
+  - TG-8: two ask rules for text typed in chat. Nurse shorthand (pt or Pt, then a
+    first and last name, no colon) reports NAME at ask, skipping font sizes, locale
+    codes and form or team words. The only case phrase (the only diagnosed case in
+    the county) reports ONLY_CASE at ask.
 
 Not a hook. Imported by hooks via sys.path from the hooks directory.
 """
@@ -224,6 +228,7 @@ LABEL_LEVELS: dict[str, Level] = {
     "NAME": Level.DENY,
     "CONTEXT": Level.ASK,
     "CONTEXT_CLUE": Level.WARN,
+    "ONLY_CASE": Level.ASK,
 }
 DEFAULT_LEVEL = Level.DENY
 
@@ -373,6 +378,21 @@ _CLINICAL = (r"(?<![A-Za-z0-9_])(?:"
 NAME_RULES = [re.compile(_NAME_LABEL), re.compile(_BARE_LABEL_VALUE)]
 LOOSE_NAME_RULE = re.compile(_LOOSE_NAME_LABEL)
 TITLE_NAME_RULE = re.compile(_TITLE_NAME)
+
+# Nurse shorthand: pt or Pt, then a first and last name, no colon. The three lookbehinds skip a
+# letter, digit or path character before pt, and a number before it (12 pt Times New Roman).
+_SHORTHAND_NAME = (r"(?<![A-Za-z0-9_.\-/])(?<!\d\s)(?<!\d\s\s)[Pp]t\s" + _repeat(1, SPACE_RUN_MAX)
+                   + r"(?P<value>" + _NAME_VALUE + r")")
+SHORTHAND_NAME_RULE = re.compile(_SHORTHAND_NAME)
+
+# The only diagnosed case in the county: a person singled out by where they live.
+_ONLY_CASE = (r"(?i:\bonly\s" + _repeat(1, SPACE_RUN_MAX)
+              + r"(?:(?:diagnosed|known|reported|documented|confirmed|recorded)\s" + _repeat(1, SPACE_RUN_MAX) + r")?"
+              + r"(?:case|patient)\s" + _repeat(1, SPACE_RUN_MAX) + r"(?:in|of|within|at)\s" + _repeat(1, SPACE_RUN_MAX)
+              + r"(?:(?:the|our|this|that)\s" + _repeat(1, SPACE_RUN_MAX) + r")?"
+              + r"(?:county|town|city|village|hospital|clinic|ward|district|region|province|country|island|school"
+              + r"|state\s" + _repeat(1, SPACE_RUN_MAX) + r"of\s" + _repeat(1, SPACE_RUN_MAX) + r"(?-i:[A-Z])[A-Za-z]*)\b)")
+ONLY_CASE_RULE = re.compile(_ONLY_CASE)
 AGE_SEX_RULE = re.compile(_AGE_SEX, re.IGNORECASE)
 EVENT_DATE_RULE = re.compile(_EVENT_DATE, re.IGNORECASE)
 STREET_PART_RULE = re.compile(_STREET_PART, re.IGNORECASE)
@@ -407,6 +427,14 @@ def _value_level(value: str, strict: bool) -> Level | None:
     return Level.ASK
 
 
+def _shorthand_level(value: str) -> Level | None:
+    """ASK for a first and last name after pt. None for a heading, or a form, team or system name."""
+    if not _is_name(value):
+        return None
+    words = {w.lower() for w in re.split(r"[\s,]+", value)}
+    return None if words & NAME_ASK_WORDS else Level.ASK
+
+
 def name_label_level(text: str) -> Level | None:
     """
     Level for a person name placed right after a patient style label, or None.
@@ -417,6 +445,7 @@ def name_label_level(text: str) -> Level | None:
     for rule in NAME_RULES:
         levels += [_value_level(m.group("value"), True) for m in rule.finditer(text)]
     levels += [_value_level(m.group("value"), False) for m in LOOSE_NAME_RULE.finditer(text)]
+    levels += [_shorthand_level(m.group("value")) for m in SHORTHAND_NAME_RULE.finditer(text)]
     found = [lv for lv in levels if lv is not None]
     return min(found, key=lambda lv: LEVEL_RANK[lv]) if found else None
 
@@ -501,6 +530,8 @@ def scan_context(texts: list[str]) -> list[Finding]:
             if name_level is not None:
                 found.add(Finding("NAME", name_level))
             clues |= collect_clues(piece, offset)
+            if ONLY_CASE_RULE.search(piece):
+                found.add(Finding("ONLY_CASE", _level_for("ONLY_CASE")))
         paired = paired_clues(clues)
         if paired:
             found.add(Finding("CONTEXT", _level_for("CONTEXT")))
