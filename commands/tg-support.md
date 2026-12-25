@@ -79,7 +79,7 @@ The script prints a first line `STATE: ok`, `STATE: partial`, `STATE: empty` or 
 
 Example (synthetic): `T-001 duplicate encounter rows: Example Clinic nightly load bronze layer`
 
-**Search again.** Search again when a new client, system or decision name appears that the first query did not hold, from the owner's words, the ticket or a file you opened. Run the same block with `{KEY}` and the new name. Run at most 3 extra searches per invocation. Count them. At the limit, say so in one line and continue. An extra search never stops the run, even when it is not grounded.
+**Search again.** Search again when a new client, system or decision name appears that the first query did not hold, from the owner's words, the ticket or a file you opened. Never a patient's or any other person's name. Run the same block with `{KEY}` and the new name. Run at most 3 extra searches per invocation. Count them. At the limit, say so in one line and continue. An extra search never stops the run, even when it is not grounded.
 
 **Grounding line.** Record the result as the first line of this run's entry in the session log: `Grounding: ok (N passages)`, `Grounding: partial (N passages)`, `Grounding: not grounded (state)`, or `Grounding: not grounded (state), continued by the owner`. Add ` (+N extra searches)` when extra searches ran. Write only the state word and the passage counts, never the query or any passage text.
 

@@ -27,7 +27,7 @@ links: []
 
 ## Purpose
 
-The search lookup that the dev and qa commands run before they start work. Given a command name and a question, it searches the index and prints a short, fixed-shape answer: a state word, which collections were searched, an optional reason, and the passages found. The fixed shape lets a calling command read the result without parsing JSON and without ever failing on a missing index. Before the passages print, they pass through the patient-data screen, so a passage that holds a flagged pattern is never handed to the calling command as text.
+The search lookup that six commands (support, spec, arch, whiteboard, dev and qa) run before they start work. Given a command name and a question, it searches the index and prints a short, fixed-shape answer: a state word, which collections were searched, an optional reason, and the passages found. The fixed shape lets a calling command read the result without parsing JSON and without ever failing on a missing index. Before the passages print, they pass through the patient-data screen, so a passage that holds a flagged pattern is never handed to the calling command as text.
 
 ## Dependencies
 
@@ -41,8 +41,8 @@ The search lookup that the dev and qa commands run before they start work. Given
 - Standard library: `pathlib`, `sys`
 
 **Used by:**
-- Product code: `scripts/search/tg-search`, which runs it for the `ground` sub-command {src:scripts/search/tg-search:30}; see [tg-search](tg-search.md) / [[tg-search]]. The commands `commands/tg-dev.md` and `commands/tg-qa.md` call it through `tg-search ground '{skill}' -`, passing the query on standard input {src:commands/tg-dev.md:120} {src:commands/tg-qa.md:90}.
-- Tests: [[test_ground]] (no doc yet) {src:tests/scripts/search/test_ground.py:39} {src:tests/scripts/search/test_ground.py:48} {src:tests/scripts/search/test_ground.py:56}; [test_tg_search](../../tests/scripts/search/test_tg_search.md) / [[test_tg_search]] {src:tests/scripts/search/test_tg_search.py:23}; [[test_screen_tg7]] (no doc yet), which checks that a flagged passage prints as withheld and that every excerpt is withheld when the screen cannot load {src:tests/scripts/search/test_screen_tg7.py:63} {src:tests/scripts/search/test_screen_tg7.py:84}
+- Product code: `scripts/search/tg-search`, which runs it for the `ground` sub-command {src:scripts/search/tg-search:30}; see [tg-search](tg-search.md) / [[tg-search]]. The commands `commands/tg-dev.md`, `tg-qa.md`, `tg-support.md`, `tg-spec.md`, `tg-arch.md` and `tg-whiteboard.md` call it through `tg-search ground '{skill}' -`, passing the query on standard input {src:commands/tg-dev.md:120} {src:commands/tg-qa.md:90} {src:commands/tg-support.md:63} {src:commands/tg-spec.md:67} {src:commands/tg-arch.md:71} {src:commands/tg-whiteboard.md:62}.
+- Tests: [[test_ground]] (no doc yet) {src:tests/scripts/search/test_ground.py:39} {src:tests/scripts/search/test_ground.py:48} {src:tests/scripts/search/test_ground.py:56}; [test_tg_search](../../tests/scripts/search/test_tg_search.md) / [[test_tg_search]] {src:tests/scripts/search/test_tg_search.py:23}; [[test_screen_tg7]] (no doc yet), which checks that a flagged passage prints as withheld and that every excerpt is withheld when the screen cannot load {src:tests/scripts/search/test_screen_tg7.py:61} {src:tests/scripts/search/test_screen_tg7.py:82}
 
 ## Behavior
 
@@ -99,11 +99,11 @@ flowchart TD
 - The header says "Always exits 0 so a caller never breaks on it" {src:scripts/search/ground.py:13}. Every path in `main` returns 0 {src:scripts/search/ground.py:72} {src:scripts/search/ground.py:83}, but three places sit outside any `try`: the index folder check {src:scripts/search/ground.py:43}, the result handling {src:scripts/search/ground.py:54-63} and the standard input read {src:scripts/search/ground.py:73}. An error raised in any of those (for example standard input that is not valid text) would not be caught here and would end in a traceback with a non-zero exit. [uncertain: not run]
 - The header lists "missing package" under `unavailable` {src:scripts/search/ground.py:21}. A missing search package is reported as `unavailable`, but the detail depends on where it surfaces: from the imports at the top of `ground` it reads `not set up (ImportError)` {src:scripts/search/ground.py:41-42}; from inside the query it reads `index error (ImportError)` {src:scripts/search/ground.py:52-53}.
 - The header says `partial` means passages found and a collection failed {src:scripts/search/ground.py:20}. That holds, but when a collection failed and no passage remains, the `empty` check runs first {src:scripts/search/ground.py:59-62}, so the failure is not mentioned in the output.
-- The header says "No network" {src:scripts/search/ground.py:13}. The code in this file makes no network call. The model embedder is told to stay offline {src:scripts/search/embedder.py:97-98} and the vector store has telemetry switched off {src:scripts/search/config.py:251-255}.
+- The header says "No network" {src:scripts/search/ground.py:13}. The code in this file makes no network call. The model embedder is told to stay offline {src:scripts/search/embedder.py:97-98} and the vector store has telemetry switched off {src:scripts/search/config.py:253-257}.
 
 **Behavior worth knowing.**
 - The router is asked for at most 5 passages {src:scripts/search/ground.py:32} {src:scripts/search/ground.py:50-51} and the floor is applied afterwards {src:scripts/search/ground.py:56}, so fewer than 5 can come back even when more would pass.
-- If the routing file or its YAML reader is missing, the skill map is empty and every skill resolves to `ambiguous` with no message {src:scripts/search/config.py:167-176} {src:scripts/search/intent.py:55-58}.
+- If the routing file or its YAML reader is missing, the skill map is empty and every skill resolves to `ambiguous` with no message {src:scripts/search/config.py:169-178} {src:scripts/search/intent.py:55-58}.
 - Unlike `query_index.py`, the standard input query has no length cap {src:scripts/search/ground.py:73} {src:scripts/search/query_index.py:51}.
 
 **Unchecked inputs.**

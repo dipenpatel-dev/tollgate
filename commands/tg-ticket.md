@@ -70,7 +70,7 @@ Only if the vault file is missing or a stub, and only by the Jira rule above: th
 ```bash
 $TOLLGATE_HOME/scripts/search/tg-search query "[ticket keywords]" --top 8 2>/dev/null
 ```
-Read any result with score 0.5 or higher. Keep the file and collection of every result with score 0.5 or higher. If the script is missing or prints `not set up`, search the vault with grep instead and say so.
+Read any result with score 0.5 or higher. Keep the file and collection of every result with score 0.5 or higher; Step 5 lists the best of them under Related notes in the state file. If the script is missing or prints `not set up`, search the vault with grep instead and say so.
 
 **1d - Sensitive data check**
 Does this ticket touch regulated personal data, client records, or individual-level flows?
@@ -198,7 +198,7 @@ No additional wait. The explain-back gate was the confirmation moment.
 
 **Bug / New Build / Research:**
 1. Write the ORIENT output to `{tickets}/PREFIX/{KEY}/{KEY}-state.md`, where PREFIX is the letters before the hyphen in the key, upper case (for example `PROJ` for `PROJ-312`); create the folder if absent. Set `Status: ROUTED` and `Next skill: [first in chain]`. The `Status:` line must be the only one, the first in the file. For New Build tickets that arrive with a product-department spec attached, copy or reference the spec at `{ticket}/{KEY}-product-spec.md` and set `Source: product-spec` in the state file. For tickets without an upstream artifact, set `Source: direct`.
-   Add a `## Related notes` section to the state file. List at most 5 results from the collections `vault` and `tickets` kept in Step 1c, best score first, one per line as `- [[path without .md]]`. Write no excerpt text and no score. When there are none, write `None found`. When the section already exists, replace its body; never add a second one.
+   Add a `## Related notes` section to the state file. List at most 5 results from the collections `vault` and `tickets` kept in Step 1c, best score first, one per line as `- [[path without .md]]`. Leave out any result whose excerpt was withheld (it starts with `[excerpt withheld`): that note holds a patient-data pattern and must not be opened by a later command. Write no excerpt text and no score. When there are none, write `None found`. When the section already exists, replace its body; never add a second one.
 2. If the CLIENT CONTEXT block is missing from the ticket description, note: "Context block ready. Paste it into the ticket description when you open the ticket." Present the block for easy copy.
 3. Draft the opening ticket comment (Chapter 1, see below) for the owner to post.
 4. Stop and produce a starter prompt for the first skill in the chain (do not auto-invoke).

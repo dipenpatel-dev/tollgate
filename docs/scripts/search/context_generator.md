@@ -38,7 +38,7 @@ An optional helper for the index build. For each chunk of text it asks a languag
 - File: the context cache under the index folder, named by `config.context_cache_file()` {src:scripts/search/context_generator.py:59}.
 
 **Used by.**
-- Product code: `scripts/search/build_index.py` imports `batch_generate_context`, `load_cache` and `save_cache` inside `_run_context_pass` {src:scripts/search/build_index.py:418}, loads the cache {src:scripts/search/build_index.py:419}, calls the batch function {src:scripts/search/build_index.py:422} and saves the cache {src:scripts/search/build_index.py:429}. That pass runs only with `--context` {src:scripts/search/build_index.py:507}.
+- Product code: `scripts/search/build_index.py` imports `batch_generate_context`, `load_cache` and `save_cache` inside `_run_context_pass` {src:scripts/search/build_index.py:426}, loads the cache {src:scripts/search/build_index.py:427}, calls the batch function {src:scripts/search/build_index.py:430} and saves the cache {src:scripts/search/build_index.py:437}. That pass runs only with `--context` {src:scripts/search/build_index.py:599}.
 - Tests: none. Searched `git grep -E "context_generator|batch_generate_context"` over the repo except `docs/` on 2026-11-20; only `build_index.py` and this file match.
 
 ## Behavior
@@ -95,10 +95,10 @@ The branches are in `batch_generate_context` and `_run_groups` {src:scripts/sear
 - The error text says "finished work is saved in the cache" {src:scripts/search/context_generator.py:150}. That holds only when a cache dict was passed; with `cache=None` nothing is saved {src:scripts/search/context_generator.py:87-88}.
 - The header says the Claude provider reads the key "from the environment only" {src:scripts/search/context_generator.py:8}. The code checks only that the variable is non-empty {src:scripts/search/context_generator.py:162}; the client is then built with no arguments {src:scripts/search/context_generator.py:165}, so what else the SDK reads from the environment is decided by the SDK {unverified}.
 - The header `date:` field is empty {src:scripts/search/context_generator.py:5}.
-- The `output_config` argument and the default model name `claude-haiku-5-5` are not checked against the installed SDK in this run {src:scripts/search/context_generator.py:171} {src:scripts/search/config.py:111} {unverified}.
+- The `output_config` argument and the default model name `claude-haiku-5-5` are not checked against the installed SDK in this run {src:scripts/search/context_generator.py:171} {src:scripts/search/config.py:117} {unverified}.
 
 **Behavior worth knowing (read from the code, not run).**
-- The cache key joins document and chunk with no separator {src:scripts/search/context_generator.py:55}, so two different pairs can in theory share a key. The key also ignores the provider, the model and the prompt text, so changing any of them keeps serving old answers. `build_index` repeats the same key rule by hand {src:scripts/search/build_index.py:421}.
+- The cache key joins document and chunk with no separator {src:scripts/search/context_generator.py:55}, so two different pairs can in theory share a key. The key also ignores the provider, the model and the prompt text, so changing any of them keeps serving old answers. `build_index` repeats the same key rule by hand {src:scripts/search/build_index.py:429}.
 - `load_cache` has no error handling, so a damaged cache file raises {src:scripts/search/context_generator.py:61-62}.
 - An unknown provider name is only noticed when at least one pair is uncached {src:scripts/search/context_generator.py:261-268}.
 - The Ollama URL is used as given, so a trailing slash gives a double slash {src:scripts/search/context_generator.py:219}. `eval_judge.py` strips it {src:scripts/search/eval_judge.py:48}.
@@ -108,6 +108,6 @@ The branches are in `batch_generate_context` and `_run_groups` {src:scripts/sear
 - Outbound text: the full document text and the chunk go to the Anthropic API {src:scripts/search/context_generator.py:176} {src:scripts/search/context_generator.py:179}, or to the Ollama address {src:scripts/search/context_generator.py:199} {src:scripts/search/context_generator.py:220}. Nothing filters that text for secrets or personal data.
 - Network address: `config.OLLAMA_BASE_URL` is checked only for being non-empty {src:scripts/search/context_generator.py:213}. Any host is accepted.
 - Error logs include up to 200 characters of the exception text {src:scripts/search/context_generator.py:121}, and the Ollama error includes up to 300 characters of the reply {src:scripts/search/context_generator.py:223}.
-- The cache path comes from `config.index_root()` {src:scripts/search/config.py:143-144}. No shell command is built from input.
+- The cache path comes from `config.index_root()` {src:scripts/search/config.py:149-150}. No shell command is built from input.
 
 **Writes to shared files.** The cache is written to a temporary file and swapped in with `os.replace`, which is atomic {src:scripts/search/context_generator.py:69-72}. The temporary name is fixed (`.json.tmp`) {src:scripts/search/context_generator.py:69}, and nothing stops two runs at once from writing the same temporary file, and the later swap wins. A run also loads the cache once at the start, so a second run's answers can be lost when the first saves last.

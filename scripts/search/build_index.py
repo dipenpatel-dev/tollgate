@@ -546,13 +546,13 @@ def build(only: str | None = None, full: bool = False, embedder_name: str | None
     root = config.index_root()
     root.mkdir(parents=True, exist_ok=True)
     emb = emb or embedder_mod.get_embedder(embedder_name)
+    # An automatic rebuild still refuses a mixed-embedder index. Only an explicit --full switches models.
+    if not full or only:
+        embedder_mod.check_marker(root, emb)
     reason = stale_cut_reason(root, only)
     if reason:
         print(f"search index: {reason}; rebuilding in full", file=sys.stderr)
         full = True
-    # An automatic rebuild still refuses a mixed-embedder index. Only an explicit --full switches models.
-    if not full or only or reason:
-        embedder_mod.check_marker(root, emb)
     active = active_collections()
     if only and only not in active:
         raise ValueError(f"{only} is off: set its folder first (the {'repos' if only == 'code' else only} path)")

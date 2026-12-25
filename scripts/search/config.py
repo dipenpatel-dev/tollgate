@@ -78,7 +78,9 @@ ENV_RERANK = "TOLLGATE_RERANK"       # 1 turns the optional local re-ranker on
 MIN_CHUNK_CHARS: int = 80
 MAX_CHUNK_CHARS: int = 2000
 OVERLAP_CHARS: int = 200
-# Bump by hand when MIN_CHUNK_CHARS, MAX_CHUNK_CHARS, OVERLAP_CHARS or any chunk_* function in build_index.py changes. test_cutting_version.py fails until you do.
+# Bump by hand when MIN_CHUNK_CHARS, MAX_CHUNK_CHARS, OVERLAP_CHARS or any chunk_* function in
+# build_index.py changes. test_cutting_version.py fails until you do, except for chunk_epub, which the
+# test cannot run without the optional epub reader: bump by hand for an epub change too.
 CUTTING_VERSION: int = 1
 
 # ── Retrieval ─────────────────────────────────────────────────────────────────

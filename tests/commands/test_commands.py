@@ -400,6 +400,7 @@ class TestSearchLookupsTg7(unittest.TestCase):
             self.assertIn("Search again when a new client, system or decision name appears", text, name)
             self.assertIn("Run at most 3 extra searches per invocation.", text, name)
             self.assertIn("An extra search never stops the run", text, name)
+            self.assertIn("Never a patient's or any other person's name.", text, name)
 
     def test_support_has_two_reference_lookups(self):
         text = text_of("tg-support")
@@ -423,8 +424,9 @@ class TestSearchLookupsTg7(unittest.TestCase):
         self.assertIn("Add a `## Related notes` section to the state file.", text)
         self.assertIn("at most 5 results", text)
         self.assertIn("Write no excerpt text and no score.", text)
+        self.assertIn("Leave out any result whose excerpt was withheld", text)
         self.assertIn("replace its body", text)
-        self.assertIn("Keep the file and collection of every result with score 0.5 or higher.", text)
+        self.assertIn("Keep the file and collection of every result with score 0.5 or higher;", text)
         for name in ("tg-spec", "tg-support", "tg-arch"):
             step0 = text_of(name).split("## Step 0", 1)[1].split("\n## ", 1)[0]
             self.assertIn("`## Related notes` in the state file", step0, name)

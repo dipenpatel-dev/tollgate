@@ -164,7 +164,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [scripts/search/eval_judge.py](scripts/search/eval_judge.md) - A command line check on search quality that asks a different question from the hit-rate eval: of the passages the search returns for each known questi
 - [scripts/search/eval_rag.py](scripts/search/eval_rag.md) - Scores the search index against a file of known questions, each with the files that should come back.
 - [scripts/search/eval_retrieval.py](scripts/search/eval_retrieval.md) - An end to end retrieval check that does not need a ready-made index.
-- [scripts/search/ground.py](scripts/search/ground.md) - The search lookup that the dev and qa commands run before they start work.
+- [scripts/search/ground.py](scripts/search/ground.md) - The search lookup that six commands (support, spec, arch, whiteboard, dev and qa) run before they start work.
 - [scripts/search/intent.py](scripts/search/intent.md) - Decides what kind of help a search is for, so the router can lean slightly toward the collections that suit it (for example reference material for tea
 - [scripts/search/query_index.py](scripts/search/query_index.md) - The main search command.
 - [scripts/search/rebuild.sh](scripts/search/rebuild.md) - A short launcher that rebuilds the search index.

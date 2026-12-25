@@ -34,11 +34,11 @@ Small shared helpers for the reference store, so that the tool that adds documen
 **Depends on.**
 - Repo module `config` for the index folder and the Chroma client {src:scripts/search/refstore.py:18} {src:scripts/search/refstore.py:75} {src:scripts/search/refstore.py:80}. Page: [[config]] and [config](config.md).
 - Environment variable `TOLLGATE_PATHS`, which names the paths file; `references.yaml` is read from the same folder {src:scripts/search/refstore.py:21} {src:scripts/search/refstore.py:26-29}.
-- Standard library: `os`, `pathlib`, `re`, `sys`. Outside package at run time: `chromadb`, imported by `config.chroma_client` {src:scripts/search/config.py:242}.
+- Standard library: `os`, `pathlib`, `re`, `sys`. Outside package at run time: `chromadb`, imported by `config.chroma_client` {src:scripts/search/config.py:248}.
 
 **Used by.**
-- Product code: `scripts/search/reference_add.py` {src:scripts/search/reference_add.py:26} {src:scripts/search/reference_add.py:51} {src:scripts/search/reference_add.py:65}; `scripts/search/reference_query.py` {src:scripts/search/reference_query.py:28} {src:scripts/search/reference_query.py:37} {src:scripts/search/reference_query.py:44} {src:scripts/search/reference_query.py:74}; `scripts/search/check_index_health.py` {src:scripts/search/check_index_health.py:26} {src:scripts/search/check_index_health.py:35}. Pages: [[reference_add]] and [reference_add](reference_add.md), [[reference_query]] and [reference_query](reference_query.md), [[check_index_health]] and [check_index_health](check_index_health.md).
-- Tests: `tests/scripts/search/test_reference.py` {src:tests/scripts/search/test_reference.py:91} {src:tests/scripts/search/test_reference.py:109} {src:tests/scripts/search/test_reference.py:129}.
+- Product code: `scripts/search/reference_add.py` {src:scripts/search/reference_add.py:26} {src:scripts/search/reference_add.py:51} {src:scripts/search/reference_add.py:65}; `scripts/search/reference_query.py` {src:scripts/search/reference_query.py:30} {src:scripts/search/reference_query.py:40} {src:scripts/search/reference_query.py:47} {src:scripts/search/reference_query.py:78}; `scripts/search/check_index_health.py` {src:scripts/search/check_index_health.py:26} {src:scripts/search/check_index_health.py:35}. Pages: [[reference_add]] and [reference_add](reference_add.md), [[reference_query]] and [reference_query](reference_query.md), [[check_index_health]] and [check_index_health](check_index_health.md).
+- Tests: `tests/scripts/search/test_reference.py` {src:tests/scripts/search/test_reference.py:93} {src:tests/scripts/search/test_reference.py:111} {src:tests/scripts/search/test_reference.py:131}.
 
 ## Behavior
 
@@ -73,8 +73,8 @@ None: no function has branching that the signature does not show.
 ## Notes
 
 **Code and its own description disagree.**
-- The change log says the module was made "for reference_add.py, reference_query.py and ground.py" {src:scripts/search/refstore.py:8}. `ground.py` does not import it: the imports in `scripts/search/ground.py` are `config`, `embedder`, `router` and `intent` {src:scripts/search/ground.py:27} {src:scripts/search/ground.py:35} {src:scripts/search/ground.py:36} {src:scripts/search/ground.py:46}, and a search of that file for `refstore` found nothing (2026-11-20). `check_index_health.py` does import it and is not named.
-- The description says the module will "format passages" {src:scripts/search/refstore.py:3}. No function here formats passages; the output format is written in `reference_query.py` {src:scripts/search/reference_query.py:73-77}.
+- The change log says the module was made "for reference_add.py, reference_query.py and ground.py" {src:scripts/search/refstore.py:8}. `ground.py` does not import it: the imports in `scripts/search/ground.py` are `config`, `embedder`, `router` and `intent` {src:scripts/search/ground.py:29} {src:scripts/search/ground.py:38} {src:scripts/search/ground.py:39} {src:scripts/search/ground.py:49}, and a search of that file for `refstore` found nothing (2026-11-20). `check_index_health.py` does import it and is not named.
+- The description says the module will "format passages" {src:scripts/search/refstore.py:3}. No function here formats passages; the output format is written in `reference_query.py` {src:scripts/search/reference_query.py:77-81}.
 - Tags read from `references.yaml` are not cleaned, only trimmed of quotes and spaces at the ends {src:scripts/search/refstore.py:36}, while stored tags always are {src:scripts/search/refstore.py:61}. A tag written with capitals or spaces in the situation file cannot match any stored tag.
 
 **Inputs that reach a file path, command, network address or outbound text without a check.**

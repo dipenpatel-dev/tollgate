@@ -36,7 +36,7 @@ A command line check on search quality that asks a different question from the h
 - [[paths]] / [paths](../core/paths.md): `NotSetUp` exception class {src:scripts/search/eval_judge.py:25}
 - [[embedder]] (no doc yet) and [[router]] (no doc yet), imported inside `_real_search` only {src:scripts/search/eval_judge.py:76-77}
 - Standard library: `argparse`, `json`, `pathlib`, `re`, `sys`, `typing`, and `urllib.request` (imported inside `ollama_judge` only {src:scripts/search/eval_judge.py:41})
-- Environment variables: `TOLLGATE_OLLAMA_URL` and `TOLLGATE_OLLAMA_MODEL`, read in `config.py` {src:scripts/search/config.py:113-114}
+- Environment variables: `TOLLGATE_OLLAMA_URL` and `TOLLGATE_OLLAMA_MODEL`, read in `config.py` {src:scripts/search/config.py:119-120}
 
 **Used by:**
 - Product code: none. Searched with `git grep` for `eval_judge` across the repo excluding `docs/` (2026-11-20); the only hits are this file's own header lines and the test below. It is run by hand.
@@ -46,7 +46,7 @@ A command line check on search quality that asks a different question from the h
 
 **Judges.** A judge is any function taking `(question, passage)` and returning a number {src:scripts/search/eval_judge.py:27}.
 - `lexical_judge` keeps question words of four or more letters {src:scripts/search/eval_judge.py:33}, returns 0.0 when there are none {src:scripts/search/eval_judge.py:34-35}, and otherwise returns the share of them found among the passage words {src:scripts/search/eval_judge.py:36-37}. It is the default {src:scripts/search/eval_judge.py:87} {src:scripts/search/eval_judge.py:93}.
-- `ollama_judge` raises `RuntimeError` unless both the URL and model settings are non-empty {src:scripts/search/eval_judge.py:42-43}. It builds a prompt holding the question and passage {src:scripts/search/eval_judge.py:44-45}, posts it to `<url>/api/generate` with temperature 0 {src:scripts/search/eval_judge.py:46-49}, waits up to the configured timeout, 600 seconds {src:scripts/search/eval_judge.py:50} {src:scripts/search/config.py:119}, and takes the first number in the reply, capped at 1.0, or 0.0 when the reply has no number {src:scripts/search/eval_judge.py:52-53}.
+- `ollama_judge` raises `RuntimeError` unless both the URL and model settings are non-empty {src:scripts/search/eval_judge.py:42-43}. It builds a prompt holding the question and passage {src:scripts/search/eval_judge.py:44-45}, posts it to `<url>/api/generate` with temperature 0 {src:scripts/search/eval_judge.py:46-49}, waits up to the configured timeout, 600 seconds {src:scripts/search/eval_judge.py:50} {src:scripts/search/config.py:125}, and takes the first number in the reply, capped at 1.0, or 0.0 when the reply has no number {src:scripts/search/eval_judge.py:52-53}.
 
 **Scoring loop.** `evaluate` takes each question, calls the search function, keeps the first `top_k` passages {src:scripts/search/eval_judge.py:60}, scores each passage {src:scripts/search/eval_judge.py:61}, and counts the ones at or above the threshold {src:scripts/search/eval_judge.py:62}. It returns one row per question with `returned`, `relevant` and `expect_none` {src:scripts/search/eval_judge.py:63-64}.
 
@@ -86,7 +86,7 @@ None: no function has branching that the signature does not show.
 - A normal question for which the search returns nothing is left out of the average {src:scripts/search/eval_judge.py:69}, so an empty search is not penalised. `expect_none` questions never count toward the score either {src:scripts/search/eval_judge.py:69}; they only appear as rows.
 - The judge only ever sees up to 10 passages {src:scripts/search/eval_judge.py:80}, so `--top-k` above 10 behaves like 10.
 - `--threshold` is not applied to the search floor; the floor comes from the embedder {src:scripts/search/eval_judge.py:81}.
-- `from core.paths import NotSetUp` works only because importing `config` first puts the `scripts/` folder on the import path {src:scripts/search/config.py:21} {src:scripts/search/eval_judge.py:24-25}. Swapping those two lines would break the import.
+- `from core.paths import NotSetUp` works only because importing `config` first puts the `scripts/` folder on the import path {src:scripts/search/config.py:23} {src:scripts/search/eval_judge.py:24-25}. Swapping those two lines would break the import.
 - `ImportError` is reported as `not set up` {src:scripts/search/eval_judge.py:96-98}, so a missing package and a missing index look the same.
 - Any other error (a bad JSON file {src:scripts/search/eval_judge.py:92}, a question row with no `id` or `question` {src:scripts/search/eval_judge.py:60} {src:scripts/search/eval_judge.py:63}, the `RuntimeError` from the model judge {src:scripts/search/eval_judge.py:43}, a reply with no `response` key {src:scripts/search/eval_judge.py:51}) is not caught and ends in a traceback.
 - The number pattern `\d*\.?\d+` reads "10" as 10 and caps it to 1.0 {src:scripts/search/eval_judge.py:52-53}; it cannot read a negative number.

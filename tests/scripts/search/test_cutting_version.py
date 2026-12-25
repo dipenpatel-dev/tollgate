@@ -57,25 +57,23 @@ class IndexCase(unittest.TestCase):
     def setUp(self):
         self._home = throwaway_home()
         self.home, env = self._home.__enter__()
+        self.addCleanup(self._home.__exit__, None, None, None)
         self.home = pathlib.Path(self.home)
         support.make_vault(self.home / "vault")
         support.write(self.home / "vault" / "notes" / "long.md", "# Long\n\n" + LONG_LINE * 30 + "\n")
         self.env = script_env(env)
         self.ctx = in_env(self.env)
         self.ctx.__enter__()
+        self.addCleanup(self.ctx.__exit__, None, None, None)
         import build_index
         import embedder as embedder_mod
         self.build_index, self.embedder_mod = build_index, embedder_mod
         self.emb = embedder_mod.HashEmbedder()
 
-    def tearDown(self):
-        self.ctx.__exit__(None, None, None)
-        self._home.__exit__(None, None, None)
-
-    def build(self) -> tuple[dict, str]:
+    def build(self, full: bool = False) -> tuple[dict, str]:
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            summary = self.build_index.build(emb=self.emb)
+            summary = self.build_index.build(full=full, emb=self.emb)
         return summary, err.getvalue()
 
     def recorded(self):
@@ -171,6 +169,7 @@ class TestMarkerVersion(IndexCase):
         with mock.patch.object(config, "CUTTING_VERSION", 2):
             with mock.patch.object(self.build_index, "embed_records", flaky), self.assertRaises(RuntimeError):
                 self.build()
+            self.assertGreaterEqual(len(calls), 2, "the fixture must embed at least two collections")
             self.assertEqual(self.recorded(), 1)
             summary, err = self.build()
             self.assertIn("recorded 1, now 2", err)
@@ -196,6 +195,14 @@ class TestMarkerVersion(IndexCase):
         with self.assertRaises(ValueError) as caught:
             self.build()
         self.assertIn("--full", str(caught.exception))
+
+    def test_explicit_full_switches_embedder_on_stale_index(self):
+        self.build()
+        (config.index_root() / self.embedder_mod.EMBEDDER_FILE).write_text(json.dumps({"name": "local:other"}))
+        summary, err = self.build(full=True)
+        self.assertIn("recorded none", err)
+        self.assertEqual(self.marker(), {"name": self.emb.name, "cutting_version": config.CUTTING_VERSION})
+        self.assertGreater(summary["files_indexed"], 0)
 
 
 if __name__ == "__main__":

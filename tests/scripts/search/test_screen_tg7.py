@@ -43,6 +43,7 @@ class TestScreenOutput(unittest.TestCase):
     def setUp(self):
         self._home = throwaway_home()
         self.home, env = self._home.__enter__()
+        self.addCleanup(self._home.__exit__, None, None, None)
         refs = pathlib.Path(self.home) / "vault" / "references"
         support.write(refs / "ferry-one.md", CLEAN_ONE)
         support.write(refs / "ferry-two.md", flagged_note())
@@ -50,9 +51,6 @@ class TestScreenOutput(unittest.TestCase):
         self.env = script_env(env)
         proc = run_script("build_index.py", ["--full", "--embedder", "hash"], self.env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-
-    def tearDown(self):
-        self._home.__exit__(None, None, None)
 
     def assert_one_withheld(self, text: str) -> None:
         self.assertEqual(text.count(screen.WITHHELD_TEXT), 1, text)
@@ -95,6 +93,20 @@ class TestScreenOutput(unittest.TestCase):
         for marker in clean_markers():
             self.assertNotIn(marker, buf.getvalue())
 
+    def test_query_index_and_reference_query_fail_closed(self):
+        import query_index
+        import reference_query
+        for main, argv in ((query_index.main, [QUERY, "--top", "5"]),
+                           (reference_query.main, ["--query", QUERY, "--top", "5", "--stakes", "high"])):
+            buf = io.StringIO()
+            with in_env(self.env), mock.patch.object(screen, "load_scan_levels", return_value=None), \
+                    contextlib.redirect_stdout(buf):
+                self.assertEqual(main(argv), 0)
+            out = buf.getvalue()
+            self.assertIn(screen.UNAVAILABLE_TEXT, out, main.__module__)
+            for marker in clean_markers():
+                self.assertNotIn(marker, out, main.__module__)
+
 
 class TestScreenUnit(unittest.TestCase):
     def test_scan_exception_withholds_that_passage_only(self):
@@ -130,12 +142,10 @@ class TestQuestionHome(unittest.TestCase):
     def setUp(self):
         self._home = throwaway_home()
         self.home, env = self._home.__enter__()
+        self.addCleanup(self._home.__exit__, None, None, None)
         env.pop("TOLLGATE_EVAL_CASES", None)
         self.env = script_env(env)
         self.state = pathlib.Path(env["TOLLGATE_STATE_DIR"])
-
-    def tearDown(self):
-        self._home.__exit__(None, None, None)
 
     def run_eval(self, argv, env=None):
         import eval_rag

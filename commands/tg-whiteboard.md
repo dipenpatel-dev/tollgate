@@ -70,7 +70,7 @@ The script prints a first line `STATE: ok`, `STATE: partial`, `STATE: empty` or 
 
 **Not grounded.** An idea has no ticket state file, so a whiteboard run is never flagged. Print "Not grounded in the index (state: {state}). Continuing." before Step 2, then continue.
 
-**Script missing or not set up.** If the grounding script is missing or prints `not set up`, print one line, "Grounding script not available (missing or not set up). Continuing without it.", record `Grounding: not grounded (unavailable)` and continue. This case never blocks, even on a flagged ticket.
+**Script missing or not set up.** If the grounding script is missing or prints `not set up`, print one line, "Grounding script not available (missing or not set up). Continuing without it.", record `Grounding: not grounded (unavailable)` and continue. This case never blocks.
 
 **Query rules.** Build the query on one line from names and words in the confirmed problem statement. Never put in data values, query output, diff text or findings. Put the query on the one line between the `TG_QUERY` lines. The `-` tells the script to read the query from the quoted heredoc, which passes every character as plain text, so an apostrophe, dollar sign or backtick cannot break out. The query must not contain a line that is only `TG_QUERY`.
 
@@ -78,9 +78,9 @@ The script prints a first line `STATE: ok`, `STATE: partial`, `STATE: empty` or 
 
 Example (synthetic): `vault facts stale expiry review date`
 
-**Search again.** Search again when a new client, system or decision name appears that the first query did not hold, from the owner's words, the ticket or a file you opened. Run the same block with the problem nouns and the new name. Run at most 3 extra searches per invocation. Count them. At the limit, say so in one line and continue. An extra search never stops the run, even when it is not grounded.
+**Search again.** Search again when a new client, system or decision name appears that the first query did not hold, from the owner's words, the ticket or a file you opened. Never a patient's or any other person's name. Run the same block with the problem nouns and the new name. Run at most 3 extra searches per invocation. Count them. At the limit, say so in one line and continue. An extra search never stops the run, even when it is not grounded.
 
-**Grounding line.** Record the result as one line under `## What we learned` in the whiteboard note (Step 6): `Grounding: ok (N passages)`, `Grounding: partial (N passages)`, `Grounding: not grounded (state)`, or `Grounding: not grounded (state), continued by the owner`. Add ` (+N extra searches)` when extra searches ran. Write only the state word and the passage counts, never the query or any passage text.
+**Grounding line.** Record the result as one line under `## What we learned` in the whiteboard note (Step 6): `Grounding: ok (N passages)`, `Grounding: partial (N passages)`, or `Grounding: not grounded (state)`. Add ` (+N extra searches)` when extra searches ran. Write only the state word and the passage counts, never the query or any passage text.
 
 ---
 

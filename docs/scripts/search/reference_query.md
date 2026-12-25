@@ -34,12 +34,12 @@ A command line tool that searches the reference store, the owner's own books and
 **Depends on.**
 - Repo modules in `scripts/search/`: `config` (stakes table, index folder) {src:scripts/search/reference_query.py:29}, `refstore` (open the store, read the situation file, tag helpers) {src:scripts/search/reference_query.py:30}, `screen` (the patient-data screen) {src:scripts/search/reference_query.py:31}. Loaded inside `search`: `embedder` {src:scripts/search/reference_query.py:37} and `router` {src:scripts/search/reference_query.py:38}. Pages: [[refstore]] and [refstore](refstore.md), [[router]] and [router](router.md), [[config]] and [config](config.md), [[embedder]] and [embedder](embedder.md), [[screen]] and [screen](screen.md).
 - `core.paths.NotSetUp` {src:scripts/search/reference_query.py:32}. Page: [[paths]] and [paths](../core/paths.md).
-- Standard library: `argparse`, `pathlib`, `sys`. Outside package at run time: `chromadb` {src:scripts/search/config.py:253}.
+- Standard library: `argparse`, `pathlib`, `sys`. Outside package at run time: `chromadb` {src:scripts/search/config.py:255}.
 - Optional file `references.yaml` next to the paths file {src:scripts/search/refstore.py:24-29}.
 
 **Used by.**
 - Product code: `scripts/search/tg-search` runs it for the `reference` tool name {src:scripts/search/tg-search:31}. The command files call `tg-search reference`: {src:commands/tg-spec.md:118}, {src:commands/tg-arch.md:128}, {src:commands/tg-dev.md:160}, {src:commands/tg-qa.md:122}, {src:commands/tg-start.md:86} and {src:commands/tg-whiteboard.md:96}.
-- Tests: `tests/scripts/search/test_reference.py` runs it as a script {src:tests/scripts/search/test_reference.py:39} and calls `search` {src:tests/scripts/search/test_reference.py:175}. `tests/scripts/search/test_tg_search.py` checks the `tg-search` name mapping {src:tests/scripts/search/test_tg_search.py:24}. `tests/scripts/search/test_screen_tg7.py` checks that a flagged passage prints as withheld while the clean ones keep their text {src:tests/scripts/search/test_screen_tg7.py:79}.
+- Tests: `tests/scripts/search/test_reference.py` runs it as a script {src:tests/scripts/search/test_reference.py:39} and calls `search` {src:tests/scripts/search/test_reference.py:175}. `tests/scripts/search/test_tg_search.py` checks the `tg-search` name mapping {src:tests/scripts/search/test_tg_search.py:24}. `tests/scripts/search/test_screen_tg7.py` checks that a flagged passage prints as withheld while the clean ones keep their text {src:tests/scripts/search/test_screen_tg7.py:77}.
 
 ## Behavior
 
@@ -47,13 +47,13 @@ A command line tool that searches the reference store, the owner's own books and
 1. It opens the references collection. An `ImportError` (no `chromadb`) gives `None` {src:scripts/search/reference_query.py:39-42}. A missing folder or an empty collection also gives `None` {src:scripts/search/reference_query.py:43-44} {src:scripts/search/refstore.py:75-78}.
 2. It takes the embedder that built the index {src:scripts/search/reference_query.py:46}.
 3. It looks up the tags for the situation name in `references.yaml`; a missing name or file gives an empty list {src:scripts/search/reference_query.py:47} {src:scripts/search/refstore.py:39-47}.
-4. The score floor is the embedder's base floor plus a shift by stakes (low +0.1, medium 0, high -0.05), never below 0 {src:scripts/search/reference_query.py:48} {src:scripts/search/config.py:141}.
+4. The score floor is the embedder's base floor plus a shift by stakes (low +0.1, medium 0, high -0.05), never below 0 {src:scripts/search/reference_query.py:48} {src:scripts/search/config.py:143}.
 5. It calls `router.query_all` over the references collection only, with intent `ambiguous`, a candidate count of `max(top * 4, 12)`, and the tags as a filter, or no filter when the list is empty {src:scripts/search/reference_query.py:49-50}.
 6. It keeps results at or above the floor and returns the first `top` {src:scripts/search/reference_query.py:51}.
 
 **`main`.** Options: `--situation`, `--stakes` (low, medium or high, default medium), `--skill`, `--query` (required), `--top` (default 3) {src:scripts/search/reference_query.py:56-60}. `NotSetUp` or `ImportError` prints `not set up` and exits 2 {src:scripts/search/reference_query.py:64-66}. Any other exception prints `not set up (ExceptionName)` and exits 2 {src:scripts/search/reference_query.py:67-69}. A `None` result prints `not set up` and exits 2 {src:scripts/search/reference_query.py:70-72}. An empty list prints `no match` and exits 0 {src:scripts/search/reference_query.py:73-75}. Otherwise the passages are passed through `screen.screen_passages` {src:scripts/search/reference_query.py:76}, and each prints as a header line `[n] source: FILE | HEADING | tag: TAGS | score N` and then its excerpt {src:scripts/search/reference_query.py:77-81}. The screen runs only on this path, so the `no match` and `not set up` outputs have no passage text to screen. A passage with a finding prints with an empty heading and the withheld text in place of the excerpt; when the screen cannot load, every excerpt prints as the unavailable text {src:scripts/search/screen.py:18-19} {src:scripts/search/screen.py:44-60}.
 
-**What the router adds.** The tag filter is applied after the router has taken its candidate pool of 60 per collection, not inside the database query {src:scripts/search/router.py:242-245} {src:scripts/search/router.py:232} {src:scripts/search/config.py:86}. A tagged chunk that ranks below that pool never appears, whatever its tag.
+**What the router adds.** The tag filter is applied after the router has taken its candidate pool of 60 per collection, not inside the database query {src:scripts/search/router.py:242-245} {src:scripts/search/router.py:232} {src:scripts/search/config.py:88}. A tagged chunk that ranks below that pool never appears, whatever its tag.
 
 ## Diagram: module level (L2, required)
 
