@@ -5,6 +5,8 @@ Date:
 Scope: fail when hooks/, settings.json and docs/hooks.md disagree about which hooks exist
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-8: the prompt PHI hook must set onFailure block (check 4) and a timeout of at most 10
+    seconds (check 7).
   - TG-3: approvals_check.py is a helper, not a hook.
   - Removed validate-for-write.py from the helper list (hook dropped).
   - Check 4 now covers every PreToolUse and UserPromptExpansion entry plus the PostToolUse secret and
@@ -22,6 +24,7 @@ Checks:
      set "onFailure": "block" in settings.json (a policy hook that cannot run must not fail open)
   5. no matcher in settings.json names MultiEdit
   6. a PreToolUse matcher on Skill runs the gate hook
+  7. the prompt PHI hook sets onFailure block (check 4) and an integer timeout of at most 10 seconds
 
 Run: python3 tests/hooks/check_hook_inventory.py   (exit 0 = consistent, 1 = drift)
 """
@@ -58,6 +61,8 @@ POST_POLICY_HOOKS = frozenset({
     "post-tool-result-scan-phi.py",
     "scrub_secrets.py",
 })
+PROMPT_POLICY_HOOKS = frozenset({"pre-submit-scan-phi.py"})
+PROMPT_HOOK_MAX_TIMEOUT = 10
 GATE_HOOK = "pre-prompt-expansion-check-gates.py"
 HOOK_REF_RE = re.compile(r"hooks/([A-Za-z0-9_.-]+)")
 
@@ -84,9 +89,26 @@ def hooks_not_blocking(settings: dict) -> list[str]:
                 if not match:
                     continue
                 name = match.group(1)
-                policy = event in FAIL_CLOSED_EVENTS or (event == "PostToolUse" and name in POST_POLICY_HOOKS)
+                policy = (event in FAIL_CLOSED_EVENTS
+                          or (event == "PostToolUse" and name in POST_POLICY_HOOKS)
+                          or (event == "UserPromptSubmit" and name in PROMPT_POLICY_HOOKS))
                 if policy and hook.get("onFailure") != "block":
                     problems.append(f"hooks/{name} ({event}) must set onFailure to block in settings.json")
+    return problems
+
+
+def prompt_hook_timeout_problems(settings: dict) -> list[str]:
+    """Prompt policy hook entries whose timeout is missing, not an integer or above the cap."""
+    problems: list[str] = []
+    for group in settings.get("hooks", {}).get("UserPromptSubmit", []):
+        for hook in group.get("hooks", []):
+            match = HOOK_REF_RE.search(hook.get("command", ""))
+            if not match or match.group(1) not in PROMPT_POLICY_HOOKS:
+                continue
+            timeout = hook.get("timeout")
+            if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout > PROMPT_HOOK_MAX_TIMEOUT:
+                problems.append(f"hooks/{match.group(1)} (UserPromptSubmit) must set an integer timeout of at most "
+                                f"{PROMPT_HOOK_MAX_TIMEOUT} seconds in settings.json")
     return problems
 
 
@@ -121,6 +143,7 @@ def find_problems() -> list[str]:
     doc = DOC.read_text(encoding="utf-8")
     problems = [f"settings.json references missing file: hooks/{n}" for n in sorted(wired - files)]
     problems += hooks_not_blocking(settings)
+    problems += prompt_hook_timeout_problems(settings)
     problems += multiedit_matchers(settings)
     problems += skill_gate_missing(settings)
     for name in sorted(files - HELPERS):

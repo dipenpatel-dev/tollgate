@@ -4,6 +4,8 @@ Date:
 Scope: ordinary engineering text that must never be flagged as PHI
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-8: added six look-alikes for the pt shorthand and only case rules (font sizes,
+    a locale code, a team word, test suite and state machine prose).
   - TG-9: added six near misses for the SSN shape rules (SSN_NEAR_MISSES), built
     from parts at run time so no digit shape sits in this file.
   - Added heading, placeholder and engineering lines for the context rules.
@@ -62,4 +64,10 @@ CLEAN_CORPUS: tuple[str, ...] = SSN_NEAR_MISSES + (
     "Ms Summary Table lists the output columns",
     "page visit logged at 2026 and the stored procedure ran",
     "Patient Registry Model and member Data layout",
+    "12 pt Times New Roman",
+    "10pt Helvetica Neue Bold",
+    "pt-BR",
+    "pt Team Lead",
+    "the only case in the test suite",
+    "the only case in the state machine",
 )

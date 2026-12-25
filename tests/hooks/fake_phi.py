@@ -4,6 +4,7 @@ Date:
 Scope: builds obviously fake PHI shaped test values at test time, from parts
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-8: added shorthand_name and only_case_phrase for the prompt rules.
   - Added builders for review fixes: dotted birth label, date shapes, yo
     phrase, accented name, wide phone gap, record number label.
   - Added builders for context rules: name labels, titled names, age and
@@ -172,6 +173,17 @@ def fake_spaced_phone_label(gap: int) -> str:
 
 def fake_record_number_label() -> str:
     return " ".join(("Medical", "Record", "Number")) + ": " + fake_mrn_value()
+
+
+def shorthand_name(first: str = FAKE_FIRST_NAME, last: str = FAKE_LAST_NAME, prefix: str = "p" + "t") -> str:
+    """Nurse shorthand: pt, then a first and last name, no colon."""
+    return f"{prefix} {first} {last}"
+
+
+def only_case_phrase(kind: str = "dia" + "gnosed", place: str = "cou" + "nty") -> str:
+    """The only case phrase: only, an optional verb, case, then a place word. Empty kind drops the verb."""
+    verb = f"{kind} " if kind else ""
+    return f"the {'on' + 'ly'} {verb}{'ca' + 'se'} in the {place}"
 
 
 # Each builder that yields a value the current detector flags, keyed by the label

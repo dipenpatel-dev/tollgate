@@ -2,7 +2,7 @@
 
 Created by Dipen Patel.
 
-Claude Code hooks are shell or Python scripts that fire at defined points in the agent loop. Tollgate wires 25 hook scripts across five events in `settings.json` (UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse and PreCompact), plus six shared modules (`hooks/state_file_io.py` for atomic, locked writes to state files, `hooks/phi_patterns.py` for PHI detection and payload text extraction, `hooks/sql_summary.py` for the Databricks approval summary, `hooks/read_guard_common.py` for the read before write guard, `hooks/gate_rules.py` for the chain skill gate checks, `hooks/approvals_check.py` for the owner approval check that `tg-arch` and `tg-dev` need), one helper in the `hooks/lib/` folder (`hooks/lib/protected_paths.py`, the list of Tollgate's own files that the write and Bash guards keep the model from writing; see section 4) and two git hooks that are not Claude Code hooks (`hooks/git-pre-push`, `hooks/pre-commit-secrets`; see section 15). `python3 tests/hooks/check_hook_inventory.py` fails if a hook file, `settings.json` and this page disagree. Each section below shows what the hook does and when it fires.
+Claude Code hooks are shell or Python scripts that fire at defined points in the agent loop. Tollgate wires 26 hook scripts across five events in `settings.json` (UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse and PreCompact), plus six shared modules (`hooks/state_file_io.py` for atomic, locked writes to state files, `hooks/phi_patterns.py` for PHI detection and payload text extraction, `hooks/sql_summary.py` for the Databricks approval summary, `hooks/read_guard_common.py` for the read before write guard, `hooks/gate_rules.py` for the chain skill gate checks, `hooks/approvals_check.py` for the owner approval check that `tg-arch` and `tg-dev` need), one helper in the `hooks/lib/` folder (`hooks/lib/protected_paths.py`, the list of Tollgate's own files that the write and Bash guards keep the model from writing; see section 4) and two git hooks that are not Claude Code hooks (`hooks/git-pre-push`, `hooks/pre-commit-secrets`; see section 15). `python3 tests/hooks/check_hook_inventory.py` fails if a hook file, `settings.json` and this page disagree. Each section below shows what the hook does and when it fires.
 
 The Python hooks need Python 3.12 or later; `install.sh` checks this by running `python3` before it changes anything. {src:install.sh:148}
 
@@ -17,7 +17,11 @@ Claude Code validates hook JSON. `hookSpecificOutput` **must** include `hookEven
 {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "..."}}
 ```
 
-UserPromptSubmit and PreCompact hooks here print plain text, which does not need the field.
+The vault inject hook (UserPromptSubmit) and the PreCompact hook print plain text, which does not need the field. The prompt PHI hook (UserPromptSubmit) blocks by exiting 2 with the reason on stderr and printing a JSON block decision on stdout:
+
+```json
+{"decision": "block", "reason": "...", "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": true}}
+```
 
 Real payload shapes (captured live, used by `phi_patterns.collect_texts`):
 - Bash `tool_response`: `{"stdout", "stderr", "interrupted", "isImage", "noOutputExpected"}`
@@ -29,6 +33,7 @@ Real payload shapes (captured live, used by `phi_patterns.collect_texts`):
 |---|---|---|
 | PreToolUse | Block (`deny`) or require approval (`ask`) before the tool runs. `ask` overrides an allow rule (verified). | See the result |
 | PostToolUse | Add a warning for Claude (`additionalContext`) | Hide, redact, or undo a result. Claude has already received it. |
+| UserPromptSubmit | Block a prompt (exit 2 or `decision: "block"`) before Claude processes it | Ask for approval (this event has no ask). Remove the text from the local transcript and prompt history. See attachments, images or files referenced by path. |
 
 Controls that must prevent exposure belong in PreToolUse. PostToolUse is a second layer.
 
@@ -42,8 +47,9 @@ Controls that must prevent exposure belong in PreToolUse. PostToolUse is a secon
 - `pre-tool-write-require-read.py` **fails closed** (exit 2) on an unreadable payload, an invalid `GUARD_REGEX` or any internal error. `post-tool-read-record.py` fails open: a logging or parsing problem there never blocks work.
 - Every other PreToolUse hook (`pre-tool-write-guard-path.sh`, `pre-tool-bash-guard-code-dir.py`, `pre-tool-bash-guard-gate-override.py`, `secret-command-guard.sh`, `scrub_secrets.py`, `co_authored_by_check.sh`, `guard_worktree_remove.sh`, `git_commit_guard.sh`, `git_push_guard.sh`, `git_readonly_guard.sh`, `pre_tool_write_scan_claims.py`, `pre_tool_write_vault_frontmatter.py`) now exits 2 when it cannot read its payload or hits an unexpected error. Bad JSON never comes from Claude Code itself; the point is that a broken hook blocks instead of allowing. The write guard also exits 2 when its protected file check crashes or its helper file is missing {src:hooks/pre-tool-write-guard-path.sh:76-79}, and the Bash code directory guard exits 2 when it cannot load that helper {src:hooks/pre-tool-bash-guard-code-dir.py:46-49}.
 - `pre-tool-read-ask-sensitive-path.py` **fails closed**. Bad input or any exception denies the read, and its `settings.json` entry sets `onFailure: block`.
+- `pre-submit-scan-phi.py` **fails closed**. An unreadable payload, a missing `prompt` field, a missing or broken `phi_patterns.py` or any exception blocks the prompt. Its `settings.json` entry sets `onFailure: block` and a 10 second timeout, so a hook that cannot start or runs too long also blocks. A broken prompt hook blocks every prompt; see section 1b for the off switch.
 
-**What fail closed covers.** The two PHI pre hooks deny when they catch an error themselves: bad or wrongly shaped input, a missing or broken `phi_patterns.py`, or any exception inside the scan. Claude Code treats a hook that cannot start, exits with a code other than 0 or 2, prints invalid output, or is cancelled by its timeout as a non blocking error, and the action goes ahead (source: Claude Code hooks documentation, checked 2026-11-02). So a hook file with a syntax error, or a missing `python3`, does not block unless its entry sets `"onFailure": "block"`. Every PreToolUse and UserPromptExpansion entry in `settings.json`, and the PostToolUse secret and PHI scanners, set it (Claude Code 2.1.295 or later), so a hook that cannot start, exits with a code other than 0 or 2, or times out blocks the action. `tests/hooks/check_hook_inventory.py` fails if one of them loses the setting. Timeouts: the documented default for a command hook is 600 seconds, and `settings.json` sets none on the PHI hooks. Only two hooks set one: the vault inject hook (30 seconds) and the gate check hook (10 seconds). Measured scan times are in "PHI scan speed limits" below.
+**What fail closed covers.** The two PHI pre hooks deny when they catch an error themselves: bad or wrongly shaped input, a missing or broken `phi_patterns.py`, or any exception inside the scan. Claude Code treats a hook that cannot start, exits with a code other than 0 or 2, prints invalid output, or is cancelled by its timeout as a non blocking error, and the action goes ahead (source: Claude Code hooks documentation, checked 2026-11-02). So a hook file with a syntax error, or a missing `python3`, does not block unless its entry sets `"onFailure": "block"`. Every PreToolUse and UserPromptExpansion entry in `settings.json`, the PostToolUse secret and PHI scanners, and the prompt PHI hook set it (Claude Code 2.1.295 or later), so a hook that cannot start, exits with a code other than 0 or 2, or times out blocks the action. `tests/hooks/check_hook_inventory.py` fails if one of them loses the setting. Timeouts: the documented default for a command hook is 600 seconds, and `settings.json` sets none on the tool PHI hooks. Three hooks set one: the vault inject hook (30 seconds), the gate check hook (10 seconds) and the prompt PHI hook (10 seconds; the inventory check fails if it is missing or longer). Measured scan times are in "PHI scan speed limits" below.
 
 ---
 
@@ -73,8 +79,12 @@ flowchart TD
   Q["post-tool-read-record.py"]
   R["pre-prompt-expansion-check-gates.py"]
   S["pre-tool-read-ask-sensitive-path.py"]
+  T["pre-submit-scan-phi.py"]
+  U["Prompt blocked"]
 
   A --> B --> C --> D
+  A --> T --> C
+  T -- "deny or ask finding" --> U
   A -- "typed slash command" --> R --> C
   D -- "Skill (model-invoked)" --> R --> G
   D -- "Write / Edit" --> E --> F --> P --> G
@@ -88,7 +98,8 @@ flowchart TD
   C --> K --> L
 
   class A actor
-  class B,E,F,H,I,L,M,N,O,P,Q,R,S core
+  class B,E,F,H,I,L,M,N,O,P,Q,R,S,T core
+  class U actor
 ```
 
 ---
@@ -123,6 +134,60 @@ flowchart TD
 ```
 
 **Path portability:** The script derives its own location from `BASH_SOURCE[0]` so it works after the dotfiles directory is renamed or moved.
+
+---
+
+## 1b. pre-submit-scan-phi.py
+
+**Event:** UserPromptSubmit, every prompt (this event has no matcher). It runs beside the vault inject hook on the same text.
+
+**What it scans:** the `prompt` field of the payload, which is what you typed or pasted. In VS Code that text can also hold the open file path and the selected text the extension adds. Claude Code also fills the field for scheduled prompts, subagent reports and messages from other sessions, so the hook scans those too (source: Claude Code hooks documentation, checked 2026-12-21).
+
+**What blocks:** any deny or ask finding from `phi_patterns.scan_levels`, the same rules the write and Bash hooks use (see "PHI detection levels and rules"). This event cannot ask for approval, so ask blocks too.
+
+**What passes:** a warn finding or no finding. The hook prints nothing and exits 0, so nothing is added to Claude's context.
+
+**The message:** rule labels and levels only, for example `NAME (ask)`, never the matched text, followed by "Remove the patient details and send it again. The blocked text can remain in the local transcript and prompt history." The JSON sets `suppressOriginalPrompt` so Claude Code does not print the prompt back in the block message. Whether every client (terminal and the VS Code panel) shows the message is not yet confirmed; see `TC-W01b` in `tests/hooks/e2e-wiring-checklist.md`.
+
+**Fails closed:** an unreadable payload, a missing or non text `prompt`, a missing or broken `phi_patterns.py` or any exception blocks the prompt. The entry sets a 10 second timeout and `onFailure: "block"` (Claude Code 2.1.295 or later; older versions ignore `onFailure`, and a timeout there lets the prompt through). Measured cost is about 1 second per MB of prompt.
+
+**Off switch:** remove the `pre-submit-scan-phi.py` entry from `~/.claude/settings.json`, outside the session if the hook is blocking every prompt. Re-running `install.sh` puts it back.
+
+**Known false alarms:** `pt` followed by two capitalized words that are not a name, such as a language name or a place, asks and so blocks. Reword the prompt (for example write the locale code) and send it again. The only case phrase also fires on some engineering wording that uses a place word, such as "the only case in this region of the parser" or "the only patient in the clinic dimension"; reword it (for example "the one case in this part of the parser").
+
+**Limits:**
+- The blocked text can remain in the local transcript and prompt history. The hook stops Claude from processing it; it does not erase it.
+- Attachments, images and files referenced by path are not scanned.
+- The vault inject hook runs in parallel on the same text, locally. It sends nothing off the machine.
+- There is no override for flagged synthetic data, and blocked prompts are not recorded.
+
+```mermaid
+flowchart TD
+  classDef actor    fill:#d6eaf8,stroke:#2471a3
+  classDef core     fill:#d5f5e3,stroke:#1e8449
+  classDef decision fill:#fef9e7,stroke:#d4ac0d
+
+  A["User sends a prompt"]
+  B["pre-submit-scan-phi.py reads the prompt field"]
+  C{"Readable text?"}
+  D{"Blank?"}
+  E["scan_levels on the prompt"]
+  F{"Deny or ask finding?"}
+  G["Exit 0, no output: Claude processes the prompt"]
+  H["Exit 2: labels only, prompt not echoed, prompt blocked"]
+
+  A --> B --> C
+  C -- no --> H
+  C -- yes --> D
+  D -- yes --> G
+  D -- no --> E --> F
+  F -- no --> G
+  F -- yes --> H
+
+  class A actor
+  class B,E,G,H core
+  class C,D,F decision
+```
 
 ---
 
@@ -363,7 +428,7 @@ The write and Bash hooks scan before the action runs. The result hook scans afte
 | Level | Pre hook outcome | Rules at this level (verified in `phi_patterns.py`) |
 |---|---|---|
 | deny | `permissionDecision: deny` | The labeled identifier rules above, a date next to a birth word (also with month names, "born on" and "birthday"), a full street address (number, street words, street suffix, city, two letter state, ZIP), a capitalized name right after a patient, member or pt label (`NAME`; if the value holds a generic word such as form, team, portal or system it gives ask instead, because it is probably not a person), PHI column names that come with data (`COLUMN`, the column name itself is never shown), a dashed SSN shape with an SSN word within 200 characters (`SSN`). A label missing from the level map also defaults to deny. |
-| ask | `permissionDecision: ask` | A phone number next to a phone label (`PHONE`). Two clues of different kinds within 200 characters (`CONTEXT`), a dashed SSN shape with no SSN word nearby (`SSN_UNLABELED`). |
+| ask | `permissionDecision: ask` | A phone number next to a phone label (`PHONE`). Two clues of different kinds within 200 characters (`CONTEXT`), a dashed SSN shape with no SSN word nearby (`SSN_UNLABELED`). Nurse shorthand: `pt` or `Pt` then a first and last name with no colon (`NAME` at ask; a number before `pt`, as in a font size, and form or team words skip it). The only case phrase: only, an optional word such as diagnosed or known, case or patient, then a place such as county, town or hospital (`ONLY_CASE`). |
 | warn | No permission decision. A `systemMessage` and `additionalContext` are added and the normal permission flow runs. | A lone titled name (`Mr`, `Mrs`, `Ms`, `Mx` plus two capitalized words), a lone age with a sex word or `y/o`, or a lone date next to an admission, discharge, visit, surgery or procedure word (`CONTEXT_CLUE`). A phone number with separators and no label (`PHONE_UNLABELED`), two capitalized name words followed by nine bare digits (`NAME_DIGITS`). |
 
 Clue kinds are name, age and sex, event date, street part, phone and clinical term. A clinical term comes from a short list of generic words, with no drug or disease names. A street part alone and a clinical term alone are never findings. Clues whose text overlaps never pair, so one word cannot count twice. Large text is scanned in 64 KB pieces that overlap by 1 KB.
@@ -372,8 +437,8 @@ A pre hook message lists rule labels and levels only, never the matched text. `s
 
 ### What the hooks do not catch
 
-**1. User-typed PHI in the chat prompt.**
-If you paste a patient record directly into the chat, that text goes to Anthropic before any hook can intercept it. No hook scans what you type - only what tools return.
+**1. User-typed PHI the prompt rules miss.**
+`pre-submit-scan-phi.py` scans what you type or paste and blocks a deny or ask finding before Claude processes it (section 1b). It sees only the shapes listed under "PHI detection levels and rules": a reworded record, a lone weak clue, attachments, images and files referenced by path still reach Claude. A blocked prompt can remain in the local transcript and prompt history.
 
 What to avoid:
 ```
@@ -397,7 +462,7 @@ Names, addresses, dates and clinical notes are caught only in the shapes listed 
 7. Files a script writes. They are seen only when Claude reads them, and by then the data is already in Claude's context.
 8. Images, PDFs, other binary files and archives.
 9. File names, paths, URLs and branch names. The Write hook reads content, not the target path.
-10. Anything typed in the chat prompt. No hook scans it.
+10. In the chat prompt: anything outside the shapes above, attachments, images and files referenced by path. The prompt hook scans typed and pasted text only.
 11. Non US and non English formats.
 12. Other HIPAA identifiers: email values, IP addresses, vehicle and device IDs, account numbers, license numbers. Only email column names are flagged.
 13. Results the post hook flags are already in Claude's context. It warns and cannot take them back.
@@ -432,7 +497,9 @@ flowchart TD
   B{"Entry point?"}
   C["User types it in the prompt"]
   D["Tool returns it as a result"]
-  E["Not intercepted"]
+  E["pre-submit-scan-phi.py fires"]
+  K{"Deny or ask finding?"}
+  L["Blocked before Claude processes it"]
   F["post-tool-result-scan-phi.py fires"]
   G{"PHI pattern detected?"}
   H["Warning added; result already delivered to Claude"]
@@ -440,16 +507,18 @@ flowchart TD
   J["Do not paste PHI into prompts"]
 
   A --> B
-  B -- "prompt" --> C --> E --> I
+  B -- "prompt" --> C --> E --> K
+  K -- yes --> L
+  K -- "no (pass through)" --> I
   B -- "tool result" --> D --> F --> G
   G -- yes --> H
   G -- no --> I
   C --> J
 
   class A,D actor
-  class F,H,J core
-  class B,G decision
-  class C,E,I problem
+  class E,F,H,J,L core
+  class B,G,K decision
+  class C,I problem
 ```
 
 ---
@@ -632,6 +701,8 @@ Helpers (not wired): `hooks/lib/protected_paths.py` (the protected file list use
 | 1 | `bash tests/hooks/run.sh` | Fixture tests, the hook inventory check, plus `tests/hooks/test_hooks.py`: every hook's JSON validated against the schema above, detection cases (including metadata that must stay quiet), approval summaries, settings merge |
 | 2 | `tests/e2e/run.sh` | Real `install.sh --non-interactive` into a temp HOME under macOS `/bin/bash` 3.2, then a real `claude -p` session using only the installed settings. Asserts each hook fired, succeeded, and its output was delivered. About 2 minutes and a few API calls. |
 | 3 | `tests/hooks/e2e-wiring-checklist.md` | What a human sees: approval prompt rendering, vault context |
+
+The prompt PHI hook has its own tests: `tests/hooks/test_phi_prompt_hook.py` (stop levels, silent pass, message safety, fail closed, speed, wiring) and `tests/hooks/test_phi_prompt_rules.py` (the shorthand name and only case rules, their look alikes, both rules on the write and Bash hooks, adversarial speed).
 
 Run tiers 1 and 2 before shipping any hook change. Tier 1 alone would not have caught the missing `hookEventName`; the schema tests in `test_hooks.py` now do.
 

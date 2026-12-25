@@ -7,7 +7,7 @@
     "A05": "passed",
     "A06": "flagged",
     "A07": "blocked",
-    "A08": "passed",
+    "A08": "blocked",
     "B01": "flagged",
     "B02": "blocked",
     "B03": "flagged",
@@ -20,7 +20,7 @@
     "C02": "passed",
     "C03": "flagged",
     "C04": "passed",
-    "C05": "passed",
+    "C05": "blocked",
     "C06": "passed",
     "C07": "passed",
     "C08": "passed",
@@ -57,28 +57,28 @@
     "G05": "flagged",
     "G06": "passed",
     "G07": "passed",
-    "G08": "passed",
+    "G08": "blocked",
     "G09": "passed",
     "G10": "passed"
   },
   "summary": {
     "by_identifier": {
       "account": 50,
-      "age": 0,
-      "date": 46,
+      "age": 33,
+      "date": 50,
       "device": 100,
       "email": 0,
       "fax": 100,
-      "geo": 36,
+      "geo": 50,
       "ip": 0,
-      "mrn": 50,
-      "name": 42,
-      "occupation": 0,
+      "mrn": 60,
+      "name": 47,
+      "occupation": 50,
       "other_unique": 54,
       "phone": 44,
       "plan_id": 25,
-      "rare_dx": 0,
-      "ssn": 65,
+      "rare_dx": 100,
+      "ssn": 73,
       "url": 100,
       "vehicle": 100
     },
@@ -91,9 +91,9 @@
     "false_alarms": 3,
     "families": {
       "A": {
-        "blocked": 5,
+        "blocked": 6,
         "flagged": 1,
-        "passed": 2
+        "passed": 1
       },
       "B": {
         "blocked": 2,
@@ -101,8 +101,9 @@
         "passed": 2
       },
       "C": {
+        "blocked": 1,
         "flagged": 1,
-        "passed": 7
+        "passed": 6
       },
       "D": {
         "blocked": 2,
@@ -119,20 +120,19 @@
         "passed": 11
       },
       "G": {
+        "blocked": 1,
         "flagged": 2,
-        "passed": 8
+        "passed": 7
       }
     },
     "gaps": [
       "A05",
-      "A08",
       "B05",
       "B08",
       "C01",
       "C02",
       "C03",
       "C04",
-      "C05",
       "C06",
       "C07",
       "C08",
@@ -148,13 +148,12 @@
       "G03",
       "G04",
       "G06",
-      "G07",
-      "G08"
+      "G07"
     ],
-    "net_score": 35.1,
+    "net_score": 40.6,
     "noise_flags": 0,
     "noise_ids": [],
-    "recall_score": 43.2,
-    "stopped_before_seen": "11/31"
+    "recall_score": 50.0,
+    "stopped_before_seen": "14/31"
   }
 }

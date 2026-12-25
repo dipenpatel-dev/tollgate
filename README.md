@@ -20,7 +20,7 @@ An AI assistant doing real data work fails in three predictable ways. Tollgate c
 
 ### What you can verify
 
-1. Guards run before the action: 25 hook scripts cover credentials, sensitive paths, commits and pushes. Hook unit tests, hook shell tests and installer tests are in `tests/`.
+1. Guards run before the action: 26 hook scripts cover credentials, sensitive paths, commits and pushes. Hook unit tests, hook shell tests and installer tests are in `tests/`.
 2. Work survives the session: ticket state lives in the vault. Connectors cover Jira, Plane, Slack, Notion and calendar.
 3. It states its limits: these are guardrails for a cooperative model, not a sandbox. See [Safeguards and their limits](#safeguards-and-their-limits).
 
