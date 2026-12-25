@@ -4,6 +4,7 @@ Date:
 Scope: time budget and fail mode tests for the PHI detection rules and the PHI hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-9: three adversarial inputs for the SSN shape and name digit rules.
   - Created. Time budgets for large clean and adversarial input (long runs of
     whitespace, digits, label like words and near miss clues). Fail mode tests:
     the Write and Bash hooks fail closed on internal error and bad input, the
@@ -86,6 +87,9 @@ def adversarial_inputs(size: int) -> dict[str, str]:
         "mixed clues packed": "medi" + "cation " + event + " 5 y" + "/o ",
         "table like rows": "a,b,c,d\n",
         "pipes and spaces": "|  ",
+        "dense ssn shapes with word": "ss" + "n " + "-".join(("123", "45", "6789")) + " ",
+        "name digit near misses": "Aaaa Bbbb 12345678 ",
+        "digit dash run": "1-",
     }
 
 

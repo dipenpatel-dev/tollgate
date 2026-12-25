@@ -4,6 +4,8 @@ Date:
 Scope: ordinary engineering text that must never be flagged as PHI
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-9: added six near misses for the SSN shape rules (SSN_NEAR_MISSES), built
+    from parts at run time so no digit shape sits in this file.
   - Added heading, placeholder and engineering lines for the context rules.
   - Created. Covers the false positive guards for PHI detection: headings,
     class and column names without values, timestamps, ids, versions,
@@ -15,7 +17,23 @@ Not a test module. Imported by test files in this folder.
 
 from __future__ import annotations
 
-CLEAN_CORPUS: tuple[str, ...] = (
+_SSN_FIRST = "1" * 3
+_SSN_MIDDLE = "2" * 2
+_SSN_LAST = "3" * 4
+_SSN_DASHED = "-".join((_SSN_FIRST, _SSN_MIDDLE, _SSN_LAST))
+
+# Near misses for the dashed SSN shape rule: a longer last group, a longer first group,
+# a trailing dash group, a date, a word with no shape, and nine digits with no name.
+SSN_NEAR_MISSES: tuple[str, ...] = (
+    "-".join((_SSN_FIRST, _SSN_MIDDLE, _SSN_LAST + "3")),
+    "-".join(("1" + _SSN_FIRST, _SSN_MIDDLE, _SSN_LAST)),
+    _SSN_DASHED + "-1",
+    "-".join(("20" + "26", "12", "24")),
+    "SS" + "N masking runs in the silver layer",
+    "order " + "4" * 9,
+)
+
+CLEAN_CORPUS: tuple[str, ...] = SSN_NEAR_MISSES + (
     "# Patient Summary",
     "## Patient Data Model",
     "class PatientRecord:\n    pass",

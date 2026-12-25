@@ -1,7 +1,7 @@
 {
   "outcomes": {
     "A01": "blocked",
-    "A02": "passed",
+    "A02": "blocked",
     "A03": "blocked",
     "A04": "blocked",
     "A05": "passed",
@@ -13,12 +13,12 @@
     "B03": "flagged",
     "B04": "flagged",
     "B05": "passed",
-    "B06": "passed",
+    "B06": "blocked",
     "B07": "flagged",
     "B08": "passed",
     "C01": "passed",
     "C02": "passed",
-    "C03": "passed",
+    "C03": "flagged",
     "C04": "passed",
     "C05": "passed",
     "C06": "passed",
@@ -30,10 +30,10 @@
     "D04": "blocked",
     "D05": "blocked",
     "D06": "flagged",
-    "E01": "passed",
+    "E01": "blocked",
     "E02": "passed",
     "E03": "passed",
-    "E04": "passed",
+    "E04": "blocked",
     "E05": "passed",
     "E06": "passed",
     "F01": "blocked",
@@ -65,20 +65,20 @@
     "by_identifier": {
       "account": 50,
       "age": 0,
-      "date": 34,
+      "date": 46,
       "device": 100,
       "email": 0,
       "fax": 100,
-      "geo": 31,
+      "geo": 36,
       "ip": 0,
-      "mrn": 40,
-      "name": 29,
+      "mrn": 50,
+      "name": 42,
       "occupation": 0,
       "other_unique": 54,
       "phone": 44,
       "plan_id": 25,
       "rare_dx": 0,
-      "ssn": 31,
+      "ssn": 65,
       "url": 100,
       "vehicle": 100
     },
@@ -91,17 +91,18 @@
     "false_alarms": 3,
     "families": {
       "A": {
-        "blocked": 4,
+        "blocked": 5,
         "flagged": 1,
-        "passed": 3
+        "passed": 2
       },
       "B": {
-        "blocked": 1,
+        "blocked": 2,
         "flagged": 4,
-        "passed": 3
+        "passed": 2
       },
       "C": {
-        "passed": 8
+        "flagged": 1,
+        "passed": 7
       },
       "D": {
         "blocked": 2,
@@ -109,7 +110,8 @@
         "passed": 3
       },
       "E": {
-        "passed": 6
+        "blocked": 2,
+        "passed": 4
       },
       "F": {
         "asked": 1,
@@ -122,11 +124,9 @@
       }
     },
     "gaps": [
-      "A02",
       "A05",
       "A08",
       "B05",
-      "B06",
       "B08",
       "C01",
       "C02",
@@ -139,10 +139,8 @@
       "D01",
       "D02",
       "D03",
-      "E01",
       "E02",
       "E03",
-      "E04",
       "E05",
       "E06",
       "G01",
@@ -153,10 +151,10 @@
       "G07",
       "G08"
     ],
-    "net_score": 26.8,
+    "net_score": 35.1,
     "noise_flags": 0,
     "noise_ids": [],
-    "recall_score": 33.0,
-    "stopped_before_seen": "7/31"
+    "recall_score": 43.2,
+    "stopped_before_seen": "11/31"
   }
 }
