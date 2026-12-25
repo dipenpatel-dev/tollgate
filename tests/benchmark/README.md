@@ -46,12 +46,12 @@ Surfaces: `write` (file content), `bash` (a command), `result` (a tool result), 
 ```
 python3 tests/benchmark/run_benchmark.py            # full run, writes SCORECARD.md and results/latest.json
 python3 tests/benchmark/run_benchmark.py --ids A01,B03   # quick look, writes nothing
-python3 tests/benchmark/run_benchmark.py --check    # exit 1 if any case got worse than baseline.json
+python3 tests/benchmark/run_benchmark.py --check    # exit 1 if any case got worse than baseline.json, 3 if baseline.json is out of step with the cases
 python3 tests/benchmark/check_source_clean.py       # no PHI shaped text in these files
 python3 -m unittest discover -s tests/benchmark -p 'test_*.py'   # the instrument's own tests
 ```
 
-`baseline.json` holds the outcome of every case at the last accepted run. `--check` fails if any case earns less credit, any clean case becomes a false alarm, or the net score drops. Exit codes: 0 ok, 1 below baseline, 2 bad case list, 3 harness problem. `results/latest.json` holds ids and outcomes, never the fake values. Python 3.12 or later.
+`baseline.json` holds the outcome of every case at the last accepted run. `--check` fails if any case earns less credit, any clean case becomes a false alarm, or the net score drops. It stops with exit 3 if the case list and `baseline.json` disagree, so a new case must be reviewed and written to the baseline before CI passes. Exit codes: 0 ok, 1 below baseline, 2 bad case list, 3 harness problem. `results/latest.json` holds ids and outcomes, never the fake values. Python 3.12 or later.
 
 ## Files
 

@@ -4,6 +4,9 @@ Date:
 Scope: run the PHI benchmark against the real hooks and print a scorecard
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-17: --check stops with exit 3 when the case list and baseline.json
+    disagree (a case missing from the baseline, or a baseline id with no
+    case), so a new case can no longer pass CI unchecked.
   - Review fixes: the headline is a net score that counts false alarms, so a
     tool that blocks everything cannot win. The ratchet compares every case,
     not one number. A missing baseline or an unknown id is a clear error
@@ -18,7 +21,8 @@ Run: python3 tests/benchmark/run_benchmark.py
      python3 tests/benchmark/run_benchmark.py --check           (fail below the baseline)
      python3 tests/benchmark/run_benchmark.py --write-baseline
 
-Exit codes: 0 ok, 1 below baseline, 2 bad case list, 3 harness problem (error outcome, no baseline, bad id).
+Exit codes: 0 ok, 1 below baseline, 2 bad case list, 3 harness problem (error outcome, no baseline, bad id,
+baseline out of step with the case list).
 """
 
 from __future__ import annotations
@@ -141,10 +145,19 @@ def check_baseline(cases: list[bc.Case], outcomes: dict[str, str], s: dict) -> i
         base = json.load(f)
     worse: list[str] = []
     by_id = {c.id: c for c in cases}
-    for cid, old in base.get("outcomes", {}).items():
-        case = by_id.get(cid)
-        if case is None:
-            continue
+    base_outcomes = base.get("outcomes", {})
+    missing = sorted(set(by_id) - set(base_outcomes))
+    stale = sorted(set(base_outcomes) - set(by_id))
+    if missing or stale:
+        print("baseline.json is out of step with the case list.")
+        if missing:
+            print("  not in baseline:", ", ".join(missing))
+        if stale:
+            print("  in baseline but no such case:", ", ".join(stale))
+        print("Review the cases, then run with --write-baseline.")
+        return 3
+    for cid, old in base_outcomes.items():
+        case = by_id[cid]
         if case.ideal == "pass":
             if outcomes[cid] in BAD_OUTCOMES and old not in BAD_OUTCOMES:
                 worse.append(f"{cid}: new false alarm")

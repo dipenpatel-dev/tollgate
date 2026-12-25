@@ -4,6 +4,8 @@ Date:
 Scope: unit tests for the PHI benchmark itself: the case list, the scoring and the source check
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-17: tests that --check stops when baseline.json and the case list
+    disagree.
   - Created. Checks the harness without asserting what the hooks do, so a
     low benchmark score never fails this file. The benchmark score is what
     run_benchmark.py reports; these tests only prove the instrument works.
@@ -13,9 +15,12 @@ Run: python3 -m unittest discover -s tests/benchmark -p 'test_*.py'
 
 from __future__ import annotations
 
+import json
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -93,6 +98,29 @@ class Scoring(unittest.TestCase):
         summary = rb.summarize(cases, outcomes)
         self.assertEqual(summary["recall_score"], 100.0)
         self.assertLess(summary["net_score"], 5.0)
+
+
+class BaselineCheck(unittest.TestCase):
+    def run_check(self, base_ids: list[str]) -> int:
+        import run_benchmark as rb
+        cases = bc.load_cases()
+        outcomes = {c.id: bc.PASSED for c in cases}
+        summary = rb.summarize(cases, outcomes)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "baseline.json")
+            with open(path, "w", encoding="utf8") as f:
+                json.dump({"net_score": 0, "outcomes": {i: bc.PASSED for i in base_ids}}, f)
+            with mock.patch.object(rb, "BASELINE", path), mock.patch("builtins.print"):
+                return rb.check_baseline(cases, outcomes, summary)
+
+    def test_matching_baseline_passes(self) -> None:
+        self.assertEqual(self.run_check([c.id for c in bc.load_cases()]), 0)
+
+    def test_case_missing_from_baseline_stops_the_check(self) -> None:
+        self.assertEqual(self.run_check([c.id for c in bc.load_cases()][1:]), 3)
+
+    def test_baseline_id_with_no_case_stops_the_check(self) -> None:
+        self.assertEqual(self.run_check([c.id for c in bc.load_cases()] + ["Z99"]), 3)
 
 
 class SourceCheck(unittest.TestCase):
