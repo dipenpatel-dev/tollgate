@@ -32,46 +32,47 @@ Fields on each hook entry:
 | Field | Effect |
 |---|---|
 | event key (`UserPromptSubmit`, `PreToolUse` and so on) | When the hook group fires {src:settings.json:3} |
-| `matcher` | Tool names the group applies to, as a `\|` list. Without it, or with an empty one, the group applies to every call of that event {src:settings.json:28} {src:settings.json:228} |
+| `matcher` | Tool names the group applies to, as a `\|` list. Without it, or with an empty one, the group applies to every call of that event {src:settings.json:38} {src:settings.json:238} |
 | `type` | Always `command` here {src:settings.json:7} |
 | `command` | The script, quoted, with `$CLAUDE_DOTFILES` replaced by the repo path at install {src:settings.json:8} |
-| `timeout` | Seconds before the hook is cancelled. Set on three entries only {src:settings.json:9} |
-| `onFailure` | `block` on 24 of the 28 entries. The call is blocked when the hook cannot run, instead of going ahead {src:settings.json:21} |
+| `timeout` | Seconds before the hook is cancelled. Set on four entries only {src:settings.json:9} |
+| `onFailure` | `block` on 25 of the 29 entries. The call is blocked when the hook cannot run, instead of going ahead {src:settings.json:31} |
 
 Hook entries, in file order. A group with more than one script is shown as one row per script:
 
 | Event | Matcher | Command (file in `hooks/`) | Timeout | onFailure |
 |---|---|---|---|---|
 | UserPromptSubmit | none | `pre-submit-vault-inject.sh` {src:settings.json:8} | 30 | none |
-| UserPromptExpansion | none | `pre-prompt-expansion-check-gates.py` {src:settings.json:19} | 10 | block |
-| PreToolUse | `Write\|Edit\|NotebookEdit` | `pre-tool-write-scan-phi.py` {src:settings.json:32} | none | block |
-| PreToolUse | `Write\|Edit\|NotebookEdit` | `pre-tool-write-guard-path.sh` {src:settings.json:42} | none | block |
-| PreToolUse | `Bash` | `pre-tool-bash-scan-phi.py` {src:settings.json:52} | none | block |
-| PreToolUse | `Bash` | `pre-tool-bash-databricks-ask.py` {src:settings.json:62} | none | block |
-| PreToolUse | `Bash` | `pre-tool-bash-guard-code-dir.py` {src:settings.json:72} | none | block |
-| PreToolUse | `Bash` | `pre-tool-bash-guard-gate-override.py` {src:settings.json:82} | none | block |
-| PreToolUse | `Bash` | `pre-tool-bash-gate-pr-create.py` {src:settings.json:92} | none | block |
-| PreToolUse | `Write\|Edit` | `pre-tool-write-require-read.py` {src:settings.json:102} | none | block |
-| PreToolUse | `Read` | `pre-tool-read-ask-sensitive-path.py` {src:settings.json:112} | none | block |
-| PreToolUse | `Skill` | `pre-prompt-expansion-check-gates.py` {src:settings.json:122} | 10 | block |
-| PreToolUse | `Bash` | `git_commit_guard.sh` {src:settings.json:133} | none | block |
-| PreToolUse | `Bash` | `git_push_guard.sh` {src:settings.json:138} | none | block |
-| PreToolUse | `Bash` | `co_authored_by_check.sh` {src:settings.json:143} | none | block |
-| PreToolUse | `Bash` | `guard_worktree_remove.sh` {src:settings.json:148} | none | block |
-| PreToolUse | `Bash` | `git_readonly_guard.sh` {src:settings.json:153} | none | block |
-| PreToolUse | `Bash` | `secret-command-guard.sh` {src:settings.json:163} | none | block |
-| PreToolUse | `Bash` | `scrub_secrets.py` {src:settings.json:168} | none | block |
-| PreToolUse | `Write\|Edit\|NotebookEdit` | `scrub_secrets.py` {src:settings.json:178} | none | block |
-| PreToolUse | `Write\|Edit\|NotebookEdit` | `pre_tool_write_scan_claims.py` {src:settings.json:183} | none | block |
-| PreToolUse | `Write\|Edit` | `pre_tool_write_vault_frontmatter.py` {src:settings.json:193} | none | block |
-| PostToolUse | none | `post-tool-bash-scan-secrets.py` {src:settings.json:204} | none | block |
-| PostToolUse | none | `post-tool-result-scan-phi.py` {src:settings.json:213} | none | block |
-| PostToolUse | `Read` | `post-tool-read-record.py` {src:settings.json:223} | none | none |
-| PostToolUse | empty (every tool) | `scrub_secrets.py` {src:settings.json:232} | none | block |
-| PostToolUse | `Write\|Edit` | `vault_doc_standard_check.sh` {src:settings.json:242} | none | none |
-| PreCompact | none | `pre-compact-checkpoint-warn.sh` {src:settings.json:252} | none | none |
+| UserPromptSubmit | none | `pre-submit-scan-phi.py` {src:settings.json:17} | 10 | block |
+| UserPromptExpansion | none | `pre-prompt-expansion-check-gates.py` {src:settings.json:29} | 10 | block |
+| PreToolUse | `Write\|Edit\|NotebookEdit` | `pre-tool-write-scan-phi.py` {src:settings.json:42} | none | block |
+| PreToolUse | `Write\|Edit\|NotebookEdit` | `pre-tool-write-guard-path.sh` {src:settings.json:52} | none | block |
+| PreToolUse | `Bash` | `pre-tool-bash-scan-phi.py` {src:settings.json:62} | none | block |
+| PreToolUse | `Bash` | `pre-tool-bash-databricks-ask.py` {src:settings.json:72} | none | block |
+| PreToolUse | `Bash` | `pre-tool-bash-guard-code-dir.py` {src:settings.json:82} | none | block |
+| PreToolUse | `Bash` | `pre-tool-bash-guard-gate-override.py` {src:settings.json:92} | none | block |
+| PreToolUse | `Bash` | `pre-tool-bash-gate-pr-create.py` {src:settings.json:102} | none | block |
+| PreToolUse | `Write\|Edit` | `pre-tool-write-require-read.py` {src:settings.json:112} | none | block |
+| PreToolUse | `Read` | `pre-tool-read-ask-sensitive-path.py` {src:settings.json:122} | none | block |
+| PreToolUse | `Skill` | `pre-prompt-expansion-check-gates.py` {src:settings.json:132} | 10 | block |
+| PreToolUse | `Bash` | `git_commit_guard.sh` {src:settings.json:143} | none | block |
+| PreToolUse | `Bash` | `git_push_guard.sh` {src:settings.json:148} | none | block |
+| PreToolUse | `Bash` | `co_authored_by_check.sh` {src:settings.json:153} | none | block |
+| PreToolUse | `Bash` | `guard_worktree_remove.sh` {src:settings.json:158} | none | block |
+| PreToolUse | `Bash` | `git_readonly_guard.sh` {src:settings.json:163} | none | block |
+| PreToolUse | `Bash` | `secret-command-guard.sh` {src:settings.json:173} | none | block |
+| PreToolUse | `Bash` | `scrub_secrets.py` {src:settings.json:178} | none | block |
+| PreToolUse | `Write\|Edit\|NotebookEdit` | `scrub_secrets.py` {src:settings.json:188} | none | block |
+| PreToolUse | `Write\|Edit\|NotebookEdit` | `pre_tool_write_scan_claims.py` {src:settings.json:193} | none | block |
+| PreToolUse | `Write\|Edit` | `pre_tool_write_vault_frontmatter.py` {src:settings.json:203} | none | block |
+| PostToolUse | none | `post-tool-bash-scan-secrets.py` {src:settings.json:214} | none | block |
+| PostToolUse | none | `post-tool-result-scan-phi.py` {src:settings.json:223} | none | block |
+| PostToolUse | `Read` | `post-tool-read-record.py` {src:settings.json:233} | none | none |
+| PostToolUse | empty (every tool) | `scrub_secrets.py` {src:settings.json:242} | none | block |
+| PostToolUse | `Write\|Edit` | `vault_doc_standard_check.sh` {src:settings.json:252} | none | none |
+| PreCompact | none | `pre-compact-checkpoint-warn.sh` {src:settings.json:262} | none | none |
 
-That is 28 entries across five events (1 UserPromptSubmit, 1 UserPromptExpansion, 20 PreToolUse, 5 PostToolUse, 1 PreCompact). {src:settings.json:3} No matcher names `MultiEdit`, which is not a current tool name. {src:tests/hooks/check_hook_inventory.py:20}
+That is 29 entries across five events (2 UserPromptSubmit, 1 UserPromptExpansion, 20 PreToolUse, 5 PostToolUse, 1 PreCompact). {src:settings.json:3} No matcher names `MultiEdit`, which is not a current tool name. {src:tests/hooks/check_hook_inventory.py:20}
 
 What the entries added since the first release do, from the header of each hook file:
 
@@ -90,28 +91,28 @@ What the entries added since the first release do, from the header of each hook 
 | `pre-tool-bash-guard-gate-override.py` | Denies a Bash command that writes a `*-gate-override.md` file. The owner creates those from a terminal; reading one stays allowed. {src:hooks/pre-tool-bash-guard-gate-override.py:13} Since v1 the name is also caught when it is split by quotes {src:hooks/pre-tool-bash-guard-gate-override.py:62}, or built with a variable, command substitution, braces or a glob that could match `override.md`, and when an inline `python -c`, `node -e` or `perl -e` body mentions gate or override and writes {src:hooks/pre-tool-bash-guard-gate-override.py:75} {src:hooks/pre-tool-bash-guard-gate-override.py:86} {src:hooks/pre-tool-bash-guard-gate-override.py:94} |
 | `pre-tool-write-guard-path.sh` | Also blocks a write to a `*-gate-override.md` file, next to its job of guarding `$TOLLGATE_CODE_DIR`. {src:hooks/pre-tool-write-guard-path.sh:4} It also blocks a write, by the model, to Tollgate's own files: asks `hooks/lib/protected_paths.py`, and a crash or missing helper blocks too {src:hooks/pre-tool-write-guard-path.sh:59} {src:hooks/pre-tool-write-guard-path.sh:60} |
 | `pre-tool-bash-guard-code-dir.py` | The Bash side of the same list. It now always runs the protected files check, with `$TOLLGATE_CODE_DIR` added only when that variable is set. Without the helper module it exits 2 and blocks {src:hooks/pre-tool-bash-guard-code-dir.py:261} {src:hooks/pre-tool-bash-guard-code-dir.py:263} {src:hooks/pre-tool-bash-guard-code-dir.py:46-49} It splits the command at `;`, `&`, `|`, a newline, a carriage return, a backtick, `$(` and `)` before it checks each part, so a write placed after any of these is caught {src:hooks/pre-tool-bash-guard-code-dir.py:91-116} {src:hooks/pre-tool-bash-guard-code-dir.py:248-249} |
-| `pre-prompt-expansion-check-gates.py` on `Skill` | The same gate as the typed command, for a skill the model calls itself. {src:settings.json:118} |
+| `pre-prompt-expansion-check-gates.py` on `Skill` | The same gate as the typed command, for a skill the model calls itself. {src:settings.json:128} |
 
 The protected list (`hooks/lib/protected_paths.py`, a helper that is not a hook entry and so not in the table above) names `~/.claude/settings.json`, `.zshrc`, `.bashrc`, `.bash_profile` and `.profile` in the home folder {src:hooks/lib/protected_paths.py:36}, the whole Tollgate code folder (so its `settings.json` and `hooks/` too) {src:hooks/lib/protected_paths.py:39} and the state folder named by `TOLLGATE_STATE_DIR` {src:hooks/lib/protected_paths.py:40}. Files below `<state>/memory` stay writable {src:hooks/lib/protected_paths.py:41}. The files and folders of the older layout stay on the list too, see [install](install.md), Moved from {src:hooks/lib/protected_paths.py:36-38}. It also protects the files named by the variables `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG` when they are set {src:hooks/lib/protected_paths.py:35} {src:hooks/lib/protected_paths.py:69-70}. Reads are not blocked. See [structure](structure.md). The template `settings.json` itself did not change in v1.
 
 The validate-for-write hook is gone. The gate names only the fixed command names `tg-arch`, `tg-dev` and `tg-qa`; `TOLLGATE_SKILL_PREFIX` is no longer read. {src:hooks/pre-prompt-expansion-check-gates.py:8}
 
-The `permissions.allow` list pre approves these calls: {src:settings.json:259}
+The `permissions.allow` list pre approves these calls: {src:settings.json:269}
 
 | Entry | Meaning |
 |---|---|
-| `mcp__atlassian__getAccessibleAtlassianResources`, `mcp__atlassian__searchJiraIssuesUsingJql`, `mcp__atlassian__getJiraIssue` | Read only Jira lookups {src:settings.json:260} |
-| `Bash(git config --get:*)`, `--get-all`, `--get-regexp`, `--list`, `-l` | Read only `git config` forms. There is no rule for plain `git config`, so a write such as `git config user.name X` asks {src:settings.json:263} |
-| `Bash(git status:*)`, `Bash(git log:*)`, `Bash(git diff:*)` | Read only git commands, with `git_readonly_guard.sh` closing the option holes {src:settings.json:268} |
-| `Bash(date)` | Print the date {src:settings.json:271} |
-| `Bash(find $TOLLGATE_KNOWLEDGE/**)`, `Bash(find $TOLLGATE_SCRIPTS/**)` | Search the vault and scripts folders {src:settings.json:272} |
-| `Bash($TOLLGATE_HOME/scripts/search/tg-search:*)`, once with the absolute repo path and once with the literal text `$TOLLGATE_HOME` | The one search command. It runs `query`, `ground`, `reference` or `health` and nothing else. The absolute form is the one that works: the installer rewrites `$TOLLGATE_HOME/` in each installed command to the same absolute path, for every script a command calls, and Claude Code refuses any command that holds an unresolved variable before it looks at a rule, so the literal form never matches a command {src:settings.json:274} {src:settings.json:275} {src:install.sh:1155} |
-| `Bash($TOLLGATE_HOME/scripts/core/tg_path:*)`, `Bash($TOLLGATE_HOME/scripts/core/tg_ticket_dir:*)` | The two folder lookups every command starts with: where a vault folder is, and where one ticket's folder is. Both only print a path. They are written with the absolute repo path like the search rule; without them each installed command stopped at a permission prompt on its first lookup, which a real Claude session showed on 2026-11-21 {src:settings.json:276} {src:settings.json:277} |
-| `Read($TOLLGATE_KNOWLEDGE/**)`, `Read($TOLLGATE_SCRIPTS/**)`, `Read($CLAUDE_DOTFILES/**)` | Read files in the vault, scripts and repo folders {src:settings.json:278} |
+| `mcp__atlassian__getAccessibleAtlassianResources`, `mcp__atlassian__searchJiraIssuesUsingJql`, `mcp__atlassian__getJiraIssue` | Read only Jira lookups {src:settings.json:270} |
+| `Bash(git config --get:*)`, `--get-all`, `--get-regexp`, `--list`, `-l` | Read only `git config` forms. There is no rule for plain `git config`, so a write such as `git config user.name X` asks {src:settings.json:273} |
+| `Bash(git status:*)`, `Bash(git log:*)`, `Bash(git diff:*)` | Read only git commands, with `git_readonly_guard.sh` closing the option holes {src:settings.json:278} |
+| `Bash(date)` | Print the date {src:settings.json:281} |
+| `Bash(find $TOLLGATE_KNOWLEDGE/**)`, `Bash(find $TOLLGATE_SCRIPTS/**)` | Search the vault and scripts folders {src:settings.json:282} |
+| `Bash($TOLLGATE_HOME/scripts/search/tg-search:*)`, once with the absolute repo path and once with the literal text `$TOLLGATE_HOME` | The one search command. It runs `query`, `ground`, `reference` or `health` and nothing else. The absolute form is the one that works: the installer rewrites `$TOLLGATE_HOME/` in each installed command to the same absolute path, for every script a command calls, and Claude Code refuses any command that holds an unresolved variable before it looks at a rule, so the literal form never matches a command {src:settings.json:284} {src:settings.json:285} {src:install.sh:1155} |
+| `Bash($TOLLGATE_HOME/scripts/core/tg_path:*)`, `Bash($TOLLGATE_HOME/scripts/core/tg_ticket_dir:*)` | The two folder lookups every command starts with: where a vault folder is, and where one ticket's folder is. Both only print a path. They are written with the absolute repo path like the search rule; without them each installed command stopped at a permission prompt on its first lookup, which a real Claude session showed on 2026-11-21 {src:settings.json:286} {src:settings.json:287} |
+| `Read($TOLLGATE_KNOWLEDGE/**)`, `Read($TOLLGATE_SCRIPTS/**)`, `Read($CLAUDE_DOTFILES/**)` | Read files in the vault, scripts and repo folders {src:settings.json:288} |
 
-The search rule replaces the old per script rules: there is no rule that names an interpreter and a script path any more. See [tg-search](scripts/search/tg-search.md). The second form of the search rule is written `$$TOLLGATE_HOME` in the template, because `$$` stays a single literal `$` in the merge. It is kept because the merge tests expect it; it can be removed together with those tests. {src:settings.json:275} {src:installer/merge_settings.py:78}
+The search rule replaces the old per script rules: there is no rule that names an interpreter and a script path any more. See [tg-search](scripts/search/tg-search.md). The second form of the search rule is written `$$TOLLGATE_HOME` in the template, because `$$` stays a single literal `$` in the merge. It is kept because the merge tests expect it; it can be removed together with those tests. {src:settings.json:285} {src:installer/merge_settings.py:78}
 
-`permissions.additionalDirectories` is an empty list. {src:settings.json:282} In the merge, the permission lists are unioned with the user's own lists, keeping order. {src:installer/merge_settings.py:72}
+`permissions.additionalDirectories` is an empty list. {src:settings.json:292} In the merge, the permission lists are unioned with the user's own lists, keeping order. {src:installer/merge_settings.py:72}
 
 Existing Tollgate hook entries in the user file are removed first, then these are added, so a moved repo does not leave stale paths. The merge records what it added in the manifest, so a rule or hook dropped from this template later is removed on the next install and by `--uninstall`. {src:installer/merge_settings.py:128} {src:installer/merge_settings.py:194} {src:installer/merge_settings.py:198} Two broad allow rules that an early Tollgate shipped, `Bash(git config:*)` and a `query_index.py` rule, are removed on update even when the manifest does not list them, for users installed before the manifest recorded permissions. Only an exact text match is removed, and a rule that the current template still holds is kept. {src:installer/merge_settings.py:77} {src:installer/merge_settings.py:195-197}
 
@@ -121,8 +122,8 @@ Skipped. The file is a flat list of entries with no conditional sections.
 
 ## Notes
 
-Several PreToolUse entries on `Write|Edit|NotebookEdit` run as separate groups, so each hook is its own entry. Two Bash groups hold several scripts in one group: the five git guards, and the two secret guards. {src:settings.json:129} {src:settings.json:159} The read before write hook is not matched on `NotebookEdit`. {src:settings.json:98}
+Several PreToolUse entries on `Write|Edit|NotebookEdit` run as separate groups, so each hook is its own entry. Two Bash groups hold several scripts in one group: the five git guards, and the two secret guards. {src:settings.json:139} {src:settings.json:169} The read before write hook is not matched on `NotebookEdit`. {src:settings.json:108}
 
-Hooks with `onFailure: block` stop the call when the script cannot start or times out. Four entries do not set it: the vault inject hook, the read record hook, the vault doc check and the pre compact warning. {src:settings.json:8} {src:settings.json:223} {src:settings.json:242} {src:settings.json:252} `tests/hooks/check_hook_inventory.py` fails if a PreToolUse or UserPromptExpansion entry, or the PostToolUse secret and PHI scanners, lose their `onFailure` setting. {src:tests/hooks/check_hook_inventory.py:18} `onFailure: block` needs Claude Code 2.1.295 or later; the installer warns when it is older, and `--strict` stops. {src:install.sh:8} A hook can also handle its own internal error. The frontmatter hook fails closed: on an internal error it writes a message to stderr and exits 2, which blocks the write. {src:hooks/pre_tool_write_vault_frontmatter.py:126} {src:hooks/pre_tool_write_vault_frontmatter.py:127} The docstring at the top of that file now says "Fails closed" and agrees with the code. {src:hooks/pre_tool_write_vault_frontmatter.py:8} (An earlier docstring said "Fails open" and disagreed.)
+Hooks with `onFailure: block` stop the call when the script cannot start or times out. Four entries do not set it: the vault inject hook, the read record hook, the vault doc check and the pre compact warning. {src:settings.json:8} {src:settings.json:233} {src:settings.json:252} {src:settings.json:262} `tests/hooks/check_hook_inventory.py` fails if a PreToolUse or UserPromptExpansion entry, the PostToolUse secret and PHI scanners, or the prompt PHI hook lose their `onFailure` setting, and if the prompt PHI hook's timeout is missing or above 10 seconds. {src:tests/hooks/check_hook_inventory.py:18} `onFailure: block` needs Claude Code 2.1.295 or later; the installer warns when it is older, and `--strict` stops. {src:install.sh:8} A hook can also handle its own internal error. The frontmatter hook fails closed: on an internal error it writes a message to stderr and exits 2, which blocks the write. {src:hooks/pre_tool_write_vault_frontmatter.py:126} {src:hooks/pre_tool_write_vault_frontmatter.py:127} The docstring at the top of that file now says "Fails closed" and agrees with the code. {src:hooks/pre_tool_write_vault_frontmatter.py:8} (An earlier docstring said "Fails open" and disagreed.)
 
 The installer verifies after the merge that every hook command path is executable. {src:install.sh:1790}

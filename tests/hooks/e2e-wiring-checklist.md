@@ -29,6 +29,22 @@ Open VS Code in the Tollgate project directory. Open a Claude Code session.
 
 ---
 
+## TC-W01b: UserPromptSubmit - PHI prompt block
+
+**Prerequisite:** Tollgate installed on this machine (the hook entry is in ~/.claude/settings.json). Record the Claude Code version (`claude --version`) and the client (terminal or VS Code) with the result.
+
+**Action 1:** Type a fake record prompt built to match the benchmark text shape: a patient name label followed by an obviously fake name, a record number label with a run of zeros, and a short question. Use no real data.
+
+**Pass:** The prompt is blocked before Claude answers. The message lists rule labels and levels (for example `NAME (deny)`) and ends with the note that the blocked text can remain in the local transcript. The original prompt is not printed back in the message. A follow up prompt asking Claude to repeat the earlier message gets no repeat of the text.
+
+**Action 2:** Send a prompt that holds only an attachment (an image or file) and no typed text.
+
+**Pass:** Not blocked.
+
+**Fail:** The PHI prompt reaches Claude, the message shows the prompt text, the message is not shown at all in this client, or the attachment only prompt is blocked. Record which one in the TG-8 state file.
+
+---
+
 ## TC-W02: PostToolUse Bash — secrets scrubber
 
 **Action:** Ask Claude:

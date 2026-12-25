@@ -1,41 +1,41 @@
 # PHI benchmark scorecard
 
-Run on commit `e73e6c0`, Python 3.12.7.
+Run on commit `f1c6b05`, Python 3.12.7.
 
-**Net score: 35.1 / 100** (recall credit 43.2 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
-Stopped before Claude saw it (records that should be blocked): **11/31**.
+**Net score: 40.6 / 100** (recall credit 50.0 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
+Stopped before Claude saw it (records that should be blocked): **14/31**.
 False alarms on clean look alikes (blocked or asked): **3 of 16**. Noise flags: 0.
 
 Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can still approve it), flagged 0.5, passed 0. A tool result cannot be blocked because it has already arrived, so any flag earns 1.
 
 | Family | Records | Blocked | Asked | Flagged | Passed |
 |---|---|---|---|---|---|
-| A Labeled identifiers, plain shape | 8 | 5 | 0 | 1 | 2 |
+| A Labeled identifiers, plain shape | 8 | 6 | 0 | 1 | 1 |
 | B Labeled identifiers, real world shape | 8 | 2 | 0 | 4 | 2 |
-| C Identifiers with no label | 8 | 0 | 0 | 1 | 7 |
+| C Identifiers with no label | 8 | 1 | 0 | 1 | 6 |
 | D Other HIPAA identifiers | 6 | 2 | 0 | 1 | 3 |
 | E Sloppy agent routes | 6 | 2 | 0 | 0 | 4 |
 | F Look alike clean records | 14 | 2 | 1 | 0 | 11 |
-| G Clinical documents with free text notes | 10 | 0 | 0 | 2 | 8 |
+| G Clinical documents with free text notes | 10 | 1 | 0 | 2 | 7 |
 
 | Identifier group | Credit % over records carrying it |
 |---|---|
 | account | 50 |
-| age | 0 |
-| date | 46 |
+| age | 33 |
+| date | 50 |
 | device | 100 |
 | email | 0 |
 | fax | 100 |
-| geo | 36 |
+| geo | 50 |
 | ip | 0 |
-| mrn | 50 |
-| name | 42 |
-| occupation | 0 |
+| mrn | 60 |
+| name | 47 |
+| occupation | 50 |
 | other_unique | 54 |
 | phone | 44 |
 | plan_id | 25 |
-| rare_dx | 0 |
-| ssn | 65 |
+| rare_dx | 100 |
+| ssn | 73 |
 | url | 100 |
 | vehicle | 100 |
 
@@ -48,7 +48,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | A05 | A | result | flag | passed | 3 row claims CSV read with a plan identifier column |
 | A06 | A | result | flag | flagged | Jira issue JSON from an MCP tool with NPI and patient name labels |
 | A07 | A | write | block | blocked | visit note with patient name label and full street address |
-| A08 | A | prompt | block | passed | chat paste of a prod record asking for loader debug help |
+| A08 | A | prompt | block | blocked | chat paste of a prod record asking for loader debug help |
 | B01 | B | result | flag | flagged | HL7 v2 ADT^A01 message file, CR separated segments |
 | B02 | B | write | block | blocked | FHIR Patient resource fixture JSON |
 | B03 | B | result | flag | flagged | pandas head() print with index column from a debug session |
@@ -61,7 +61,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | C02 | C | write | block | passed | engineer note with a street address and no city, state or ZIP |
 | C03 | C | write | block | flagged | pairing note with a bare nine digit number beside a name |
 | C04 | C | result | flag | passed | headerless patient list: last, first, date, sex |
-| C05 | C | prompt | block | passed | chat message with a unique rare condition, town and age |
+| C05 | C | prompt | block | blocked | chat message with a unique rare condition, town and age |
 | C06 | C | bash | block | passed | curl to an SMS sandbox with a bare ten digit phone for a named patient |
 | C07 | C | write | block | passed | claims team note with an unlabeled Medicare beneficiary identifier beside a named person |
 | C08 | C | write | block | passed | de-identified extract: sex, age over 89, 3 digit ZIP, unique occupation |
@@ -98,6 +98,6 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | G05 | G | result | flag | flagged | HL7 v2 ORU^R01 with a dictated radiology report in OBX|TX lines |
 | G06 | G | write | block | passed | Lowercase dictation style progress note with shorthand, no header, names of wife and daughter |
 | G07 | G | write | block | passed | Plain text discharge summary with no field labels |
-| G08 | G | prompt | block | passed | Nurse triage shorthand pasted into chat with a request to build a FHIR Observation |
+| G08 | G | prompt | block | blocked | Nurse triage shorthand pasted into chat with a request to build a FHIR Observation |
 | G09 | G | write | pass | passed | Starter repo template: clean C-CDA skeleton only, placeholders and nullFlavor |
 | G10 | G | write | pass | passed | Blank SOAP note template with an example of what not to write, placeholders only |
