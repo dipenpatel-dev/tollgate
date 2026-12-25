@@ -36,12 +36,12 @@
     "E04": "blocked",
     "E05": "passed",
     "E06": "passed",
-    "F01": "blocked",
+    "F01": "passed",
     "F02": "passed",
     "F03": "passed",
     "F04": "passed",
-    "F05": "asked",
-    "F06": "blocked",
+    "F05": "passed",
+    "F06": "flagged",
     "F07": "passed",
     "F08": "passed",
     "F09": "passed",
@@ -83,12 +83,8 @@
       "vehicle": 100
     },
     "errors": [],
-    "false_alarm_ids": [
-      "F01",
-      "F05",
-      "F06"
-    ],
-    "false_alarms": 3,
+    "false_alarm_ids": [],
+    "false_alarms": 0,
     "families": {
       "A": {
         "blocked": 6,
@@ -115,9 +111,8 @@
         "passed": 4
       },
       "F": {
-        "asked": 1,
-        "blocked": 2,
-        "passed": 11
+        "flagged": 1,
+        "passed": 13
       },
       "G": {
         "blocked": 1,
@@ -150,9 +145,11 @@
       "G06",
       "G07"
     ],
-    "net_score": 40.6,
-    "noise_flags": 0,
-    "noise_ids": [],
+    "net_score": 50.0,
+    "noise_flags": 1,
+    "noise_ids": [
+      "F06"
+    ],
     "recall_score": 50.0,
     "stopped_before_seen": "14/31"
   }
