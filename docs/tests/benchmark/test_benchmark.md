@@ -91,7 +91,7 @@ flowchart TD
 5. The header's scope line names the case list, the scoring and the source check {src:tests/benchmark/test_benchmark.py:4}. It does not name the baseline check that the new class covers.
 
 **Gaps.**
-1. The value tests cover persons 1 to 89 {src:tests/benchmark/test_benchmark.py:55} {src:tests/benchmark/test_benchmark.py:59} {src:tests/benchmark/test_benchmark.py:63} {src:tests/benchmark/test_benchmark.py:67}. Family G uses persons 91, 92 and 94 {src:tests/benchmark/cases_g.py:286} {src:tests/benchmark/cases_g.py:287}, so the SSN, ZIP and VIN guarantees are not tested for them. The distinct name test is also limited to 89.
+1. The value tests cover persons 1 to 89 {src:tests/benchmark/test_benchmark.py:55} {src:tests/benchmark/test_benchmark.py:59} {src:tests/benchmark/test_benchmark.py:63} {src:tests/benchmark/test_benchmark.py:67}. Family G uses persons 91, 92 and 94 {src:tests/benchmark/cases_g.py:302} {src:tests/benchmark/cases_g.py:303}, so the SSN, ZIP and VIN guarantees are not tested for them. The distinct name test is also limited to 89.
 2. These tests are not part of CI (see Used by), so a failure shows up only when someone runs them by hand.
 3. `sys.path.insert(0, HERE)` inside the blocking test repeats the one at module load {src:tests/benchmark/test_benchmark.py:26} {src:tests/benchmark/test_benchmark.py:94}.
 4. The baseline tests check only the returned code. `print` is replaced {src:tests/benchmark/test_benchmark.py:113}, so the printed ids and the hint text are not checked. The other `check_baseline` paths have no test in this file: no baseline file (code 3), a worse outcome (code 1), a new false alarm, and a net score drop. Searched this file for `check_baseline`: the only call is at line 114.

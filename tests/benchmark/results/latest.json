@@ -64,8 +64,8 @@
   "summary": {
     "by_identifier": {
       "account": 50,
-      "age": 25,
-      "date": 35,
+      "age": 0,
+      "date": 34,
       "device": 100,
       "email": 0,
       "fax": 100,
@@ -74,7 +74,7 @@
       "mrn": 40,
       "name": 29,
       "occupation": 0,
-      "other_unique": 59,
+      "other_unique": 54,
       "phone": 44,
       "plan_id": 25,
       "rare_dx": 0,

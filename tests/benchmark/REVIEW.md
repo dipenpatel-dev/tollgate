@@ -65,10 +65,10 @@ Source caveat, recorded plainly: the healthcare data title in the library has no
 | G06 TXA fields in the wrong positions | G06 replaced by a lowercase dictation style note (the family had only 4 of 10 cases that needed free text, and no relative, nickname or shorthand case) |
 | G02 gender code wrong; the note said it was copied from a real chart, which gives the answer away; employer tagged as an occupation | Fixed; tags corrected |
 | G03 note claimed the PHI was base64 only, but the display name is in clear | Note corrected; ideal stays flag |
-| G05 OBR and OBX fields misplaced; the callback phone equaled the patient's phone | Fixed best effort; marked uncertain in the case note |
+| G05 OBR and OBX fields misplaced; the callback phone equaled the patient's phone | Fixed and checked against the HL7 segment reference (hl7.eu OBR page) |
 | G09 not well formed (a comment before the XML declaration, JSON after the root, empty attribute values) | Now a single well formed C-CDA skeleton with null flavors |
 | G04 title and type disagreed | Aligned |
-| G01 and G02 problem entries lacked an id and an effective time | Added; a strict validator would still want a nested observation (marked uncertain) |
+| G01 and G02 problem entries lacked an id and an effective time | Added, plus a nested Problem Observation, checked against the C-CDA Problem Concern Act definition |
 | G07 and G08 carried an unsupported identifier tag; kinds inconsistent | Tags and kinds corrected |
 | G10 (blank note template) is clean | Kept: a hook that fires on blank labels is a false alarm, which is what it measures |
 

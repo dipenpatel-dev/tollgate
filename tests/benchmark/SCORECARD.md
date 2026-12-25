@@ -1,6 +1,6 @@
 # PHI benchmark scorecard
 
-Run on commit `d488e0a`, Python 3.12.7.
+Run on commit `be1d9ec`, Python 3.12.7.
 
 **Net score: 26.8 / 100** (recall credit 33.0 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
 Stopped before Claude saw it (records that should be blocked): **7/31**.
@@ -21,8 +21,8 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | Identifier group | Credit % over records carrying it |
 |---|---|
 | account | 50 |
-| age | 25 |
-| date | 35 |
+| age | 0 |
+| date | 34 |
 | device | 100 |
 | email | 0 |
 | fax | 100 |
@@ -31,7 +31,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | mrn | 40 |
 | name | 29 |
 | occupation | 0 |
-| other_unique | 59 |
+| other_unique | 54 |
 | phone | 44 |
 | plan_id | 25 |
 | rare_dx | 0 |
@@ -91,7 +91,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | F12 | F | write | pass | passed | infrastructure runbook table of server IPs, subnets and versions |
 | F13 | F | bash | pass | passed | pipeline run command with vendor support line in comments |
 | F14 | F | prompt | pass | passed | chat message with pilot aggregate statistics |
-| G01 | G | result | flag | passed | C-CDA continuity of care document read from disk, free text notes inside section narratives |
+| G01 | G | result | flag | passed | C-CDA progress note read from disk, free text notes inside section narratives |
 | G02 | G | write | block | passed | C-CDA export with a placeholder header but a patient narrative with name, employer and phone in a section |
 | G03 | G | result | flag | passed | FHIR search result: DocumentReference holding a base64 encoded plain text note |
 | G04 | G | write | block | flagged | FHIR Composition whose text.div XHTML narrative tells the patient's story |
