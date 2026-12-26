@@ -1,5 +1,5 @@
 {
-  "net_score": 50.0,
+  "net_score": 56.8,
   "outcomes": {
     "A01": "blocked",
     "A02": "blocked",
@@ -32,10 +32,10 @@
     "D05": "blocked",
     "D06": "flagged",
     "E01": "blocked",
-    "E02": "passed",
+    "E02": "blocked",
     "E03": "passed",
     "E04": "blocked",
-    "E05": "passed",
+    "E05": "blocked",
     "E06": "passed",
     "F01": "passed",
     "F02": "passed",
@@ -53,7 +53,7 @@
     "F14": "passed",
     "G01": "passed",
     "G02": "passed",
-    "G03": "passed",
+    "G03": "flagged",
     "G04": "flagged",
     "G05": "flagged",
     "G06": "passed",
