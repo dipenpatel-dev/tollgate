@@ -4,6 +4,8 @@ Date:
 Scope: shared PHI detection and tool payload text extraction for all Tollgate hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-13: scan_levels also scans decoded copies, one layer deep (percent escapes, base64
+    tokens of 24 or more characters). Findings keep the label and level they have in the clear.
   - TG-10: three false alarms removed. An MRN value of one repeated digit is read as a
     placeholder and skipped. A date before the care event word counts only on the same
     line. A full street address with Suite, Floor or Building inside it gives
@@ -54,9 +56,12 @@ Not a hook. Imported by hooks via sys.path from the hooks directory.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 import unicodedata
+import urllib.parse
 from dataclasses import dataclass
 from enum import Enum
 from typing import Iterator
@@ -617,11 +622,74 @@ def scan_ssn_shapes(texts: list[str]) -> set[str]:
     return found
 
 
+PERCENT_ESCAPE_RULE = re.compile(r"%[0-9A-Fa-f]{2}")
+BASE64_MIN_CHARS = 24
+BASE64_CLASS = r"A-Za-z0-9+/_\-"
+# The class repeat has no upper bound on purpose. The lookbehind stops a match from
+# restarting inside a token, so the cost stays linear (1 MB of A then === took 1.0 s).
+# The speed tests in test_phi_safety_speed.py pin this.
+BASE64_TOKEN_RULE = re.compile(
+    r"(?<![" + BASE64_CLASS + r"])[" + BASE64_CLASS + r"]{" + str(BASE64_MIN_CHARS) + r",}={0,2}(?![" + BASE64_CLASS + r"=])"
+)
+CONTROL_CHAR_RULE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+CONTROL_SHARE_DIVISOR = 10
+
+
+def _percent_copy(text: str) -> str | None:
+    """The text with percent escapes decoded and plus read as space, or None when it has none."""
+    if not PERCENT_ESCAPE_RULE.search(text):
+        return None
+    copy = urllib.parse.unquote_plus(text)
+    return copy if copy != text else None
+
+
+def _base64_text(token: str) -> str | None:
+    """The UTF-8 text inside a base64 token (standard or URL safe, padding optional), or None."""
+    body = token.rstrip("=").replace("-", "+").replace("_", "/")
+    if len(body) % 4 == 1:
+        return None
+    body += "=" * (-len(body) % 4)
+    try:
+        text = base64.b64decode(body, validate=True).decode("utf-8")
+    except (binascii.Error, ValueError):
+        return None
+    if not text:
+        return None
+    controls = len(text) - len(CONTROL_CHAR_RULE.sub("", text))
+    if controls * CONTROL_SHARE_DIVISOR > len(text):
+        return None
+    return text
+
+
+def decoded_texts(texts: list[str]) -> list[str]:
+    """
+    Extra texts built from the given ones: a percent decoded copy, and the text inside each
+    distinct base64 token. One layer only: the result is never passed back through here.
+    """
+    extra: list[str] = []
+    seen: set[str] = set()
+    for text in map(normalize_text, texts):
+        copy = _percent_copy(text)
+        if copy is not None:
+            extra.append(copy)
+        for match in BASE64_TOKEN_RULE.finditer(text):
+            token = match.group(0)
+            if token in seen:
+                continue
+            seen.add(token)
+            decoded = _base64_text(token)
+            if decoded is not None:
+                extra.append(decoded)
+    return extra
+
+
 def scan_levels(texts: list[str]) -> list[Finding]:
     """
     All findings with levels, strongest first, then by label. Covers the labeled
     patterns and the structured column checks. Duplicate labels are reported once.
+    Decoded copies (percent escapes, base64 tokens) are scanned as well as the originals.
     """
+    texts = texts + decoded_texts(texts)
     labels = set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts) | scan_ssn_shapes(texts) | scan_office_addresses(texts)
     findings = {Finding(label, _level_for(label)) for label in labels}
     findings.update(scan_context(texts))

@@ -4,6 +4,9 @@ Date:
 Scope: time budget and fail mode tests for the PHI detection rules and the PHI hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-13: three adversarial inputs for decoding (dense percent escapes, one long base64
+    token, dense short tokens), 1 MB scan cases for decoded text and a write hook case with a
+    1 MB base64 token.
   - TG-9: three adversarial inputs for the SSN shape and name digit rules.
   - Created. Time budgets for large clean and adversarial input (long runs of
     whitespace, digits, label like words and near miss clues). Fail mode tests:
@@ -20,6 +23,7 @@ Run: python3 -m unittest discover -s tests/hooks -p 'test_*.py'
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -47,6 +51,8 @@ PATTERN_MODULE = "phi_patterns.py"
 
 ONE_MB = 1024 * 1024
 ADVERSARIAL_SIZE = 256 * 1024
+SHORT_TOKEN = "abcdefghijklmnopqrstuvwx "
+SHORT_TOKEN_COUNT = 40_000
 CLEAN_SCAN_BUDGET_SECONDS = 5.0
 ADVERSARIAL_SCAN_BUDGET_SECONDS = 3.0
 HOOK_BUDGET_SECONDS = 5.0
@@ -94,6 +100,9 @@ def adversarial_inputs(size: int) -> dict[str, str]:
         "dense placeholder mrn": label + ": " + "0" * 7 + " ",
         "long repeated digit after label": label + ": " + "0" * 64,
         "dense heading dates": "## 2.4.0 - 2026-11-30\n- Added: admi" + "ssion builder\n\n",
+        "dense percent escapes": "%41",
+        "one long base64 token": "QUJD",
+        "dense short base64 tokens": SHORT_TOKEN,
     }
 
 
@@ -137,6 +146,20 @@ class ScanTimeBudget(unittest.TestCase):
         text = fill("\n".join(CLEAN_CORPUS) + "\n", ONE_MB)
         elapsed = timed("scan_levels clean 1 MB", lambda: phi_patterns.scan_levels([text]))
         self.assertLess(elapsed, CLEAN_SCAN_BUDGET_SECONDS)
+
+    def test_one_megabyte_of_encoded_text_finishes_inside_budget(self) -> None:
+        """Decoded copies add work: one big token, dense escapes, many tokens, a padding run."""
+        clean = fill("\n".join(CLEAN_CORPUS) + "\n", ONE_MB * 3 // 4)
+        shapes = {
+            "one base64 token of clean text": base64.b64encode(clean.encode()).decode(),
+            "percent escapes": fill("%41", ONE_MB),
+            "40 thousand short tokens": SHORT_TOKEN * SHORT_TOKEN_COUNT,
+            "a padding run": "A" * ONE_MB + "===",
+        }
+        for name, text in shapes.items():
+            with self.subTest(shape=name):
+                elapsed = timed(f"scan_levels {name}", lambda: phi_patterns.scan_levels([text]))
+                self.assertLess(elapsed, CLEAN_SCAN_BUDGET_SECONDS)
 
     def test_f05_adversarial_inputs_finish_inside_budget(self) -> None:
         for name, unit in adversarial_inputs(ADVERSARIAL_SIZE).items():
@@ -192,6 +215,12 @@ class HookTimeBudget(unittest.TestCase):
             with self.subTest(case=name):
                 self.assert_inside_budget(f"write hook {name}", WRITE_HOOK,
                                           write_payload(fill(unit, ADVERSARIAL_SIZE)))
+
+    def test_write_hook_one_megabyte_base64_token(self) -> None:
+        clean = fill("\n".join(CLEAN_CORPUS) + "\n", ONE_MB * 3 // 4)
+        token = base64.b64encode(clean.encode()).decode()
+        proc = self.assert_inside_budget("write hook 1 MB base64 token", WRITE_HOOK, write_payload(token))
+        self.assertIsNone(decision_of(proc))
 
     def test_post_hook_large_clean_result(self) -> None:
         payload = {"tool_name": "Bash", "tool_response": {"stdout": fill("plain line of text\n", ONE_MB)}}
