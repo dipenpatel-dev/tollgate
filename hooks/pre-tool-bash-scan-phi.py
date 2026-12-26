@@ -33,8 +33,9 @@ redirects, and globs (at most MAX_GLOB_MATCHES regular files under the working
 directory, each up to MAX_GLOB_FILE_BYTES). Variables set in the hook's own environment
 are expanded.
 Known limits: PHI that a script builds, fetches or writes at run time is not in the command
-text or the file. Split or encoded strings dodge the patterns. Scripts reached through
-a variable set inside the command, cd, -m module, xargs, pipes or command substitution are
+text or the file. Split strings, text encoded twice, gzip and hex dodge the patterns; one
+layer of percent escapes and base64 is decoded. Scripts reached through a variable set
+inside the command, cd, -m module, xargs, pipes or command substitution are
 not found; a path with an unresolved variable is skipped, not guessed. A glob past the
 caps is only partly read. The file can change after the scan.
 post-tool-result-scan-phi.py scans what the command prints.
