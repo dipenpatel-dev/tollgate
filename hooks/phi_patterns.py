@@ -4,6 +4,15 @@ Date:
 Scope: shared PHI detection and tool payload text extraction for all Tollgate hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-11 QA fixes: PID-3 ids may start with spaces or punctuation (first component is found after
+    them), and a birthTime attribute named data-value no longer counts as value.
+  - TG-11: rules for structured clinical formats, seen only through scan_levels: an HL7 v2 PID
+    segment with a filled PID-3 (HL7_PID), a DICOM dump line for a patient tag with a bracketed
+    value (DICOM_PATIENT), an X12 NM1 subscriber or patient person name (X12_NAME) and DMG birth
+    date (DOB), and a C-CDA birthTime value (DOB), all deny. Placeholder values do not count. A
+    text with a closing tag is also scanned with every tag replaced by a space.
+  - TG-11 review fix: HL7_PID judges every PID-3 repeat, so an ID followed by a filler repeat
+    still counts.
   - TG-15: free text clue tuning. The context window is 300 characters. A title
     followed by one capitalized word is a name clue. A bare phone may end a sentence
     (a period not followed by a digit). gentleman and lady are sex words. No level
@@ -267,6 +276,9 @@ LABEL_LEVELS: dict[str, Level] = {
     "EMAIL": Level.WARN,
     "IP_USER": Level.ASK,
     "CARD": Level.ASK,
+    "HL7_PID": Level.DENY,
+    "DICOM_PATIENT": Level.DENY,
+    "X12_NAME": Level.DENY,
 }
 DEFAULT_LEVEL = Level.DENY
 
@@ -874,6 +886,112 @@ def scan_other_identifiers(texts: list[str]) -> set[str]:
     return found
 
 
+# Structured clinical formats (TG-11). Every repeat has an upper limit.
+HL7_FIELD_MAX = 250
+HL7_ID_FIELD_MAX = 2 * HL7_FIELD_MAX
+DICOM_GAP_MAX = 20
+DICOM_VALUE_MAX = 200
+X12_ELEMENT_MAX = 60
+TAG_CHARS_MAX = 500
+TAG_ATTR_MAX = 300
+BIRTH_DATE_DIGITS = 8
+
+# Start of the text or of a line, or right after a written \r or \n escape (a message inside JSON).
+_SEG_START = r"(?:(?<![^\r\n])|(?<=\\r)|(?<=\\n))"
+
+# Segment ids, qualifiers and XML element names are case sensitive in these formats.
+HL7_PID_RULE = re.compile(
+    _SEG_START + r"[ \t]" + _repeat(0, SPACE_RUN_MAX) + r"PID\|[^|\r\n]" + _repeat(0, HL7_FIELD_MAX)
+    + r"\|[^|\r\n]" + _repeat(0, HL7_FIELD_MAX) + r"\|(?P<value>[^|\r\n]" + _repeat(1, HL7_ID_FIELD_MAX) + r")")
+# The first component of one PID-3 repeat: components split on ^ and subcomponents on &. Leading
+# characters that are not a letter, digit or separator are skipped; an empty first component fails.
+HL7_ID_COMPONENT_RULE = re.compile(r"[^A-Za-z0-9^&]*(?P<id>[A-Za-z0-9][^^&]*)")
+# Patient tags in group 0010 that DICOM PS3.15 Table E.1-1 lists for removal or replacement:
+# 0010 name, 0020 ID, 0030 birth date, 1000 other IDs, 1001 other names, 1005 birth name,
+# 1040 address, 1060 mother's birth name, 2154 telephone numbers.
+DICOM_PATIENT_TAGS: tuple[str, ...] = ("0010", "0020", "0030", "1000", "1001", "1005", "1040", "1060", "2154")
+DICOM_PATIENT_RULE = re.compile(
+    r"\(0010,\s?(?:" + "|".join(DICOM_PATIENT_TAGS) + r")\)[^\[\n]" + _repeat(0, DICOM_GAP_MAX)
+    + r"\[(?P<value>[^\]\n]" + _repeat(1, DICOM_VALUE_MAX) + r")\]")
+X12_NAME_RULE = re.compile(
+    r"(?<![A-Za-z0-9])NM1\*(?:IL|QC)\*1\*(?P<value>[A-Za-z][^*~\r\n]" + _repeat(0, X12_ELEMENT_MAX) + r")")
+X12_BIRTH_RULE = re.compile(r"(?<![A-Za-z0-9])DMG\*D8\*(?P<value>\d" + _exact(BIRTH_DATE_DIGITS) + r")(?!\d)")
+BIRTH_TIME_RULE = re.compile(
+    r"<(?:[A-Za-z][A-Za-z0-9._\-]" + _repeat(0, WORD_MAX) + r":)?birthTime\b[^<>]" + _repeat(0, TAG_ATTR_MAX)
+    + r"?(?<![\w-])value\s" + _repeat(0, SPACE_OPT_MAX) + r"=\s" + _repeat(0, SPACE_OPT_MAX)
+    + r"[\"'](?P<value>\d" + _exact(BIRTH_DATE_DIGITS) + r")")
+MARKUP_TAG_RULE = re.compile(r"<[A-Za-z/!?][^<>]" + _repeat(0, TAG_CHARS_MAX) + r">")
+CLOSING_TAG_RULE = re.compile(
+    r"</[A-Za-z][A-Za-z0-9:._\-]" + _repeat(0, WORD_MAX) + r"\s" + _repeat(0, SPACE_OPT_MAX) + r">")
+
+FORMAT_PLACEHOLDER_WORDS = frozenset({
+    "anonymized", "anonymised", "anonymous", "anon", "removed", "redacted", "deidentified", "unknown",
+    "none", "null", "test", "patient", "sample", "example", "dummy", "placeholder",
+})
+# Each row: a literal that must be in the text before the rule runs, the rule, the label.
+FORMAT_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    ("PID|", HL7_PID_RULE, "HL7_PID"),
+    ("(0010,", DICOM_PATIENT_RULE, "DICOM_PATIENT"),
+    ("NM1*", X12_NAME_RULE, "X12_NAME"),
+    ("DMG*", X12_BIRTH_RULE, "DOB"),
+    ("birthTime", BIRTH_TIME_RULE, "DOB"),
+)
+
+
+def _format_placeholder(value: str) -> bool:
+    """True for a value with no letter or digit, one repeated character, or only placeholder words."""
+    chars = re.sub(r"[^A-Za-z0-9]", "", value).lower()
+    if len(set(chars)) <= 1:
+        return True
+    words = [w for w in re.split(r"[^a-z0-9]+", value.lower()) if w]
+    return all(w in FORMAT_PLACEHOLDER_WORDS for w in words)
+
+
+def _format_value_counts(label: str, value: str) -> bool:
+    """True when a matched value is real. For HL7_PID the value is all of PID-3: any repeat counts."""
+    if label != "HL7_PID":
+        return not _format_placeholder(value)
+    for repeat in value.split("~"):
+        component = HL7_ID_COMPONENT_RULE.match(repeat)
+        if component and not _format_placeholder(component.group("id")):
+            return True
+    return False
+
+
+def scan_format_rules(texts: list[str]) -> set[str]:
+    """
+    Labels for the TG-11 structured format rules, all deny:
+      HL7_PID: an HL7 v2 PID segment whose PID-3 has a repeat with a filled first component.
+      DICOM_PATIENT: a DICOM dump line for a patient tag with a bracketed value.
+      X12_NAME: an X12 NM1 subscriber (IL) or patient (QC) person name.
+      DOB: an X12 DMG D8 birth date, or a C-CDA birthTime value.
+    A placeholder value does not count. A label already found is not searched again.
+    """
+    found: set[str] = set()
+    for text in map(normalize_text, texts):
+        for literal, rule, label in FORMAT_RULES:
+            if label in found or literal not in text:
+                continue
+            for match in rule.finditer(text):
+                if _format_value_counts(label, match.group("value")):
+                    found.add(label)
+                    break
+    return found
+
+
+def markup_free_texts(texts: list[str]) -> list[str]:
+    """
+    A copy of each text that holds a closing tag, with every markup tag replaced by one space,
+    so a value split across cells or elements reads as one line. Built from the original texts
+    only: never called on its own output or on decoded texts.
+    """
+    extra: list[str] = []
+    for text in map(normalize_text, texts):
+        if CLOSING_TAG_RULE.search(text):
+            extra.append(MARKUP_TAG_RULE.sub(" ", text))
+    return extra
+
+
 def scan_levels(texts: list[str]) -> list[Finding]:
     """
     All findings with levels, strongest first, then by label. Covers the labeled
@@ -881,10 +999,13 @@ def scan_levels(texts: list[str]) -> list[Finding]:
     Decoded copies (percent escapes, base64 tokens) are scanned as well as the originals.
     scan_other_identifiers adds the TG-12 rules (name and street, name rows, quoted phone,
     Medicare id, email, IP with user id, card).
+    Markup free copies of texts with a closing tag are scanned too, and scan_format_rules adds
+    the TG-11 rules (HL7 PID, DICOM patient tags, X12 names and birth dates, C-CDA birthTime).
     """
-    texts = texts + decoded_texts(texts)
+    texts = texts + decoded_texts(texts) + markup_free_texts(texts)
     labels = (set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts)
-              | scan_ssn_shapes(texts) | scan_office_addresses(texts) | scan_other_identifiers(texts))
+              | scan_ssn_shapes(texts) | scan_office_addresses(texts) | scan_other_identifiers(texts)
+              | scan_format_rules(texts))
     findings = {Finding(label, _level_for(label)) for label in labels}
     findings.update(scan_context(texts))
     return sorted(findings, key=lambda f: (LEVEL_RANK[f.level], f.label))

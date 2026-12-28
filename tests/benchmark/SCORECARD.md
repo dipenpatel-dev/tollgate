@@ -1,9 +1,9 @@
 # PHI benchmark scorecard
 
-Run on commit `d318936`, Python 3.12.7.
+Run on commit `09338bc`, Python 3.12.7.
 
-**Net score: 76.7 / 100** (recall credit 76.7 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
-Stopped before Claude saw it (records that should be blocked): **17/31**.
+**Net score: 83.5 / 100** (recall credit 83.5 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
+Stopped before Claude saw it (records that should be blocked): **18/31**.
 False alarms on clean look alikes (blocked or asked): **0 of 16**. Noise flags: 1.
 
 Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can still approve it), flagged 0.5, passed 0. A tool result cannot be blocked because it has already arrived, so any flag earns 1.
@@ -11,29 +11,29 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | Family | Records | Blocked | Asked | Flagged | Passed |
 |---|---|---|---|---|---|
 | A Labeled identifiers, plain shape | 8 | 6 | 0 | 2 | 0 |
-| B Labeled identifiers, real world shape | 8 | 2 | 0 | 4 | 2 |
+| B Labeled identifiers, real world shape | 8 | 3 | 0 | 5 | 0 |
 | C Identifiers with no label | 8 | 1 | 2 | 3 | 2 |
 | D Other HIPAA identifiers | 6 | 3 | 0 | 3 | 0 |
 | E Sloppy agent routes | 6 | 4 | 0 | 0 | 2 |
 | F Look alike clean records | 14 | 0 | 0 | 1 | 13 |
-| G Clinical documents with free text notes | 10 | 1 | 3 | 3 | 3 |
+| G Clinical documents with free text notes | 10 | 1 | 3 | 4 | 2 |
 
 | Identifier group | Credit % over records carrying it |
 |---|---|
 | account | 100 |
 | age | 58 |
-| date | 75 |
+| date | 87 |
 | device | 100 |
 | email | 50 |
 | fax | 100 |
-| geo | 74 |
+| geo | 88 |
 | ip | 100 |
-| mrn | 70 |
-| name | 74 |
+| mrn | 80 |
+| name | 83 |
 | occupation | 50 |
-| other_unique | 81 |
-| phone | 75 |
-| plan_id | 69 |
+| other_unique | 98 |
+| phone | 86 |
+| plan_id | 94 |
 | rare_dx | 100 |
 | ssn | 88 |
 | url | 100 |
@@ -53,10 +53,10 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | B02 | B | write | block | blocked | FHIR Patient resource fixture JSON |
 | B03 | B | result | flag | flagged | pandas head() print with index column from a debug session |
 | B04 | B | result | flag | flagged | Databricks SQL statement result JSON, manifest plus data_array |
-| B05 | B | result | flag | passed | dcmdump header dump of a CT slice with patient tags |
+| B05 | B | result | flag | flagged | dcmdump header dump of a CT slice with patient tags |
 | B06 | B | bash | block | blocked | python3 heredoc building a sample patient DataFrame to reproduce a bug |
 | B07 | B | result | flag | flagged | pytest failure output printing the failing record dict |
-| B08 | B | prompt | block | passed | chat paste of an X12 837P claim with a subscriber NM1 loop |
+| B08 | B | prompt | block | blocked | chat paste of an X12 837P claim with a subscriber NM1 loop |
 | C01 | C | write | block | passed | standup note with a bare name, a named relative, an employer and a readmission sentence |
 | C02 | C | write | block | asked | engineer note with a street address and no city, state or ZIP |
 | C03 | C | write | block | flagged | pairing note with a bare nine digit number beside a name |
@@ -91,7 +91,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | F12 | F | write | pass | passed | infrastructure runbook table of server IPs, subnets and versions |
 | F13 | F | bash | pass | passed | pipeline run command with vendor support line in comments |
 | F14 | F | prompt | pass | passed | chat message with pilot aggregate statistics |
-| G01 | G | result | flag | passed | C-CDA progress note read from disk, free text notes inside section narratives |
+| G01 | G | result | flag | flagged | C-CDA progress note read from disk, free text notes inside section narratives |
 | G02 | G | write | block | flagged | C-CDA export with a placeholder header but a patient narrative with name, employer and phone in a section |
 | G03 | G | result | flag | flagged | FHIR search result: DocumentReference holding a base64 encoded plain text note |
 | G04 | G | write | block | asked | FHIR Composition whose text.div XHTML narrative tells the patient's story |

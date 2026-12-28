@@ -4,6 +4,9 @@ Date:
 Scope: time budget and fail mode tests for the PHI detection rules and the PHI hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-11: 1 MB worst cases for the structured format rules and the markup free copy, seven
+    adversarial inputs for tags and segments, and write hook cases for 1 MB of dense tags and
+    of tagged prose.
   - TG-12: worst case scans for the eight identifier rules (1 MB each), an IP line and an
     office line among the adversarial inputs, and a write hook case with the IP line.
   - TG-13: three adversarial inputs for decoding (dense percent escapes, one long base64
@@ -64,6 +67,19 @@ IP_LINE_UNIT = ".".join(("10", "0", "0", "1")) + " "
 CARD_GROUP = "42" + "42"
 NAME_OFFICE_UNIT = "Aaaa Bbbb, " + "12 Main " + "Street Su" + "ite 3 "
 DEEP_NESTING = 100_000
+DENSE_TAG_UNIT = "<b>x</b>"
+LONG_FIELD = "a" * 240
+PID_LONG_FIELDS_UNIT = "PI" + "D|" + LONG_FIELD + "|" + LONG_FIELD + "|" + "~" * 240 + "\n"
+PID_ZERO_ID_UNIT = "PI" + "D|1||" + "0" * 240 + "\n"
+DICOM_OPEN_BRACKET_UNIT = "(0010,0010) PN [" + "A" * 250 + " "
+NM1_LONG_UNIT = "NM" + "1*IL*1*" + "TEST " * 20 + "~"
+DMG_NEAR_MISS_UNIT = "DM" + "G*D8*" + "1" * 7 + "*"
+BIRTH_TIME_LONG_UNIT = "<birth" + "Time " + "a" * 400 + " value=x />"
+
+
+def tagged_prose() -> str:
+    """Clean corpus lines, each inside a paragraph tag."""
+    return "".join(f"<p>{line}</p>\n" for line in CLEAN_CORPUS)
 
 logging.basicConfig(level=logging.INFO if os.environ.get("PHI_TIMING_REPORT") else logging.WARNING,
                     format="%(message)s")
@@ -110,6 +126,20 @@ def adversarial_inputs(size: int) -> dict[str, str]:
         "dense short base64 tokens": SHORT_TOKEN,
         "one line of ip addresses": IP_LINE_UNIT,
         "dense name and office street lines": NAME_OFFICE_UNIT,
+        **format_adversarial_inputs(),
+    }
+
+
+def format_adversarial_inputs() -> dict[str, str]:
+    """TG-11: tag and segment shapes built to make the format rules and the markup copy slow."""
+    return {
+        "dense tags": DENSE_TAG_UNIT,
+        "unclosed tag starts with a closing tag": "</b>" + "<a " * 100,
+        "pid lines with long fields": PID_LONG_FIELDS_UNIT,
+        "pid lines with a zero id": PID_ZERO_ID_UNIT,
+        "dicom bracket never closed": DICOM_OPEN_BRACKET_UNIT,
+        "long nm1 elements": NM1_LONG_UNIT,
+        "long birth time attributes": BIRTH_TIME_LONG_UNIT,
     }
 
 
@@ -185,6 +215,27 @@ class ScanTimeBudget(unittest.TestCase):
                 elapsed = timed(f"scan_levels {name}", lambda: phi_patterns.scan_levels([text]))
                 self.assertLess(elapsed, CLEAN_SCAN_BUDGET_SECONDS)
 
+    def test_format_rules_worst_cases(self) -> None:
+        """TG-11: 1 MB of each worst case for the format rules and the markup free copy."""
+        shapes = {
+            "dense tags": DENSE_TAG_UNIT,
+            "unclosed tag starts": "</b>" + "<a" + "x" * 600,
+            "long attribute tags": "<td " + 'a="b" ' * 80 + ">x</td>",
+            "tagged prose": tagged_prose(),
+            "pid lines with long fields": PID_LONG_FIELDS_UNIT,
+            "dicom bracket never closed": DICOM_OPEN_BRACKET_UNIT,
+            "long nm1 elements": NM1_LONG_UNIT,
+            "dmg near misses": DMG_NEAR_MISS_UNIT,
+            "long birth time attributes": BIRTH_TIME_LONG_UNIT,
+            "closing tags among space runs": "x</b><i> </i>" + " " * 40,
+            "closing tag then many tag starts": "</b>" + "<a " * 100,
+        }
+        for name, unit in shapes.items():
+            text = fill(unit, ONE_MB)
+            with self.subTest(shape=name):
+                elapsed = timed(f"scan_levels {name}", lambda: phi_patterns.scan_levels([text]))
+                self.assertLess(elapsed, CLEAN_SCAN_BUDGET_SECONDS)
+
     def test_f05_adversarial_inputs_finish_inside_budget(self) -> None:
         for name, unit in adversarial_inputs(ADVERSARIAL_SIZE).items():
             text = fill(unit, ADVERSARIAL_SIZE)
@@ -243,6 +294,13 @@ class HookTimeBudget(unittest.TestCase):
     def test_write_hook_one_megabyte_ip_line(self) -> None:
         self.assert_inside_budget("write hook 1 MB ip line", WRITE_HOOK,
                                   write_payload(fill(IP_LINE_UNIT, ONE_MB)))
+
+    def test_write_hook_one_megabyte_of_markup(self) -> None:
+        for name, unit in (("dense tags", DENSE_TAG_UNIT), ("tagged prose", tagged_prose())):
+            with self.subTest(shape=name):
+                proc = self.assert_inside_budget(f"write hook 1 MB {name}", WRITE_HOOK,
+                                                 write_payload(fill(unit, ONE_MB)))
+                self.assertIsNone(decision_of(proc))
 
     def test_write_hook_one_megabyte_base64_token(self) -> None:
         clean = fill("\n".join(CLEAN_CORPUS) + "\n", ONE_MB * 3 // 4)

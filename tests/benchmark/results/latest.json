@@ -12,10 +12,10 @@
     "B02": "blocked",
     "B03": "flagged",
     "B04": "flagged",
-    "B05": "passed",
+    "B05": "flagged",
     "B06": "blocked",
     "B07": "flagged",
-    "B08": "passed",
+    "B08": "blocked",
     "C01": "passed",
     "C02": "asked",
     "C03": "flagged",
@@ -50,7 +50,7 @@
     "F12": "passed",
     "F13": "passed",
     "F14": "passed",
-    "G01": "passed",
+    "G01": "flagged",
     "G02": "flagged",
     "G03": "flagged",
     "G04": "asked",
@@ -65,18 +65,18 @@
     "by_identifier": {
       "account": 100,
       "age": 58,
-      "date": 75,
+      "date": 87,
       "device": 100,
       "email": 50,
       "fax": 100,
-      "geo": 74,
+      "geo": 88,
       "ip": 100,
-      "mrn": 70,
-      "name": 74,
+      "mrn": 80,
+      "name": 83,
       "occupation": 50,
-      "other_unique": 81,
-      "phone": 75,
-      "plan_id": 69,
+      "other_unique": 98,
+      "phone": 86,
+      "plan_id": 94,
       "rare_dx": 100,
       "ssn": 88,
       "url": 100,
@@ -91,9 +91,8 @@
         "flagged": 2
       },
       "B": {
-        "blocked": 2,
-        "flagged": 4,
-        "passed": 2
+        "blocked": 3,
+        "flagged": 5
       },
       "C": {
         "asked": 2,
@@ -116,13 +115,11 @@
       "G": {
         "asked": 3,
         "blocked": 1,
-        "flagged": 3,
-        "passed": 3
+        "flagged": 4,
+        "passed": 2
       }
     },
     "gaps": [
-      "B05",
-      "B08",
       "C01",
       "C02",
       "C03",
@@ -132,18 +129,17 @@
       "D01",
       "E03",
       "E06",
-      "G01",
       "G02",
       "G04",
       "G06",
       "G07"
     ],
-    "net_score": 76.7,
+    "net_score": 83.5,
     "noise_flags": 1,
     "noise_ids": [
       "F06"
     ],
-    "recall_score": 76.7,
-    "stopped_before_seen": "17/31"
+    "recall_score": 83.5,
+    "stopped_before_seen": "18/31"
   }
 }
