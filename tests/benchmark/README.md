@@ -1,4 +1,4 @@
-# PHI benchmark: 60 records
+# PHI benchmark: 61 records
 
 A public test of how well Tollgate's PHI hooks stop an AI coding agent from handling patient data. It is hard on purpose, and it publishes its own score, including the misses.
 
@@ -59,7 +59,7 @@ python3 -m unittest discover -s tests/benchmark -p 'test_*.py'   # the instrumen
 |---|---|
 | `bench_core.py` | Case model, delivery to the hooks, scoring |
 | `bench_values.py` | Invented people and reserved range values |
-| `cases_ab.py`, `cases_cd.py`, `cases_ef.py`, `cases_g.py` | The 60 records |
+| `cases_ab.py`, `cases_cd.py`, `cases_ef.py`, `cases_g.py` | The 61 records |
 | `run_benchmark.py` | Runner and scorecard |
 | `check_source_clean.py` | Source cleanliness check |
 | `test_benchmark.py` | Tests of the instrument |

@@ -231,7 +231,7 @@ flowchart TD
 
 **Event:** PreToolUse - fires before Write, Edit, and NotebookEdit.
 
-Scans the content being written to disk (`content`, `new_string`, `new_source`) with `scan_levels`: the labeled identifier rules, the context rules, and PHI columns in CSV or JSON row dumps. The target path is not scanned. The strongest finding sets the outcome: deny blocks the write, ask makes Claude Code prompt you, warn lets the write follow the normal permission flow and adds a visible message. The message names rules and levels, never the matched text. Fails closed on errors it catches.
+Scans the content being written to disk (`content`, `new_string`, `new_source`) with `scan_levels`: the labeled identifier rules, the context rules, and PHI columns in CSV or JSON row dumps. The target path (`file_path`, or `notebook_path` for NotebookEdit) is scanned too, as written and with `/`, `\`, `_` and `.` turned into spaces; its findings are reported under "file path" (TG-14). The strongest finding sets the outcome: deny blocks the write, ask makes Claude Code prompt you, warn lets the write follow the normal permission flow and adds a visible message. The message names rules and levels, never the matched text. Fails closed on errors it catches.
 
 ```mermaid
 flowchart TD
@@ -414,7 +414,7 @@ The write and Bash hooks scan before the action runs. The result hook scans afte
 
 | Identifier | Example that triggers a block |
 |---|---|
-| MRN | `MRN: 1234567`, `MRN#9876543`, `MRN 0045221`. A value of one digit repeated, such as seven zeros, is read as a placeholder and passes, unless a dash, a letter, or a dot and a digit follow it. |
+| MRN | `MRN: 1234567`, `MRN#9876543`, `MRN 0045221`, and the label glued to its digits (the word MRN, then 5 to 10 digits). Only the word MRN is recognized: MRN formats differ from system to system, so an MRN with letters, another length, or no label passes. A value of one digit repeated, such as seven zeros, is read as a placeholder and passes, unless a dash, a letter, or a dot and a digit follow it. |
 | SSN | `SSN: 123-45-6789`, `SSN 123-45-6789`, `SSN on file: 123-45-6789` - needs an `SSN` or `social security` word before the number; a quote or equals sign may sit between the word and the number. A dashed shape with no such word is covered in the level table below |
 | Date of birth | `DOB: 03/15/1982`, `date of birth: 1/5/80`, `born: 12/31/1975` |
 | Patient or member ID | `patient_id: 84729`, `member id: 00234`, `pt id: 9922` |
@@ -468,13 +468,13 @@ Names, addresses, dates and clinical notes are caught only in the shapes listed 
 
 1. Names with no clue nearby. Only a name after a patient style label, or after a title, is looked at.
 2. Addresses that lack a street, city, state and ZIP together. A street part alone is not flagged. A name followed by a street on one line is asked about (`NAME_STREET`). A street address with a Suite, Floor or Building unit after the street name (for example Floor 2) only warns, so a home address in an apartment building written that way is not blocked. The word alone, in the street name, the city or before the number, does not count.
-3. Phone numbers outside US style formats, and unquoted bare digit runs with no separators (a quoted ten digit number gives a warn). An SSN written with spaces and no label, a labeled SSN with no dashes, and nine bare digits not right after a name also pass. An MRN of one repeated digit also passes.
+3. Phone numbers outside US style formats, and unquoted bare digit runs with no separators (a quoted ten digit number gives a warn). An SSN written with spaces and no label, a labeled SSN with no dashes, and nine bare digits not right after a name also pass. An MRN of one repeated digit also passes. So does an MRN with no label: a bare number cannot be told apart from an order id or a counter.
 4. Dates with no birth word and no care event word nearby. A date on one line with the care event word on the next line also passes.
 5. Clinical narrative with no personal clue. Rare conditions can still point to one person.
-6. Split or generated text, text encoded twice, gzip, hex or UTF-16, percent encoded base64, base64 tokens under 24 characters, and a value cut at a split or a line break. A script that builds or fetches data at run time is never seen before it runs, and a script reached through a variable, `cd`, `-m`, `xargs` or a pipe is not found. A command longer than 32,768 characters is scanned as text only, so the script files it names are not read.
+6. Split or generated text, text encoded twice, gzip, hex or UTF-16, percent encoded base64, base64 tokens under 24 characters, and a value cut at a split or a line break. A script that builds or fetches data at run time is never seen before it runs, and a script reached through `export`, a variable that refers to another variable, `cd`, `-m`, `xargs` or a pipe is not found. A plain `NAME=value` command earlier in the same command is used to resolve `$NAME` and `${NAME}`, and a comment line no longer hides the script (TG-14). A command longer than 32,768 characters is scanned as text only, so the script files it names are not read.
 7. Files a script writes. They are seen only when Claude reads them, and by then the data is already in Claude's context.
 8. Images, PDFs, other binary files and archives.
-9. File names, paths, URLs and branch names. The Write hook reads content, not the target path.
+9. URLs and branch names. File names and paths are scanned by the Write hook only (as written, and with separators turned into spaces), and only for the same rules as content. A path in a Bash command is scanned as part of the command text.
 10. In the chat prompt: anything outside the shapes above, attachments, images and files referenced by path. The prompt hook scans typed and pasted text only.
 11. Non US and non English formats.
 12. Other HIPAA identifiers: IPv6 addresses, an IP address with no user id on its line, lower case Medicare ids, vehicle and device IDs outside the existing rules, account numbers, license numbers.
@@ -547,7 +547,7 @@ Scans the command text, and the script files the command names, with `scan_level
 
 **Fails closed.** If the hook cannot run (bad payload, a payload of the wrong shape, missing `phi_patterns.py`, any exception in the core scan) it denies the command and says why. Decision by the owner on 2026-11-01: an unscanned command is treated as unsafe. Cost: a broken hook blocks all Bash, so fixes happen in an editor outside Claude Code (see Recovery). This covers errors the hook catches; see "What fail closed covers" above for the cases Claude Code treats as non blocking.
 
-> **Known limits:** PHI that a script builds, fetches or writes at run time is not in the command text or the file, so it passes. Split strings dodge the patterns, and so does text encoded twice, gzip or hex. One layer of percent escapes and base64 is decoded. Scripts reached through variables, `cd`, `-m module`, `xargs` or pipes are not found. The file can change after the scan. `post-tool-result-scan-phi.py` still scans anything the script prints, but only after it is in Claude's context. Tests that pin these limits: `test_known_limit_script_writing_phi_is_not_caught`, `test_f06_split_value_in_script_passes`, `test_command_over_parse_cap_is_text_scanned_only`, `test_double_encoding_passes`. If one of them starts failing, the limit moved and this page must change.
+> **Known limits:** PHI that a script builds, fetches or writes at run time is not in the command text or the file, so it passes. Split strings dodge the patterns, and so does text encoded twice, gzip or hex. One layer of percent escapes and base64 is decoded. A plain `NAME=value` command earlier in the same command resolves `$NAME`; a comment line does not hide the script. Scripts reached through `export`, a variable that refers to another variable, `cd`, `-m module`, `xargs` or pipes are not found. The file can change after the scan. `post-tool-result-scan-phi.py` still scans anything the script prints, but only after it is in Claude's context. Tests that pin these limits: `test_known_limit_script_writing_phi_is_not_caught`, `test_f06_split_value_in_script_passes`, `test_command_over_parse_cap_is_text_scanned_only`, `test_double_encoding_passes`. If one of them starts failing, the limit moved and this page must change.
 
 ### PHI scan speed limits
 

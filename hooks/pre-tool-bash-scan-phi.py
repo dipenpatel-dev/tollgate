@@ -16,6 +16,9 @@ ChangeLog:
     no longer blocks the command: the script layer degrades, never blocks.
   - Script scan gaps closed: value taking interpreter options, wrapper flags,
     ruby and perl, `< file` redirects, globs and environment variables.
+  - TG-14: a comment line no longer hides the script words after it (the shell word
+    splitter's comment character is off), and a plain `NAME=value` command earlier in
+    the same command is used to resolve `$NAME` and `${NAME}` in a script word.
 
 Trigger: PreToolUse - Bash
 Action: scan tool_input.command, and the content of script files it runs, with the shared
@@ -31,11 +34,12 @@ Also found: files after interpreter options that take a value (-W, -X, -o), behi
 commands with flags (sudo, env, timeout, nice, uv run), ruby and perl scripts, `< file`
 redirects, and globs (at most MAX_GLOB_MATCHES regular files under the working
 directory, each up to MAX_GLOB_FILE_BYTES). Variables set in the hook's own environment
-are expanded.
+are expanded. A variable set by a plain `NAME=value` command earlier in the same command is
+expanded too (the last one wins; a value holding `$`, a backtick or a parenthesis is not used).
 Known limits: PHI that a script builds, fetches or writes at run time is not in the command
 text or the file. Split strings, text encoded twice, gzip and hex dodge the patterns; one
-layer of percent escapes and base64 is decoded. Scripts reached through a variable set
-inside the command, cd, -m module, xargs, pipes or command substitution are
+layer of percent escapes and base64 is decoded. Scripts reached through `export`, a variable that
+refers to another variable, cd, -m module, xargs, pipes or command substitution are
 not found; a path with an unresolved variable is skipped, not guessed. A glob past the
 caps is only partly read. The file can change after the scan.
 post-tool-result-scan-phi.py scans what the command prints.
@@ -68,6 +72,8 @@ INTERPRETER = re.compile(r"(?:python[0-9.]*|bash|sh|zsh|node|ruby|perl)")
 SHELL_INTERPRETER = re.compile(r"(?:bash|sh|zsh)")
 SOURCE_WORDS = frozenset({"source", "."})
 ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+PLAIN_ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=([^$`()]*)")
+VARIABLE_REF = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 # Wrapper commands, each with the flags that take a separate value word.
 WRAPPER_VALUE_FLAGS: dict[str, frozenset[str]] = {
     "sudo": frozenset({"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-R", "-T"}),
@@ -111,6 +117,7 @@ def _tokenize(text: str) -> list[str]:
     """Shell style words and operators. Raises ValueError on an unbalanced quote."""
     lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    lexer.commenters = ""  # a # must not hide the rest of the one line command (TG-14)
     return list(lexer)
 
 
@@ -234,14 +241,30 @@ def script_in_segment(segment: list[str]) -> str | None:
     return head if "/" in head else None
 
 
-def resolve_raw_path(raw: str, cwd: str) -> list[str]:
+def plain_assignment(segment: list[str]) -> tuple[str, str] | None:
+    """(name, value) when the segment is one `NAME=value` word with no `$`, backtick or
+    parenthesis in the value, else None."""
+    match = PLAIN_ASSIGNMENT.fullmatch(segment[0]) if len(segment) == 1 else None
+    return (match.group(1), match.group(2)) if match else None
+
+
+def expand_assigned(raw: str, assigned: dict[str, str]) -> str:
+    """Replace `$NAME` and `${NAME}` that a plain assignment set. Others stay as they are."""
+    def swap(match: re.Match[str]) -> str:
+        name = match.group(1) or match.group(2)
+        return assigned.get(name, match.group(0))
+    return VARIABLE_REF.sub(swap, raw)
+
+
+def resolve_raw_path(raw: str, cwd: str, assigned: dict[str, str] | None = None) -> list[str]:
     """
-    Absolute paths one command word stands for. `~` and variables set in the hook's own
+    Absolute paths one command word stands for. `~`, variables set by a plain assignment
+    earlier in the command, and variables set in the hook's own
     environment are expanded. A word with an unresolved variable names no file. A glob
     expands under the working directory, at most MAX_GLOB_MATCHES regular files, each no
     larger than MAX_GLOB_FILE_BYTES.
     """
-    expanded = os.path.expandvars(os.path.expanduser(raw))
+    expanded = os.path.expandvars(os.path.expanduser(expand_assigned(raw, assigned or {})))
     if "$" in expanded or "`" in expanded:
         return []
     path = os.path.join(cwd, expanded)
@@ -268,10 +291,19 @@ def script_paths(command: str, cwd: str) -> list[str]:
     if len(command) > MAX_PARSE_CHARS:
         return []
     segments, redirects = split_command(command)
-    raws = [script_in_segment(segment) for segment in segments] + redirects
+    assigned: dict[str, str] = {}
+    raws: list[tuple[str, dict[str, str]]] = []
+    for segment in segments:
+        raw = script_in_segment(segment)
+        if raw:
+            raws.append((raw, dict(assigned)))  # only assignments made before this command
+        assignment = plain_assignment(segment)
+        if assignment:
+            assigned[assignment[0]] = assignment[1]
+    raws += [(redirect, dict(assigned)) for redirect in redirects]
     found: list[str] = []
-    for raw in raws:
-        for path in resolve_raw_path(raw, cwd) if raw else []:
+    for raw, known in raws:
+        for path in resolve_raw_path(raw, cwd, known):
             if path not in found:
                 found.append(path)
     return found[:MAX_SCRIPT_FILES]

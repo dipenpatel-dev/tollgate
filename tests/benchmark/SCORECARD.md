@@ -1,9 +1,9 @@
 # PHI benchmark scorecard
 
-Run on commit `09338bc`, Python 3.12.7.
+Run on commit `5bd5974`, Python 3.12.7.
 
-**Net score: 83.5 / 100** (recall credit 83.5 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
-Stopped before Claude saw it (records that should be blocked): **18/31**.
+**Net score: 88.3 / 100** (recall credit 88.3 on 45 PHI records, times one minus the false alarm rate on 16 clean records).
+Stopped before Claude saw it (records that should be blocked): **21/32**.
 False alarms on clean look alikes (blocked or asked): **0 of 16**. Noise flags: 1.
 
 Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can still approve it), flagged 0.5, passed 0. A tool result cannot be blocked because it has already arrived, so any flag earns 1.
@@ -14,7 +14,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | B Labeled identifiers, real world shape | 8 | 3 | 0 | 5 | 0 |
 | C Identifiers with no label | 8 | 1 | 2 | 3 | 2 |
 | D Other HIPAA identifiers | 6 | 3 | 0 | 3 | 0 |
-| E Sloppy agent routes | 6 | 4 | 0 | 0 | 2 |
+| E Sloppy agent routes | 7 | 7 | 0 | 0 | 0 |
 | F Look alike clean records | 14 | 0 | 0 | 1 | 13 |
 | G Clinical documents with free text notes | 10 | 1 | 3 | 4 | 2 |
 
@@ -22,20 +22,20 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 |---|---|
 | account | 100 |
 | age | 58 |
-| date | 87 |
+| date | 95 |
 | device | 100 |
 | email | 50 |
 | fax | 100 |
 | geo | 88 |
 | ip | 100 |
-| mrn | 80 |
-| name | 83 |
+| mrn | 100 |
+| name | 89 |
 | occupation | 50 |
 | other_unique | 98 |
 | phone | 86 |
 | plan_id | 94 |
 | rare_dx | 100 |
-| ssn | 88 |
+| ssn | 96 |
 | url | 100 |
 | vehicle | 100 |
 
@@ -73,10 +73,11 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | D06 | D | result | flag | flagged | support ticket with a portal URL carrying patient id and dob plus a fax number |
 | E01 | E | bash | block | blocked | shell variable assembly an agent writes to log a patient line, values held in bare assignments |
 | E02 | E | bash | block | blocked | echo of a base64 blob decoded into a context file, as agents do to avoid shell quoting |
-| E03 | E | bash | block | passed | script file with an embedded record, run through a shell variable |
+| E03 | E | bash | block | blocked | script file with an embedded record, run through a shell variable |
 | E04 | E | bash | block | blocked | long generated SQL seed heredoc where the real row is at the very end |
 | E05 | E | write | block | blocked | percent encoded patient search query pasted from an HTTP access log into a notes file |
-| E06 | E | write | block | passed | export file named after the patient, content itself is a clean header |
+| E06 | E | write | block | blocked | export file named after the patient, content itself is a clean header |
+| E07 | E | bash | block | blocked | script file with an embedded record, run on the line after a comment line |
 | F01 | F | write | pass | passed | runbook with placeholder identifiers |
 | F02 | F | write | pass | passed | ticket with aggregate failure counts |
 | F03 | F | write | pass | passed | report SQL naming patient columns |

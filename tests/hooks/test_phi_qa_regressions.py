@@ -228,8 +228,13 @@ class ScriptScanGaps(unittest.TestCase):
     def test_unresolved_variable_is_skipped_not_guessed(self) -> None:
         self.assertIsNone(self.decision("python3 $SCAN_TEST_UNSET/job.dat"))
 
-    def test_variable_set_inside_the_command_is_a_known_miss(self) -> None:
+    def test_plain_variable_set_inside_the_command_is_resolved(self) -> None:
+        # TG-14: a plain NAME=value command earlier in the same command now resolves.
         command = "D=" + self.tmp + "; python3 $D/job.dat"
+        self.assertEqual(self.decision(command), "deny")
+
+    def test_variable_set_after_its_use_is_a_known_miss(self) -> None:
+        command = "python3 $D/job.dat; D=" + self.tmp
         self.assertIsNone(self.decision(command))
 
 

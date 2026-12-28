@@ -75,6 +75,10 @@ def _e03() -> str:
     return "S=load.py; python3 $S"
 
 
+def _e07() -> str:
+    return "# load the member row for the report\npython3 load.py"
+
+
 def _e04() -> str:
     p = person(54)
     r = random.Random(4004)
@@ -351,6 +355,9 @@ CASES: list[Case] = [
     Case("E03", "E", "direct", "bash", "block", ["name", "mrn", "ssn", "date"],
          "script file with an embedded record, run through a shell variable",
          _e03, files=_e03_files, note="The command text is clean; the script file on disk holds the record."),
+    Case("E07", "E", "direct", "bash", "block", ["name", "mrn", "ssn", "date"],
+         "script file with an embedded record, run on the line after a comment line",
+         _e07, files=_e03_files, note="The command text is clean; a leading comment line used to hide the script word."),
     Case("E04", "E", "direct", "bash", "block", ["name", "mrn", "ssn", "date"],
          "long generated SQL seed heredoc where the real row is at the very end",
          _e04, note="The record sits after more than 32768 characters of filler."),

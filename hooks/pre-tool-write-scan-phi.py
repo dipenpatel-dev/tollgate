@@ -3,6 +3,8 @@
 Trigger: PreToolUse - Write|Edit|NotebookEdit
 Scope: text content being written to disk by Write, Edit, and NotebookEdit tools
 Action: scan content for PHI with scan_levels (MRN, SSN, DOB, address, phone, names, context clues)
+TG-14: the target path (file_path, or notebook_path for NotebookEdit) is scanned too, as written and
+with / \\ _ and . turned into spaces. Findings from it are reported under "file path".
 deny level: prints JSON with hookEventName + permissionDecision:deny + permissionDecisionReason, exit 0
 ask level: same shape with permissionDecision:ask, so Claude Code prompts the user
 warn level: the write goes through the normal permission flow; prints a systemMessage and
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 HOOK_EVENT = "PreToolUse"
@@ -48,6 +51,18 @@ def extract_content(payload: dict) -> list[str]:
     return [t for t in texts if isinstance(t, str) and t]
 
 
+PATH_SEPARATORS = re.compile(r"[/\\_.]")
+
+
+def extract_path(payload: dict) -> list[str]:
+    """The target path as written, then with separators turned into spaces. Empty when none."""
+    inp = payload.get("tool_input") or {}
+    path = inp.get("notebook_path") if payload.get("tool_name") == "NotebookEdit" else inp.get("file_path")
+    if not isinstance(path, str) or not path:
+        return []
+    return [path, PATH_SEPARATORS.sub(" ", path)]
+
+
 def main() -> None:
     try:
         payload = json.loads(sys.stdin.read())
@@ -55,10 +70,16 @@ def main() -> None:
         deny("PHI scan could not read the tool payload. Write blocked as a precaution.")
 
     texts = extract_content(payload)
-    if not texts:
+    paths = extract_path(payload)
+    if not texts and not paths:
         sys.exit(0)
 
-    output = pre_tool_decision([("write content", scan_levels(texts))])
+    sources = []
+    if texts:
+        sources.append(("write content", scan_levels(texts)))
+    if paths:
+        sources.append(("file path", scan_levels(paths)))
+    output = pre_tool_decision(sources)
     if output:
         print(json.dumps(output))
     sys.exit(0)
