@@ -4,6 +4,12 @@ Date:
 Scope: shared PHI detection and tool payload text extraction for all Tollgate hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-12: eight identifier rules. Insurance id and policy number join the column names (deny).
+    NAME_STREET, MBI, IP_USER and CARD ask; NAME_ROWS, EMAIL and a quoted ten digit phone
+    (PHONE_UNLABELED) warn.
+  - TG-12 review fixes: a card number written as one run needs a card word on its line. The IP
+    rule needs a user, patient or member id joined by _ - = : or #, drops the system uid word,
+    and skips version strings and subnets.
   - TG-13: scan_levels also scans decoded copies, one layer deep (percent escapes, base64
     tokens of 24 or more characters). Findings keep the label and level they have in the clear.
   - TG-10: three false alarms removed. An MRN value of one repeated digit is read as a
@@ -197,6 +203,7 @@ PHI_COLUMN_TOKENS: tuple[str, ...] = (
     "patientid", "patientidentifier", "patientname", "memberid", "subscriberid",
     "firstname", "lastname", "middlename",
     "phone", "email", "streetaddress", "homeaddress", "address1", "address2",
+    "insuranceid", "policynumber",
 )
 MIN_HEADER_COLUMNS = 2
 # Two or more spaces in a row separate CLI table columns.
@@ -250,6 +257,12 @@ LABEL_LEVELS: dict[str, Level] = {
     "CONTEXT": Level.ASK,
     "CONTEXT_CLUE": Level.WARN,
     "ONLY_CASE": Level.ASK,
+    "NAME_STREET": Level.ASK,
+    "NAME_ROWS": Level.WARN,
+    "MBI": Level.ASK,
+    "EMAIL": Level.WARN,
+    "IP_USER": Level.ASK,
+    "CARD": Level.ASK,
 }
 DEFAULT_LEVEL = Level.DENY
 
@@ -447,6 +460,66 @@ CLINICAL_RULE = re.compile(_CLINICAL, re.IGNORECASE)
 _NAME_DIGITS = (r'(?P<value>' + _NAME_WORD + r'\s' + _repeat(1, SPACE_RUN_MAX) + _NAME_WORD + r')'
                 r',?\s' + _repeat(1, SPACE_RUN_MAX) + r'\d' + _exact(BARE_ID_DIGITS) + r'(?![\d\-])')
 NAME_DIGITS_RULE = re.compile(_NAME_DIGITS)
+
+# TG-12 identifier rules. Each one is read by scan_other_identifiers.
+NAME_STREET_OFFICE_TAIL = 40
+ORG_WORDS = frozenset({
+    "inc", "llc", "ltd", "corp", "corporation", "company", "co", "systems", "health", "hospital",
+    "clinic", "center", "centre", "office", "offices", "headquarters", "hq", "university", "bank",
+    "group", "labs", "partners",
+})
+# Case sensitive on purpose: the street suffix must be capitalized.
+NAME_STREET_RULE = re.compile(r'(?P<value>' + _NAME_VALUE + r'),?[ \t]' + _repeat(1, SPACE_RUN_MAX)
+                              + r'(?P<street>' + _STREET_PART + r')')
+_ROW_SEP = r'["\']?[,\t]\s' + _repeat(0, SPACE_SHORT_MAX) + r'["\']?'
+NAME_DATE_ROW_RULE = re.compile(
+    r'^[ \t]' + _repeat(0, SPACE_RUN_MAX) + r'["\']?(?P<last>' + _NAME_WORD + r')' + _ROW_SEP
+    + r'(?P<first>' + _NAME_WORD + r')' + _ROW_SEP + _DATE + r'(?!\d)', re.MULTILINE)
+PHONE_QUOTED_RULE = re.compile(
+    r'(?<=["\'])(?:\+?1)?[2-9]\d' + _exact(PHONE_AREA_TAIL_DIGITS) + r'[2-9]\d'
+    + _exact(PHONE_EXCHANGE_DIGITS - 1) + r'\d' + _exact(PHONE_LINE_DIGITS) + r'(?=["\'])')
+# Medicare beneficiary identifier letters: A to Z without S, L, O, I, B, Z.
+MBI_LETTERS = "AC-HJKMNP-RT-Y"
+_MBI_L = "[" + MBI_LETTERS + "]"
+_MBI_LN = "[" + MBI_LETTERS + "0-9]"
+MBI_RULE = re.compile(
+    r'(?<![A-Za-z0-9_\-])[1-9]' + _MBI_L + _MBI_LN + r'\d(?P<mbi_dash>-?)' + _MBI_L + _MBI_LN + r'\d(?P=mbi_dash)'
+    + _MBI_L + _exact(2) + r'\d' + _exact(2) + r'(?![A-Za-z0-9_\-])')
+EMAIL_LOCAL_MAX = 64
+EMAIL_LABEL_MAX = 63
+EMAIL_LABELS_MAX = 8
+EMAIL_TLD_MIN = 2
+EMAIL_TLD_MAX = 24
+EMAIL_RULE = re.compile(
+    r'(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]' + _repeat(1, EMAIL_LOCAL_MAX) + r'@(?:[A-Za-z0-9\-]'
+    + _repeat(1, EMAIL_LABEL_MAX) + r'\.)' + _repeat(1, EMAIL_LABELS_MAX) + r'[A-Za-z]'
+    + _repeat(EMAIL_TLD_MIN, EMAIL_TLD_MAX) + r'(?![A-Za-z0-9\-])')
+_OCTET = r'(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)'
+# A letter before the first octet (v2.3.4.5) is a version, and a slash after the last (10.0.0.0/8)
+# is a subnet; neither is a host address.
+IPV4_RULE = re.compile(r'(?<![A-Za-z\d.])' + _OCTET + r'(?:\.' + _OCTET + r')' + _exact(3) + r'(?!\d|\.\d|/\d)')
+USER_ID_DIGITS_MIN = 3
+USER_ID_DIGITS_MAX = 20
+# The id must be joined to its word by _ - = : or #. A bare space (member 10000) and the system
+# uid word (uid=1000 in sshd, firewall and socket output) do not count.
+USER_ID_RULE = re.compile(
+    r'(?i:(?<![A-Za-z])(?:user|patient|member)(?:[\s_\-]?id)?)["\']?\s' + _repeat(0, SPACE_RUN_MAX)
+    + r'[_\-=:#]\s' + _repeat(0, SPACE_RUN_MAX) + r'["\']?\d'
+    + _repeat(USER_ID_DIGITS_MIN, USER_ID_DIGITS_MAX) + r'(?!\d)')
+CARD_DIGITS_MIN = 13
+CARD_DIGITS_MAX = 19
+CARD_MC2_LOW = 2221
+CARD_MC2_HIGH = 2720
+CARD_FIRST_DIGITS = "3456"
+CARD_RULE = re.compile(
+    r'(?<![A-Za-z0-9_\-.])(?:\d' + _exact(4) + r'(?P<card_sep>[ \-])\d' + _exact(4)
+    + r'(?P=card_sep)\d' + _exact(4) + r'(?P=card_sep)\d' + _repeat(1, 7)
+    + r'|\d' + _exact(4) + r'[ \-]\d' + _exact(6) + r'[ \-]\d' + _repeat(4, 5)
+    + r'|\d' + _repeat(CARD_DIGITS_MIN, CARD_DIGITS_MAX) + r')(?![A-Za-z0-9_\-]|\.\d)')
+# A run of digits with no separator counts only with one of these words on its line, so barcodes,
+# IMEIs, long phone numbers and ids that pass the Luhn check by chance stay quiet.
+CARD_WORD_RULE = re.compile(r'(?<![A-Za-z])(?:cards?|visa|mastercard|amex|credit|debit|payment|pan|ccn)'
+                            r'(?![A-Za-z])', re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -683,14 +756,131 @@ def decoded_texts(texts: list[str]) -> list[str]:
     return extra
 
 
+def _luhn_ok(digits: str) -> bool:
+    """True when the digits pass the Luhn check: double every second digit from the right."""
+    total = 0
+    for index, char in enumerate(reversed(digits)):
+        value = int(char)
+        if index % 2:
+            value *= 2
+            if value > 9:
+                value -= 9
+        total += value
+    return total % 10 == 0
+
+
+def _card_like(raw: str) -> bool:
+    """True for a card number: 13 to 19 digits, a card prefix, and a valid Luhn check digit."""
+    digits = re.sub(r"\D", "", raw)
+    if not CARD_DIGITS_MIN <= len(digits) <= CARD_DIGITS_MAX:
+        return False
+    if digits[0] not in CARD_FIRST_DIGITS and not CARD_MC2_LOW <= int(digits[:4]) <= CARD_MC2_HIGH:
+        return False
+    return _luhn_ok(digits)
+
+
+def _line_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """Start of the line holding start, and end of the line holding end."""
+    low = text.rfind("\n", 0, start) + 1
+    high = text.find("\n", end)
+    return low, (len(text) if high < 0 else high)
+
+
+def _card_found(text: str) -> bool:
+    """
+    True for a card number. A grouped number counts alone. A run with no separator counts only
+    with a card word on its line. Each line is searched for the word once.
+    """
+    word_line_end = -1
+    word_on_line = False
+    for match in CARD_RULE.finditer(text):
+        raw = match.group(0)
+        if not _card_like(raw):
+            continue
+        if not raw.isdigit():
+            return True
+        if match.start() > word_line_end:
+            low, word_line_end = _line_bounds(text, match.start(), match.end())
+            word_on_line = CARD_WORD_RULE.search(text, low, word_line_end) is not None
+        if word_on_line:
+            return True
+    return False
+
+
+def _name_street(text: str) -> bool:
+    """True for a person name then a street on one line, unless a full address or an office unit follows."""
+    for match in NAME_STREET_RULE.finditer(text):
+        value = match.group("value")
+        words = {w.lower().strip(".,") for w in re.split(r"[\s,]+", value)}
+        if not _is_name(value) or words & NAME_ASK_WORDS or words & ORG_WORDS:
+            continue
+        if "\n" in match.group(0) or ADDRESS_RULE.match(text, match.start("street")):
+            continue
+        tail_end = min(len(text), match.end() + NAME_STREET_OFFICE_TAIL)
+        newline = text.find("\n", match.end(), tail_end)
+        if OFFICE_WORD_RULE.search(text, match.end(), tail_end if newline < 0 else newline):
+            continue
+        return True
+    return False
+
+
+def _name_rows(text: str) -> bool:
+    """True when a line starts with a last name, a first name and a date."""
+    return any(_is_name(m.group("last")) and _is_name(m.group("first"))
+               for m in NAME_DATE_ROW_RULE.finditer(text))
+
+
+def _ip_user(text: str) -> bool:
+    """True when an IPv4 address shares a line with a user id. Each line is searched once."""
+    checked_until = -1
+    for match in IPV4_RULE.finditer(text):
+        if match.start() <= checked_until:
+            continue
+        low, high = _line_bounds(text, match.start(), match.end())
+        checked_until = high
+        if USER_ID_RULE.search(text, low, high):
+            return True
+    return False
+
+
+def scan_other_identifiers(texts: list[str]) -> set[str]:
+    """
+    Labels for the TG-12 identifier rules, one pass per normalized text:
+      NAME_STREET (ask): a person name then a street on one line, no full address, no office unit.
+      NAME_ROWS (warn): a line of last name, first name and date.
+      PHONE_UNLABELED (warn): a quoted ten digit phone with no separators.
+      MBI (ask): a Medicare beneficiary identifier, plain or dashed.
+      EMAIL (warn): an email address.
+      IP_USER (ask): an IPv4 address and a user, patient or member id joined by _ - = : or # on one line.
+      CARD (ask): a 13 to 19 digit number with a card prefix that passes the Luhn check, grouped
+        or, when written as one run, with a card word on its line.
+    """
+    found: set[str] = set()
+    for text in map(normalize_text, texts):
+        checks = (
+            ("NAME_STREET", _name_street(text)),
+            ("NAME_ROWS", _name_rows(text)),
+            ("PHONE_UNLABELED", PHONE_QUOTED_RULE.search(text) is not None),
+            ("MBI", MBI_RULE.search(text) is not None),
+            ("EMAIL", EMAIL_RULE.search(text) is not None),
+            ("IP_USER", _ip_user(text)),
+            ("CARD", _card_found(text)),
+        )
+        found.update(label for label, hit in checks if hit)
+    return found
+
+
 def scan_levels(texts: list[str]) -> list[Finding]:
     """
     All findings with levels, strongest first, then by label. Covers the labeled
     patterns and the structured column checks. Duplicate labels are reported once.
     Decoded copies (percent escapes, base64 tokens) are scanned as well as the originals.
+    scan_other_identifiers adds the TG-12 rules (name and street, name rows, quoted phone,
+    Medicare id, email, IP with user id, card).
     """
     texts = texts + decoded_texts(texts)
-    labels = set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts) | scan_ssn_shapes(texts) | scan_office_addresses(texts)
+    labels = (set(scan_for_phi(texts)) | _structured_labels(texts) | scan_phone_labels(texts)
+              | scan_ssn_shapes(texts) | scan_office_addresses(texts) | scan_other_identifiers(texts))
     findings = {Finding(label, _level_for(label)) for label in labels}
     findings.update(scan_context(texts))
     return sorted(findings, key=lambda f: (LEVEL_RANK[f.level], f.label))

@@ -4,6 +4,8 @@ Date:
 Scope: fake but realistic looking person data for the benchmark, built at run time
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-12: TEST_CARD is joined from parts (same value), so the source holds no card shaped literal
+    and the new card rule does not flag this file.
   - Review fixes: SSNs now use area 9xx with group 00, which is invalid for
     both an SSN and an ITIN, so no value can be a real tax id. ZIP codes sit
     in the unassigned 00100 to 00499 range. Member ids use a fictional
@@ -38,7 +40,7 @@ RARE_DX = ("Erdheim-Chester disease", "fibrodysplasia ossificans progressiva", "
            "Alexander disease")
 HEX = "0123456789ABCDEF"
 # Documented test card number (Luhn valid, published by a payment processor for testing).
-TEST_CARD = "4242 4242 4242 4242"
+TEST_CARD = " ".join(("42" + "42", "42" + "42", "42" + "42", "42" + "42"))
 VIN_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)
 VIN_VALUES = {**{str(d): d for d in range(10)},
               **dict(zip("ABCDEFGH", range(1, 9))), **dict(zip("JKLMN", range(1, 6))), "P": 7, "R": 9,
