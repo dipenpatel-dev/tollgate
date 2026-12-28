@@ -19,9 +19,9 @@ The documented promise holds for the plain labeled shape in a file write or a co
 | E05 | Percent encoded query string passed | No percent decoding; the SSN rule also rejects the equals sign | Add a decoded copy of the text; widen the SSN rule | S |
 | B05 | DICOM header dump passed | No rule for DICOM tag lines | Rule for the patient tag lines | S |
 | G01 | C-CDA document passed | Birth time sits in a markup attribute; the address is split across tags | A birth time label; scan a copy with markup tags removed | S |
-| G02 | A phone number at the end of a sentence passed | The bare phone rule rejects a trailing period | Allow a period not followed by a digit | S |
-| G06 | A dictated note in a message passed | No rule reads an HL7 PID segment | A PID segment rule (deny when PID-3 is filled) | S |
-| G04 | FHIR narrative flagged only as a weak signal | The age clue and the clinical clue sit 247 characters apart; the window is 200 | Widen the window to 300 | S |
+| G02 | A phone number at the end of a sentence passed | The bare phone rule rejected a trailing period. Closed in TG-15: a period not followed by a digit is allowed. Outcome now flagged | Allow a period not followed by a digit | S |
+| G06 | A dictated note in a message passed | No clue rule read "gentleman". Closed in TG-15: gentleman and lady are sex words. Outcome now asked, which is the ceiling for weak clues. The spaced phone and dates in words stay uncaught | Add gentleman and lady as sex words | S |
+| G04 | FHIR narrative flagged only as a weak signal | The age clue and the clinical clue sit 247 characters apart; the window was 200. Closed in TG-15: the window is 300. Outcome now asked, which is the ceiling for weak clues | Widen the window to 300 | S |
 | F01 | A placeholder of repeated zeros was blocked (false alarm) | The MRN rule cannot tell zeros from an id. The clean ground truth is right | Skip a single repeated digit | S |
 | F05 | A changelog with clinical words as feature names was asked about (false alarm) | The context rule links a heading date to the next line's event word across a newline | The date-first branch may not cross a newline | S |
 | F06 | A company office address was blocked (false alarm) | The address rule cannot tell an office from a home. Safe Harbor lists an individual's address, not a company's | Downgrade to a warning when Suite, Floor or Building sits near the number | S |
@@ -43,7 +43,7 @@ The documented promise holds for the plain labeled shape in a file write or a co
 | E06 | The write hook never reads the file path; the MRN rule also needs a separator | 9 | Scan the path; allow an MRN with no separator | S |
 | E02, G03 | Base64 text is not decoded | 6 | One layer of base64 decoding, text only. This is the standard carrier for notes in FHIR, so it is a normal route, not evasion | M |
 | E03 | A script reached through a shell variable is not read | 6 | Resolve a simple `NAME=file` in the same command only | S |
-| G07 | A title followed by one surname is not matched; the date has no year | 1, 2, 4, 5 | Allow one word after a title. Ceiling is ask | S |
+| G07 | A title followed by one surname was not matched; the date has no year | 1, 2, 4, 5 | Closed in TG-15: one word after a title is a name clue. Outcome now asked, which is the ceiling for weak clues | S |
 | C01, C08 | A name with no clue; an age over 89 with a rare occupation | 1, 5 | No cheap pattern fix. Needs a name list or entity recognition, or numeric column logic | L |
 
 TG-12 closed the A05, C02, C04, C06, C07, D01 and D02 rows. Four of them still earn partial credit and not full credit, because the rule level is lower than the block the ground truth asks for: C02 and C07 are asked (0.75 each), and C06 and D01 are flagged (0.5 each). Those levels were chosen to keep the clean look alikes quiet: a warn for a quoted phone and an email, an ask for a name and street. A05, C04 and D02 earn full credit as flag records. D03 now earns credit through the card rule at ask (source: `SCORECARD.md`, TG-12 run).
