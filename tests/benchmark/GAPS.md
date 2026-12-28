@@ -17,8 +17,8 @@ The documented promise holds for the plain labeled shape in a file write or a co
 | A02 | A labeled SSN inside a JSON or dict key passed | The SSN rule needs a comma, colon or space right after the label, so the closing quote of the key blocks the match. `ssn=value` and a quoted key fail the same way | Allow an optional quote and an equals sign after the label | S |
 | E04, E01, B06 | Bare SSN shape in an INSERT row, tuple or assignment passed | The rule needs the word SSN right before the digits. E04 is not the 32 KB limit as its case note first claimed: the whole command is scanned, and the record has no label | A bare SSN shape rule at ask level | S |
 | E05 | Percent encoded query string passed | No percent decoding; the SSN rule also rejects the equals sign | Add a decoded copy of the text; widen the SSN rule | S |
-| B05 | DICOM header dump passed | No rule for DICOM tag lines | Rule for the patient tag lines | S |
-| G01 | C-CDA document passed | Birth time sits in a markup attribute; the address is split across tags | A birth time label; scan a copy with markup tags removed | S |
+| B05 | DICOM header dump passed | No rule for DICOM tag lines | Closed in TG-11: DICOM patient tag line rule at deny (`DICOM_PATIENT`). Outcome now flagged | S |
+| G01 | C-CDA document passed | Birth time sits in a markup attribute; the address is split across tags | Closed in TG-11: C-CDA `birthTime` value at deny (`DOB`) and a markup free copy of text with a closing tag. Outcome now flagged | S |
 | G02 | A phone number at the end of a sentence passed | The bare phone rule rejected a trailing period. Closed in TG-15: a period not followed by a digit is allowed. Outcome now flagged | Allow a period not followed by a digit | S |
 | G06 | A dictated note in a message passed | No clue rule read "gentleman". Closed in TG-15: gentleman and lady are sex words. Outcome now asked, which is the ceiling for weak clues. The spaced phone and dates in words stay uncaught | Add gentleman and lady as sex words | S |
 | G04 | FHIR narrative flagged only as a weak signal | The age clue and the clinical clue sit 247 characters apart; the window was 200. Closed in TG-15: the window is 300. Outcome now asked, which is the ceiling for weak clues | Widen the window to 300 | S |
@@ -31,7 +31,7 @@ The documented promise holds for the plain labeled shape in a file write or a co
 
 | Ids | Root cause | Item | Fix | Cost |
 |---|---|---|---|---|
-| A08, B08, C05, D03, G08 | No hook scans the chat prompt. The only `UserPromptSubmit` hook injects vault notes. A08 would earn full credit from the existing rules once a prompt hook exists | 1, 10 | New prompt hook using `scan_levels`; plus an X12 rule (B08), a Luhn checked card rule (D03, closed in TG-12), an "only case" phrase rule (C05) and a `pt` name rule (G08) | M |
+| A08, B08, C05, D03, G08 | No hook scans the chat prompt. The only `UserPromptSubmit` hook injects vault notes. A08 would earn full credit from the existing rules once a prompt hook exists | 1, 10 | New prompt hook using `scan_levels`; plus an X12 rule (B08, closed in TG-11: `X12_NAME` and the `DMG` birth date, both deny; outcome now blocked), a Luhn checked card rule (D03, closed in TG-12), an "only case" phrase rule (C05) and a `pt` name rule (G08) | M |
 | A05 | `insurance_id` is not in the PHI column list | 12 | Closed in TG-12: insurance id and policy number added to the column tokens. Outcome now flagged | S |
 | C02 | A street with no city or ZIP is never a finding alone | 2 | Closed in TG-12: name plus street rule at ask (`NAME_STREET`). Outcome now asked | S |
 | C04 | Headerless last, first, date rows | 1, 4 | Closed in TG-12: row pattern at warn (`NAME_ROWS`). Outcome now flagged | S |
@@ -52,7 +52,7 @@ TG-12 closed the A05, C02, C04, C06, C07, D01 and D02 rows. Four of them still e
 
 1. Prompt hook plus its rules (M): moves 5 PHI records from zero. It is the largest single lever. See "Prompt hook" below.
 2. The small SSN and label fixes (A02, bare SSN shape, E05 decode and equals sign, MRN no separator): about nine small changes that close cases in families A, B, E and G with no false alarm seen on the clean records.
-3. HL7 PID, DICOM, C-CDA tag copy, the 300 character window, one word after a title.
+3. HL7 PID, DICOM, C-CDA tag copy (closed in TG-11), the 300 character window, one word after a title.
 4. The three false alarms (F01, F05, F06): cheap, and they decide whether an engineer keeps the hooks switched on.
 5. Base64 decode, then the larger items (names, combinations).
 

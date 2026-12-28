@@ -5,6 +5,8 @@ Scope: tests for the structured clinical format rules in the shared PHI scan: HL
        DICOM patient tags, X12 NM1 and DMG, C-CDA birthTime, and the markup free copy
 Ticket: TG-11
 ChangeLog:
+  - TG-11 QA fixes: DICOM tag test uses its own list of nine tags; added PID-3 ids with leading
+    space, # and parentheses, an empty first component, and a data-value birthTime.
   - Created. Each rule must deny its real shape and stay quiet on templates, placeholders,
     reference pages and near misses. Every quiet case is paired with a shape that must be
     caught, so no test passes on code without the rules. Every value is joined from parts
@@ -127,6 +129,9 @@ def decision(proc: subprocess.CompletedProcess) -> object:
     return out.get("decision") or spec.get("permissionDecision") or spec.get("hookEventName")
 
 
+EXPECTED_DICOM_TAGS = ("0010", "0020", "0030", "1000", "1001", "1005", "1040", "1060", "2154")
+
+
 class Hl7Pid(unittest.TestCase):
     def test_filled_pid3_is_denied(self) -> None:
         shapes = {
@@ -142,6 +147,9 @@ class Hl7Pid(unittest.TestCase):
             "subcomponent id": hl7_message(fake_phi.fake_mrn_value() + "&HOSP"),
             "letter id": hl7_message("A" + fake_phi.fake_mrn_value()),
             "segment alone": pid_segment(real_id()),
+            "leading space": hl7_message(" " + real_id()),
+            "leading hash": hl7_message("#" + real_id()),
+            "in parentheses": hl7_message("(" + real_id() + ")"),
         }
         for name, text in shapes.items():
             with self.subTest(shape=name):
@@ -154,6 +162,7 @@ class Hl7Pid(unittest.TestCase):
             "quoted empty": hl7_message('""'),
             "repeated zeros": hl7_message("0" * 7 + "^^^HOSP^MR"),
             "unknown": hl7_message("UNKNOWN"),
+            "empty first component": hl7_message("^^^HOSP"),
             "placeholder words": hl7_message("TEST^^^SAMPLE"),
             "PID in prose": f"The {PID} segment holds the patient id in {PID}-3, see {PID}|1||id.",
             "mid line": "see " + pid_segment(real_id()),
@@ -178,7 +187,7 @@ class Hl7Pid(unittest.TestCase):
 class DicomTags(unittest.TestCase):
     def test_each_patient_tag_is_denied(self) -> None:
         value = f"{fake_phi.FAKE_LAST_NAME}^{fake_phi.FAKE_FIRST_NAME}"
-        for tag in phi_patterns.DICOM_PATIENT_TAGS:
+        for tag in EXPECTED_DICOM_TAGS:
             with self.subTest(tag=tag):
                 self.assertEqual(levels(dicom_line(tag, value)).get("DICOM_PATIENT"), DENY)
 
@@ -284,6 +293,7 @@ class MarkupCopy(unittest.TestCase):
             "effective time": f'<effectiveTime value="{compact_dob()}"/>',
             "short value": f'<{BIRTH_TIME} value="{fake_phi.FAKE_BIRTH_YEAR}"/>',
             "repeated digit": f'<{BIRTH_TIME} value="' + "0" * 8 + '"/>',
+            "data attribute": f'<{BIRTH_TIME} data-value="{compact_dob()}"/>',
         }
         for name, text in quiet.items():
             with self.subTest(shape=name):

@@ -4,6 +4,8 @@ Date:
 Scope: shared PHI detection and tool payload text extraction for all Tollgate hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-11 QA fixes: PID-3 ids may start with spaces or punctuation (first component is found after
+    them), and a birthTime attribute named data-value no longer counts as value.
   - TG-11: rules for structured clinical formats, seen only through scan_levels: an HL7 v2 PID
     segment with a filled PID-3 (HL7_PID), a DICOM dump line for a patient tag with a bracketed
     value (DICOM_PATIENT), an X12 NM1 subscriber or patient person name (X12_NAME) and DMG birth
@@ -901,8 +903,9 @@ _SEG_START = r"(?:(?<![^\r\n])|(?<=\\r)|(?<=\\n))"
 HL7_PID_RULE = re.compile(
     _SEG_START + r"[ \t]" + _repeat(0, SPACE_RUN_MAX) + r"PID\|[^|\r\n]" + _repeat(0, HL7_FIELD_MAX)
     + r"\|[^|\r\n]" + _repeat(0, HL7_FIELD_MAX) + r"\|(?P<value>[^|\r\n]" + _repeat(1, HL7_ID_FIELD_MAX) + r")")
-# The first component of one PID-3 repeat: components split on ^ and subcomponents on &.
-HL7_ID_COMPONENT_RULE = re.compile(r"[A-Za-z0-9][^^&]*")
+# The first component of one PID-3 repeat: components split on ^ and subcomponents on &. Leading
+# characters that are not a letter, digit or separator are skipped; an empty first component fails.
+HL7_ID_COMPONENT_RULE = re.compile(r"[^A-Za-z0-9^&]*(?P<id>[A-Za-z0-9][^^&]*)")
 # Patient tags in group 0010 that DICOM PS3.15 Table E.1-1 lists for removal or replacement:
 # 0010 name, 0020 ID, 0030 birth date, 1000 other IDs, 1001 other names, 1005 birth name,
 # 1040 address, 1060 mother's birth name, 2154 telephone numbers.
@@ -915,7 +918,7 @@ X12_NAME_RULE = re.compile(
 X12_BIRTH_RULE = re.compile(r"(?<![A-Za-z0-9])DMG\*D8\*(?P<value>\d" + _exact(BIRTH_DATE_DIGITS) + r")(?!\d)")
 BIRTH_TIME_RULE = re.compile(
     r"<(?:[A-Za-z][A-Za-z0-9._\-]" + _repeat(0, WORD_MAX) + r":)?birthTime\b[^<>]" + _repeat(0, TAG_ATTR_MAX)
-    + r"?\bvalue\s" + _repeat(0, SPACE_OPT_MAX) + r"=\s" + _repeat(0, SPACE_OPT_MAX)
+    + r"?(?<![\w-])value\s" + _repeat(0, SPACE_OPT_MAX) + r"=\s" + _repeat(0, SPACE_OPT_MAX)
     + r"[\"'](?P<value>\d" + _exact(BIRTH_DATE_DIGITS) + r")")
 MARKUP_TAG_RULE = re.compile(r"<[A-Za-z/!?][^<>]" + _repeat(0, TAG_CHARS_MAX) + r">")
 CLOSING_TAG_RULE = re.compile(
@@ -950,7 +953,7 @@ def _format_value_counts(label: str, value: str) -> bool:
         return not _format_placeholder(value)
     for repeat in value.split("~"):
         component = HL7_ID_COMPONENT_RULE.match(repeat)
-        if component and not _format_placeholder(component.group(0)):
+        if component and not _format_placeholder(component.group("id")):
             return True
     return False
 
