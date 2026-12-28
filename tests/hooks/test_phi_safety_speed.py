@@ -126,6 +126,13 @@ def adversarial_inputs(size: int) -> dict[str, str]:
         "dense short base64 tokens": SHORT_TOKEN,
         "one line of ip addresses": IP_LINE_UNIT,
         "dense name and office street lines": NAME_OFFICE_UNIT,
+        **format_adversarial_inputs(),
+    }
+
+
+def format_adversarial_inputs() -> dict[str, str]:
+    """TG-11: tag and segment shapes built to make the format rules and the markup copy slow."""
+    return {
         "dense tags": DENSE_TAG_UNIT,
         "unclosed tag starts with a closing tag": "</b>" + "<a " * 100,
         "pid lines with long fields": PID_LONG_FIELDS_UNIT,
