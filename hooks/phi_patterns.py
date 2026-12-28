@@ -4,6 +4,10 @@ Date:
 Scope: shared PHI detection and tool payload text extraction for all Tollgate hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-15: free text clue tuning. The context window is 300 characters. A title
+    followed by one capitalized word is a name clue. A bare phone may end a sentence
+    (a period not followed by a digit). gentleman and lady are sex words. No level
+    or label changed.
   - TG-12: eight identifier rules. Insurance id and policy number join the column names (deny).
     NAME_STREET, MBI, IP_USER and CARD ask; NAME_ROWS, EMAIL and a quoted ten digit phone
     (PHONE_UNLABELED) warn.
@@ -172,7 +176,7 @@ _PHONE_LABELED = (r'(?:\+?1[-.\s]' + _repeat(1, PHONE_SEP_RUN_MAX) + r')?(?:\([2
 _PHONE_BARE = (r'(?<![\d\-.])(?:\([2-9]\d' + _exact(PHONE_AREA_TAIL_DIGITS) + r'\)\s'
                + _repeat(0, SPACE_SHORT_MAX) + r'|[2-9]\d' + _exact(PHONE_AREA_TAIL_DIGITS)
                + r'[-.])\d' + _exact(PHONE_EXCHANGE_DIGITS) + r'[-.]\d' + _exact(PHONE_LINE_DIGITS)
-               + r'(?![\d\-.])')
+               + r'(?![\d\-]|\.\d)')
 
 PHI_PATTERNS: list[tuple[str, str]] = [
     (r'(?<![A-Za-z])(?:MRN\w{0,' + str(LABEL_SUFFIX_MAX) + r'}|medical[\s_]record[\s_]?(?:number|num|no)\.?)'
@@ -349,7 +353,7 @@ def scan_office_addresses(texts: list[str]) -> set[str]:
 
 # Context rules. A clue is weak on its own. Two clues of different kinds inside one
 # window raise the level. Every repeat below has an upper limit.
-CONTEXT_WINDOW = 200
+CONTEXT_WINDOW = 300
 CHUNK_SIZE = 65536
 CHUNK_OVERLAP = 1024
 EVENT_GAP = 40
@@ -411,9 +415,9 @@ _BARE_LABEL_VALUE = (r"(?i:(?<![A-Za-z])(?:patient|member|pt))[\"']?\s" + _repea
                      + r":\s" + _repeat(0, VALUE_SPACE_MAX) + r"[\"']?"
                      + r"(?P<value>" + _NAME_VALUE + r")")
 _TITLE_NAME = (r"(?i:(?<![A-Za-z])(?:Mr|Mrs|Ms|Mx)\b)\.?\s" + _repeat(1, SPACE_RUN_MAX)
-               + r"(?P<value>" + _NAME_WORD + r"\s" + _repeat(1, SPACE_RUN_MAX) + _NAME_WORD + r")")
+               + r"(?P<value>" + _NAME_WORD + r"(?:\s" + _repeat(1, SPACE_RUN_MAX) + _NAME_WORD + r")?)")
 _AGE_NUM = r"(?<![\d.])\d" + _repeat(1, AGE_DIGITS_MAX) + r"(?![\d.])"
-_SEX_WORD = r"(?:male|female|man|woman|boy|girl)\b"
+_SEX_WORD = r"(?:male|female|man|woman|boy|girl|gentleman|lady)\b"
 _AGE_SEX = (r"(?:" + _AGE_NUM + r"[\s\-]" + _repeat(1, SPACE_RUN_MAX) + r"(?:years?|yrs?)[\s\-]"
             + _repeat(1, SPACE_RUN_MAX) + r"old[\s,\-]" + _repeat(1, SPACE_RUN_MAX) + _SEX_WORD
             + r"|" + _AGE_NUM + r"\s" + _repeat(0, SPACE_SHORT_MAX) + r"yo\s" + _repeat(1, SPACE_RUN_MAX)

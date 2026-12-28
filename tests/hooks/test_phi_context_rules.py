@@ -27,6 +27,7 @@ from phi_patterns import (  # noqa: E402
     CONTEXT_WINDOW,
     CLINICAL_TERMS,
     Finding,
+    LABEL_LEVELS,
     Level,
     scan_for_phi,
     scan_levels,
@@ -151,6 +152,61 @@ class WindowLogic(unittest.TestCase):
 
     def test_clinical_list_is_generic_and_about_forty(self) -> None:
         self.assertTrue(35 <= len(CLINICAL_TERMS) <= 45)
+
+
+class FreeTextClueTuning(unittest.TestCase):
+    def pair_at(self, distance: int) -> str:
+        phrase = fake_phi.fake_age_sex_phrase()
+        filler = "-" * (distance - len(phrase) - 2)
+        return phrase + " " + filler + " " + fake_phi.fake_clinical_word()
+
+    def test_pair_at_290_asks(self) -> None:
+        self.assertEqual(levels(self.pair_at(290)), CONTEXT_ASK)
+
+    def test_pair_at_310_only_warns(self) -> None:
+        self.assertEqual(levels(self.pair_at(310)), LONE_WARN)
+
+    def test_title_and_one_surname_pairs(self) -> None:
+        for title in ("M" + "r", "M" + "rs", "M" + "s", "M" + "x"):
+            for dot in ("", "."):
+                name = f"{title}{dot} {fake_phi.FAKE_LAST_NAME}"
+                text = f"{name} was {fake_phi.fake_clinical_word()}"
+                self.assertEqual(levels(text), CONTEXT_ASK, text)
+
+    def test_title_and_one_surname_alone_warns(self) -> None:
+        self.assertEqual(levels(fake_phi.fake_titled_surname()), LONE_WARN)
+
+    def test_title_then_heading_or_lowercase_is_quiet(self) -> None:
+        for text in (f"{fake_phi.FAKE_TITLE}. Summary", "M" + "rs. smith"):
+            self.assertEqual(levels(text), [], text)
+
+    def test_two_word_title_unchanged(self) -> None:
+        self.assertEqual(levels(fake_phi.fake_titled_name()), LONE_WARN)
+
+    def test_phone_ending_a_sentence_warns(self) -> None:
+        for tail in (".", ". ", ".<"):
+            text = f"call {fake_phi.fake_dashed_phone()}{tail}"
+            self.assertEqual(levels(text), [Finding("PHONE_UNLABELED", Level.WARN)], text)
+
+    def test_phone_before_decimal_digit_is_quiet(self) -> None:
+        text = f"call {fake_phi.fake_dashed_phone()}.5"
+        self.assertEqual([x for x in labels(text) if x.startswith("PHONE")], [], text)
+
+    def test_gentleman_and_lady_are_sex_words(self) -> None:
+        lady = "80 year old " + "la" + "dy"
+        for phrase in (fake_phi.fake_age_gentleman_phrase(), lady):
+            self.assertEqual(levels(phrase), LONE_WARN, phrase)
+            text = f"{phrase} {fake_phi.fake_clinical_phrase()}"
+            self.assertEqual(levels(text), CONTEXT_ASK, text)
+
+    def test_gentlemanly_and_ladybug_are_quiet(self) -> None:
+        for text in ("91 yo gentle" + "manly", "80 year old la" + "dy" + "bug"):
+            self.assertEqual(levels(text), [], text)
+
+    def test_levels_unchanged(self) -> None:
+        self.assertEqual(LABEL_LEVELS["CONTEXT"], Level.ASK)
+        self.assertEqual(LABEL_LEVELS["CONTEXT_CLUE"], Level.WARN)
+        self.assertEqual(LABEL_LEVELS["PHONE_UNLABELED"], Level.WARN)
 
 
 class NegativeGuards(unittest.TestCase):

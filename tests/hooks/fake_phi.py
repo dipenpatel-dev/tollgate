@@ -125,6 +125,14 @@ def fake_titled_name() -> str:
     return f"{FAKE_TITLE} {fake_name()}"
 
 
+def fake_titled_surname() -> str:
+    return f"{FAKE_TITLE} {FAKE_LAST_NAME}"
+
+
+def fake_age_gentleman_phrase() -> str:
+    return " ".join(("9" + "1", "yo", "gentle" + "man"))
+
+
 def fake_clinical_phrase() -> str:
     return "pre" + "sented with" + " a " + "fake" + " complaint"
 
