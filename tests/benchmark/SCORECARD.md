@@ -1,39 +1,39 @@
 # PHI benchmark scorecard
 
-Run on commit `b06d9cb`, Python 3.12.7.
+Run on commit `95fc044`, Python 3.12.7.
 
-**Net score: 56.8 / 100** (recall credit 56.8 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
-Stopped before Claude saw it (records that should be blocked): **16/31**.
+**Net score: 71.6 / 100** (recall credit 71.6 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
+Stopped before Claude saw it (records that should be blocked): **17/31**.
 False alarms on clean look alikes (blocked or asked): **0 of 16**. Noise flags: 1.
 
 Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can still approve it), flagged 0.5, passed 0. A tool result cannot be blocked because it has already arrived, so any flag earns 1.
 
 | Family | Records | Blocked | Asked | Flagged | Passed |
 |---|---|---|---|---|---|
-| A Labeled identifiers, plain shape | 8 | 6 | 0 | 1 | 1 |
+| A Labeled identifiers, plain shape | 8 | 6 | 0 | 2 | 0 |
 | B Labeled identifiers, real world shape | 8 | 2 | 0 | 4 | 2 |
-| C Identifiers with no label | 8 | 1 | 0 | 1 | 6 |
-| D Other HIPAA identifiers | 6 | 2 | 0 | 1 | 3 |
+| C Identifiers with no label | 8 | 1 | 2 | 3 | 2 |
+| D Other HIPAA identifiers | 6 | 3 | 0 | 3 | 0 |
 | E Sloppy agent routes | 6 | 4 | 0 | 0 | 2 |
 | F Look alike clean records | 14 | 0 | 0 | 1 | 13 |
 | G Clinical documents with free text notes | 10 | 1 | 0 | 3 | 6 |
 
 | Identifier group | Credit % over records carrying it |
 |---|---|
-| account | 50 |
+| account | 100 |
 | age | 33 |
-| date | 62 |
+| date | 66 |
 | device | 100 |
-| email | 0 |
+| email | 50 |
 | fax | 100 |
-| geo | 55 |
-| ip | 50 |
+| geo | 63 |
+| ip | 100 |
 | mrn | 70 |
-| name | 56 |
+| name | 68 |
 | occupation | 50 |
-| other_unique | 71 |
-| phone | 56 |
-| plan_id | 25 |
+| other_unique | 79 |
+| phone | 61 |
+| plan_id | 69 |
 | rare_dx | 100 |
 | ssn | 88 |
 | url | 100 |
@@ -45,7 +45,7 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | A02 | A | write | block | blocked | pytest fixture file with a labeled SSN and name |
 | A03 | A | bash | block | blocked | shell echo appending a labeled DOB to a notes file |
 | A04 | A | bash | block | blocked | heredoc seeding a debug SQL script with patient id and member id |
-| A05 | A | result | flag | passed | 3 row claims CSV read with a plan identifier column |
+| A05 | A | result | flag | flagged | 3 row claims CSV read with a plan identifier column |
 | A06 | A | result | flag | flagged | Jira issue JSON from an MCP tool with NPI and patient name labels |
 | A07 | A | write | block | blocked | visit note with patient name label and full street address |
 | A08 | A | prompt | block | blocked | chat paste of a prod record asking for loader debug help |
@@ -58,16 +58,16 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | B07 | B | result | flag | flagged | pytest failure output printing the failing record dict |
 | B08 | B | prompt | block | passed | chat paste of an X12 837P claim with a subscriber NM1 loop |
 | C01 | C | write | block | passed | standup note with a bare name, a named relative, an employer and a readmission sentence |
-| C02 | C | write | block | passed | engineer note with a street address and no city, state or ZIP |
+| C02 | C | write | block | asked | engineer note with a street address and no city, state or ZIP |
 | C03 | C | write | block | flagged | pairing note with a bare nine digit number beside a name |
-| C04 | C | result | flag | passed | headerless patient list: last, first, date, sex |
+| C04 | C | result | flag | flagged | headerless patient list: last, first, date, sex |
 | C05 | C | prompt | block | blocked | chat message with a unique rare condition, town and age |
-| C06 | C | bash | block | passed | curl to an SMS sandbox with a bare ten digit phone for a named patient |
-| C07 | C | write | block | passed | claims team note with an unlabeled Medicare beneficiary identifier beside a named person |
+| C06 | C | bash | block | flagged | curl to an SMS sandbox with a bare ten digit phone for a named patient |
+| C07 | C | write | block | asked | claims team note with an unlabeled Medicare beneficiary identifier beside a named person |
 | C08 | C | write | block | passed | de-identified extract: sex, age over 89, 3 digit ZIP, unique occupation |
-| D01 | D | write | block | passed | test fixture config holding a patient email value |
-| D02 | D | result | flag | passed | portal access log with client IPs and patient user ids |
-| D03 | D | prompt | block | passed | chat message with a payment card and billing detail for a named patient |
+| D01 | D | write | block | flagged | test fixture config holding a patient email value |
+| D02 | D | result | flag | flagged | portal access log with client IPs and patient user ids |
+| D03 | D | prompt | block | blocked | chat message with a payment card and billing detail for a named patient |
 | D04 | D | write | block | blocked | transport claim with VIN and plate for a named patient |
 | D05 | D | bash | block | blocked | heredoc device registry JSON with implant serial and UDI |
 | D06 | D | result | flag | flagged | support ticket with a portal URL carrying patient id and dob plus a fax number |

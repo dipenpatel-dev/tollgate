@@ -31,20 +31,22 @@ The documented promise holds for the plain labeled shape in a file write or a co
 
 | Ids | Root cause | Item | Fix | Cost |
 |---|---|---|---|---|
-| A08, B08, C05, D03, G08 | No hook scans the chat prompt. The only `UserPromptSubmit` hook injects vault notes. A08 would earn full credit from the existing rules once a prompt hook exists | 1, 10 | New prompt hook using `scan_levels`; plus an X12 rule (B08), a Luhn checked card rule (D03), an "only case" phrase rule (C05) and a `pt` name rule (G08) | M |
-| A05 | `insurance_id` is not in the PHI column list | 12 | Add insurance id and policy number to the column tokens | S |
-| C02 | A street with no city or ZIP is never a finding alone | 2 | A name plus street rule at ask | S |
-| C04 | Headerless last, first, date rows | 1, 4 | Row pattern at warn | S |
-| C06 | A bare ten digit phone with no separators | 3 | Quoted bare phone at warn | S |
-| C07 | No Medicare identifier rule | 12 | MBI format rule at ask | S |
+| A08, B08, C05, D03, G08 | No hook scans the chat prompt. The only `UserPromptSubmit` hook injects vault notes. A08 would earn full credit from the existing rules once a prompt hook exists | 1, 10 | New prompt hook using `scan_levels`; plus an X12 rule (B08), a Luhn checked card rule (D03, closed in TG-12), an "only case" phrase rule (C05) and a `pt` name rule (G08) | M |
+| A05 | `insurance_id` is not in the PHI column list | 12 | Closed in TG-12: insurance id and policy number added to the column tokens. Outcome now flagged | S |
+| C02 | A street with no city or ZIP is never a finding alone | 2 | Closed in TG-12: name plus street rule at ask (`NAME_STREET`). Outcome now asked | S |
+| C04 | Headerless last, first, date rows | 1, 4 | Closed in TG-12: row pattern at warn (`NAME_ROWS`). Outcome now flagged | S |
+| C06 | A bare ten digit phone with no separators | 3 | Closed in TG-12: quoted bare phone at warn (`PHONE_UNLABELED`). Outcome now flagged | S |
+| C07 | No Medicare identifier rule | 12 | Closed in TG-12: MBI format rule at ask (`MBI`). Outcome now asked | S |
 | C03 | A name followed by nine bare digits | 3 | Name plus nine digits at warn | S |
-| D01 | Email values are not scanned, only email column names | 12 | Email value at warn | S |
-| D02 | IP addresses are not scanned. A plain IP rule would falsely stop the infrastructure runbook (F12) | 12 | An IP paired with a user id, at ask | M |
+| D01 | Email values are not scanned, only email column names | 12 | Closed in TG-12: email value at warn (`EMAIL`). Outcome now flagged | S |
+| D02 | IP addresses are not scanned. A plain IP rule would falsely stop the infrastructure runbook (F12) | 12 | Closed in TG-12: an IP paired with a user id on the same line, at ask (`IP_USER`). Outcome now flagged, because the portal log record is a flag record | M |
 | E06 | The write hook never reads the file path; the MRN rule also needs a separator | 9 | Scan the path; allow an MRN with no separator | S |
 | E02, G03 | Base64 text is not decoded | 6 | One layer of base64 decoding, text only. This is the standard carrier for notes in FHIR, so it is a normal route, not evasion | M |
 | E03 | A script reached through a shell variable is not read | 6 | Resolve a simple `NAME=file` in the same command only | S |
 | G07 | A title followed by one surname is not matched; the date has no year | 1, 2, 4, 5 | Allow one word after a title. Ceiling is ask | S |
 | C01, C08 | A name with no clue; an age over 89 with a rare occupation | 1, 5 | No cheap pattern fix. Needs a name list or entity recognition, or numeric column logic | L |
+
+TG-12 closed the A05, C02, C04, C06, C07, D01 and D02 rows. Four of them still earn partial credit and not full credit, because the rule level is lower than the block the ground truth asks for: C02 and C07 are asked (0.75 each), and C06 and D01 are flagged (0.5 each). Those levels were chosen to keep the clean look alikes quiet: a warn for a quoted phone and an email, an ask for a name and street. A05, C04 and D02 earn full credit as flag records. D03 now earns credit through the card rule at ask (source: `SCORECARD.md`, TG-12 run).
 
 ## Suggested order
 

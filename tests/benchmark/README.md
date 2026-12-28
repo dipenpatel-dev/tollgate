@@ -81,7 +81,7 @@ This is the proposed bar, not a standard:
 
 1. The MCP result payload shape comes from one live Claude Code capture (TG-18); other MCP servers may add fields the hooks do not read.
 2. Only the PHI hooks run; other hooks on the same matcher are not part of the score.
-3. Of the 5 PHI records on the prompt surface, 3 now earn credit through the prompt hook (`hooks/pre-submit-scan-phi.py`, TG-8): A08, C05 and G08. The other 2 wait for new rules: B08 for the claim format rule (TG-11) and D03 for the payment card rule (TG-12).
+3. Of the 5 PHI records on the prompt surface, 4 now earn credit through the prompt hook (`hooks/pre-submit-scan-phi.py`): A08, C05 and G08 since TG-8, and D03 through the card rule since TG-12. B08 still waits for the claim format rule (TG-11).
 4. Family G was reviewed once, after the first 50 records; see `REVIEW.md`.
 5. Identifier group percentages average over records that carry several identifiers, so read them as a guide.
 
