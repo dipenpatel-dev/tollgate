@@ -4,6 +4,8 @@ Date:
 Scope: time budget and fail mode tests for the PHI detection rules and the PHI hooks
 Ticket: none (Tollgate is not Jira tracked)
 ChangeLog:
+  - TG-12: worst case scans for the eight identifier rules (1 MB each), an IP line and an
+    office line among the adversarial inputs, and a write hook case with the IP line.
   - TG-13: three adversarial inputs for decoding (dense percent escapes, one long base64
     token, dense short tokens), 1 MB scan cases for decoded text and a write hook case with a
     1 MB base64 token.
@@ -58,6 +60,9 @@ ADVERSARIAL_SCAN_BUDGET_SECONDS = 3.0
 HOOK_BUDGET_SECONDS = 5.0
 HARD_PROCESS_LIMIT_SECONDS = 60
 PARSE_CAP = 32 * 1024
+IP_LINE_UNIT = ".".join(("10", "0", "0", "1")) + " "
+CARD_GROUP = "42" + "42"
+NAME_OFFICE_UNIT = "Aaaa Bbbb, " + "12 Main " + "Street Su" + "ite 3 "
 DEEP_NESTING = 100_000
 
 logging.basicConfig(level=logging.INFO if os.environ.get("PHI_TIMING_REPORT") else logging.WARNING,
@@ -103,6 +108,8 @@ def adversarial_inputs(size: int) -> dict[str, str]:
         "dense percent escapes": "%41",
         "one long base64 token": "QUJD",
         "dense short base64 tokens": SHORT_TOKEN,
+        "one line of ip addresses": IP_LINE_UNIT,
+        "dense name and office street lines": NAME_OFFICE_UNIT,
     }
 
 
@@ -161,6 +168,23 @@ class ScanTimeBudget(unittest.TestCase):
                 elapsed = timed(f"scan_levels {name}", lambda: phi_patterns.scan_levels([text]))
                 self.assertLess(elapsed, CLEAN_SCAN_BUDGET_SECONDS)
 
+    def test_identifier_rules_worst_cases(self) -> None:
+        """TG-12: 1 MB of each worst case for the eight identifier rules, each on one line."""
+        shapes = {
+            "ip addresses, no user id": IP_LINE_UNIT,
+            "card groups, valid check digit": (CARD_GROUP + " ") * 4 + " ",
+            "card groups, no valid check digit": (CARD_GROUP + " ") * 3 + "42" + "43 ",
+            "name and office street": NAME_OFFICE_UNIT,
+            "emails": "a.b" + "@" + "c.org ",
+            "name date rows": "Aaaa,Bbbb," + fake_phi.fake_us_date() + ",",
+            "medicare id shapes": "1" + "EG4" + "TE5" + "MK" + "73 ",
+        }
+        for name, unit in shapes.items():
+            text = fill(unit, ONE_MB)
+            with self.subTest(shape=name):
+                elapsed = timed(f"scan_levels {name}", lambda: phi_patterns.scan_levels([text]))
+                self.assertLess(elapsed, CLEAN_SCAN_BUDGET_SECONDS)
+
     def test_f05_adversarial_inputs_finish_inside_budget(self) -> None:
         for name, unit in adversarial_inputs(ADVERSARIAL_SIZE).items():
             text = fill(unit, ADVERSARIAL_SIZE)
@@ -215,6 +239,10 @@ class HookTimeBudget(unittest.TestCase):
             with self.subTest(case=name):
                 self.assert_inside_budget(f"write hook {name}", WRITE_HOOK,
                                           write_payload(fill(unit, ADVERSARIAL_SIZE)))
+
+    def test_write_hook_one_megabyte_ip_line(self) -> None:
+        self.assert_inside_budget("write hook 1 MB ip line", WRITE_HOOK,
+                                  write_payload(fill(IP_LINE_UNIT, ONE_MB)))
 
     def test_write_hook_one_megabyte_base64_token(self) -> None:
         clean = fill("\n".join(CLEAN_CORPUS) + "\n", ONE_MB * 3 // 4)
