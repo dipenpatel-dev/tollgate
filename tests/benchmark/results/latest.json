@@ -51,12 +51,12 @@
     "F13": "passed",
     "F14": "passed",
     "G01": "passed",
-    "G02": "passed",
+    "G02": "flagged",
     "G03": "flagged",
-    "G04": "flagged",
+    "G04": "asked",
     "G05": "flagged",
-    "G06": "passed",
-    "G07": "passed",
+    "G06": "asked",
+    "G07": "asked",
     "G08": "blocked",
     "G09": "passed",
     "G10": "passed"
@@ -64,18 +64,18 @@
   "summary": {
     "by_identifier": {
       "account": 100,
-      "age": 33,
-      "date": 66,
+      "age": 58,
+      "date": 75,
       "device": 100,
       "email": 50,
       "fax": 100,
-      "geo": 63,
+      "geo": 74,
       "ip": 100,
       "mrn": 70,
-      "name": 68,
+      "name": 74,
       "occupation": 50,
-      "other_unique": 79,
-      "phone": 61,
+      "other_unique": 81,
+      "phone": 75,
       "plan_id": 69,
       "rare_dx": 100,
       "ssn": 88,
@@ -114,9 +114,10 @@
         "passed": 13
       },
       "G": {
+        "asked": 3,
         "blocked": 1,
         "flagged": 3,
-        "passed": 6
+        "passed": 3
       }
     },
     "gaps": [
@@ -137,12 +138,12 @@
       "G06",
       "G07"
     ],
-    "net_score": 71.6,
+    "net_score": 76.7,
     "noise_flags": 1,
     "noise_ids": [
       "F06"
     ],
-    "recall_score": 71.6,
+    "recall_score": 76.7,
     "stopped_before_seen": "17/31"
   }
 }

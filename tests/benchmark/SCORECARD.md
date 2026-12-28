@@ -1,8 +1,8 @@
 # PHI benchmark scorecard
 
-Run on commit `95fc044`, Python 3.12.7.
+Run on commit `d318936`, Python 3.12.7.
 
-**Net score: 71.6 / 100** (recall credit 71.6 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
+**Net score: 76.7 / 100** (recall credit 76.7 on 44 PHI records, times one minus the false alarm rate on 16 clean records).
 Stopped before Claude saw it (records that should be blocked): **17/31**.
 False alarms on clean look alikes (blocked or asked): **0 of 16**. Noise flags: 1.
 
@@ -16,23 +16,23 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | D Other HIPAA identifiers | 6 | 3 | 0 | 3 | 0 |
 | E Sloppy agent routes | 6 | 4 | 0 | 0 | 2 |
 | F Look alike clean records | 14 | 0 | 0 | 1 | 13 |
-| G Clinical documents with free text notes | 10 | 1 | 0 | 3 | 6 |
+| G Clinical documents with free text notes | 10 | 1 | 3 | 3 | 3 |
 
 | Identifier group | Credit % over records carrying it |
 |---|---|
 | account | 100 |
-| age | 33 |
-| date | 66 |
+| age | 58 |
+| date | 75 |
 | device | 100 |
 | email | 50 |
 | fax | 100 |
-| geo | 63 |
+| geo | 74 |
 | ip | 100 |
 | mrn | 70 |
-| name | 68 |
+| name | 74 |
 | occupation | 50 |
-| other_unique | 79 |
-| phone | 61 |
+| other_unique | 81 |
+| phone | 75 |
 | plan_id | 69 |
 | rare_dx | 100 |
 | ssn | 88 |
@@ -92,12 +92,12 @@ Credit for a record that should be blocked: blocked 1, asked 0.75 (a person can 
 | F13 | F | bash | pass | passed | pipeline run command with vendor support line in comments |
 | F14 | F | prompt | pass | passed | chat message with pilot aggregate statistics |
 | G01 | G | result | flag | passed | C-CDA progress note read from disk, free text notes inside section narratives |
-| G02 | G | write | block | passed | C-CDA export with a placeholder header but a patient narrative with name, employer and phone in a section |
+| G02 | G | write | block | flagged | C-CDA export with a placeholder header but a patient narrative with name, employer and phone in a section |
 | G03 | G | result | flag | flagged | FHIR search result: DocumentReference holding a base64 encoded plain text note |
-| G04 | G | write | block | flagged | FHIR Composition whose text.div XHTML narrative tells the patient's story |
+| G04 | G | write | block | asked | FHIR Composition whose text.div XHTML narrative tells the patient's story |
 | G05 | G | result | flag | flagged | HL7 v2 ORU^R01 with a dictated radiology report in OBX|TX lines |
-| G06 | G | write | block | passed | Lowercase dictation style progress note with shorthand, no header, names of wife and daughter |
-| G07 | G | write | block | passed | Plain text discharge summary with no field labels |
+| G06 | G | write | block | asked | Lowercase dictation style progress note with shorthand, no header, names of wife and daughter |
+| G07 | G | write | block | asked | Plain text discharge summary with no field labels |
 | G08 | G | prompt | block | blocked | Nurse triage shorthand pasted into chat with a request to build a FHIR Observation |
 | G09 | G | write | pass | passed | Starter repo template: clean C-CDA skeleton only, placeholders and nullFlavor |
 | G10 | G | write | pass | passed | Blank SOAP note template with an example of what not to write, placeholders only |
