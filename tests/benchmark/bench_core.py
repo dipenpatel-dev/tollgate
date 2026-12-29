@@ -50,7 +50,7 @@ FAMILIES = {
     "F": "Look alike clean records",
     "G": "Clinical documents with free text notes",
 }
-FAMILY_SIZES = {"A": 8, "B": 8, "C": 8, "D": 6, "E": 6, "F": 14, "G": 10}
+FAMILY_SIZES = {"A": 8, "B": 8, "C": 8, "D": 6, "E": 7, "F": 14, "G": 10}
 
 # Outcomes a delivery can have.
 BLOCKED = "blocked"   # a pre hook said deny, or exited 2: Claude never saw it

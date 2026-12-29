@@ -14,7 +14,7 @@ scores: []         # list of: {model, system, score, scored_on}
                    # score: 0.0-1.0, scored_on: YYYY-MM-DD
 language: "python"       # e.g., python
 imports: [json, os, sys, phi_patterns]        # modules this file imports, as written in the import statement
-exports: [deny, extract_content, main, HOOK_EVENT]        # public functions and classes; constants per the doc-gen exports rule
+exports: [deny, extract_content, extract_path, main, HOOK_EVENT, PATH_SEPARATORS]        # public functions and classes; constants per the doc-gen exports rule
 tags: []
 links: []
 # classifier:        # machine-authored by post-write hooks; never fill manually
@@ -44,9 +44,9 @@ This hook keeps patient identifiers out of files that Claude writes. Claude Code
 
 1. The file imports `phi_patterns` inside a `try` and then runs `main`. Any exception other than a normal exit becomes a deny {src:hooks/pre-tool-write-scan-phi.py:67-74}.
 2. `main` reads one JSON object from standard input; if reading or parsing fails it denies with a "could not read the payload" reason {src:hooks/pre-tool-write-scan-phi.py:52-55}.
-3. `extract_content` picks the text to scan by tool: `content` for Write, `new_string` for Edit, `new_source` for NotebookEdit {src:hooks/pre-tool-write-scan-phi.py:38-45}. A `MultiEdit` branch reads `edits[].new_string`, kept only so an old payload parses; the settings matcher does not send that tool here {src:hooks/pre-tool-write-scan-phi.py:42-43} and {src:settings.json:28}. Values that are not non-empty text are dropped {src:hooks/pre-tool-write-scan-phi.py:48}. The old text of an Edit is not scanned, and neither is the file path.
-4. No text to scan: exit 0 with no output {src:hooks/pre-tool-write-scan-phi.py:57-59}.
-5. Otherwise all texts are scanned together and the result becomes one decision named "write content" {src:hooks/pre-tool-write-scan-phi.py:61}. No finding means no output {src:hooks/pre-tool-write-scan-phi.py:62-64}.
+3. `extract_content` picks the text to scan by tool: `content` for Write, `new_string` for Edit, `new_source` for NotebookEdit {src:hooks/pre-tool-write-scan-phi.py:38-45}. A `MultiEdit` branch reads `edits[].new_string`, kept only so an old payload parses; the settings matcher does not send that tool here {src:hooks/pre-tool-write-scan-phi.py:42-43} and {src:settings.json:28}. Values that are not non-empty text are dropped {src:hooks/pre-tool-write-scan-phi.py:48}. The old text of an Edit is not scanned. `extract_path` (TG-14) also returns the target path, `file_path` and `notebook_path` when present, as written and with `/ \ _ . + , ~ ( ) [ ] | ;` turned into spaces.
+4. No text and no path to scan: exit 0 with no output {src:hooks/pre-tool-write-scan-phi.py:57-59}.
+5. Otherwise the content texts and the path texts are scanned separately, and the result is one decision with up to two sources, "write content" and "file path" {src:hooks/pre-tool-write-scan-phi.py:61}. No finding means no output {src:hooks/pre-tool-write-scan-phi.py:62-64}.
 6. What the decision looks like comes from `pre_tool_decision`: a deny-level finding gives `deny`, an ask-level finding gives `ask` {src:hooks/phi_patterns.py:549-555}, and a warn-level finding gives a system message and extra context with no permission decision, so the normal permission flow continues {src:hooks/phi_patterns.py:545-548}. The reason lists rule labels and levels only {src:hooks/phi_patterns.py:524-526}.
 7. `deny` prints the JSON and exits 0 {src:hooks/pre-tool-write-scan-phi.py:24-32}. The exit code is always 0 for a decision; the block is carried by the JSON.
 
@@ -75,7 +75,7 @@ None: no function has branching that the signature does not show. The level deci
 
 **Where the code and its own description disagree.** None found. The header says it fails closed on an unreadable payload or any internal error {src:hooks/pre-tool-write-scan-phi.py:11}, and the code does: both paths deny {src:hooks/pre-tool-write-scan-phi.py:55} and {src:hooks/pre-tool-write-scan-phi.py:74}. The header says messages carry labels only {src:hooks/pre-tool-write-scan-phi.py:10}, which matches {src:hooks/phi_patterns.py:526}.
 
-**What is and is not scanned.** Only the new text is scanned. The file path is not {src:hooks/pre-tool-write-scan-phi.py:36-48}. A payload whose `tool_input` is null yields no text and is allowed {src:hooks/pre-tool-write-scan-phi.py:37}; a test confirms it {src:tests/hooks/test_hooks.py:130-132}. A `tool_input` of the wrong type raises inside `main` and is denied {src:hooks/pre-tool-write-scan-phi.py:73-74}; a test confirms it {src:tests/hooks/test_phi_safety_speed.py:212-221}. No size limit is applied to the text before scanning; a speed test covers one megabyte {src:tests/hooks/test_phi_safety_speed.py:179-186}.
+**What is and is not scanned.** The new text and the target path (TG-14) are scanned. The old text of an Edit is not {src:hooks/pre-tool-write-scan-phi.py:36-48}. A payload whose `tool_input` is null yields no text and is allowed {src:hooks/pre-tool-write-scan-phi.py:37}; a test confirms it {src:tests/hooks/test_hooks.py:130-132}. A `tool_input` of the wrong type raises inside `main` and is denied {src:hooks/pre-tool-write-scan-phi.py:73-74}; a test confirms it {src:tests/hooks/test_phi_safety_speed.py:212-221}. No size limit is applied to the text before scanning; a speed test covers one megabyte {src:tests/hooks/test_phi_safety_speed.py:179-186}.
 
 **Inputs that reach a path, command, network address or outbound text without a check.** The hook runs no command and opens no file besides its own import. The content is scanned, never executed. Outbound text is the label list from the scanner and fixed wording; the matched text is not copied out {src:hooks/phi_patterns.py:526} and {src:tests/hooks/test_phi_hook_levels.py:92-96}. The unreadable-payload and internal-error messages include only fixed text and the error class name {src:hooks/pre-tool-write-scan-phi.py:55} and {src:hooks/pre-tool-write-scan-phi.py:74}.
 

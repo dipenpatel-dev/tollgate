@@ -25,6 +25,8 @@ ChangeLog:
     and skips version strings and subnets.
   - TG-13: scan_levels also scans decoded copies, one layer deep (percent escapes, base64
     tokens of 24 or more characters). Findings keep the label and level they have in the clear.
+  - TG-14: the word MRN may sit directly against its digits, with no separator and nothing
+    between (MRN plus letters or underscores before the digits still needs a separator).
   - TG-10: three false alarms removed. An MRN value of one repeated digit is read as a
     placeholder and skipped. A date before the care event word counts only on the same
     line. A full street address with Suite, Floor or Building inside it gives
@@ -188,8 +190,8 @@ _PHONE_BARE = (r'(?<![\d\-.])(?:\([2-9]\d' + _exact(PHONE_AREA_TAIL_DIGITS) + r'
                + r'(?![\d\-]|\.\d)')
 
 PHI_PATTERNS: list[tuple[str, str]] = [
-    (r'(?<![A-Za-z])(?:MRN\w{0,' + str(LABEL_SUFFIX_MAX) + r'}|medical[\s_]record[\s_]?(?:number|num|no)\.?)'
-     + _SEP + r'(?!(?P<rep>\d)(?P=rep)' + _repeat(MRN_DIGITS_MIN - 1, MRN_DIGITS_MAX - 1) + r'(?![\w\-]|\.\d))'
+    (r'(?<![A-Za-z])(?:(?:MRN\w{0,' + str(LABEL_SUFFIX_MAX) + r'}|medical[\s_]record[\s_]?(?:number|num|no)\.?)'
+     + _SEP + r'|MRN)' + r'(?!(?P<rep>\d)(?P=rep)' + _repeat(MRN_DIGITS_MIN - 1, MRN_DIGITS_MAX - 1) + r'(?![\w\-]|\.\d))'
      + r'\d' + _repeat(MRN_DIGITS_MIN, MRN_DIGITS_MAX) + r'\b', 'MRN'),
     (r'\b(?:SSN|social[\s_]security(?:[\s_]number)?)["\']?[,:=\s][^.\n\d]' + _repeat(0, SSN_GAP_MAX)
      + r'\d' + _exact(SSN_FIRST_DIGITS) + r'[-\s]\d' + _exact(SSN_MIDDLE_DIGITS)

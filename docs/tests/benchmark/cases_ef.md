@@ -27,7 +27,7 @@ links: []
 
 ## Purpose
 
-This file holds 20 of the 60 records of the PHI benchmark: family E (6 records that imitate how a coding agent handles patient data carelessly, with no intent to hide it) and family F (14 clean look alike records that the hooks must let through). It exists so the benchmark can measure both sides of the PHI hooks: what they miss when the route is sloppy, and how often they raise a false alarm on ordinary engineering text. It builds every fake value when a record is built, not when the file is read, so the file itself stays free of PHI shaped text. It defines records only. It never runs a command, writes a file or calls a hook.
+This file holds 21 of the 61 records of the PHI benchmark: family E (7 records that imitate how a coding agent handles patient data carelessly, with no intent to hide it) and family F (14 clean look alike records that the hooks must let through). It exists so the benchmark can measure both sides of the PHI hooks: what they miss when the route is sloppy, and how often they raise a false alarm on ordinary engineering text. It builds every fake value when a record is built, not when the file is read, so the file itself stays free of PHI shaped text. It defines records only. It never runs a command, writes a file or calls a hook.
 
 ## Dependencies
 

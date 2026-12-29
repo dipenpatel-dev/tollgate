@@ -16,6 +16,10 @@ ChangeLog:
     no longer blocks the command: the script layer degrades, never blocks.
   - Script scan gaps closed: value taking interpreter options, wrapper flags,
     ruby and perl, `< file` redirects, globs and environment variables.
+  - TG-14: a comment line no longer hides the script words after it (the shell word
+    splitter's comment character is off), and a plain `NAME=value` command in the
+    same command is used to resolve `$NAME` and `${NAME}` in a script word, with every value
+    the name was given.
 
 Trigger: PreToolUse - Bash
 Action: scan tool_input.command, and the content of script files it runs, with the shared
@@ -31,11 +35,14 @@ Also found: files after interpreter options that take a value (-W, -X, -o), behi
 commands with flags (sudo, env, timeout, nice, uv run), ruby and perl scripts, `< file`
 redirects, and globs (at most MAX_GLOB_MATCHES regular files under the working
 directory, each up to MAX_GLOB_FILE_BYTES). Variables set in the hook's own environment
-are expanded.
+are expanded. A variable set by a plain `NAME=value` command anywhere in the same command is
+expanded too, with every value it was given (the shell may run any of them: a subshell, `&&`, a
+later reassignment), at most MAX_VARIABLE_VALUES per word; a value holding `$`, a backtick or a
+parenthesis, or an empty value, is not used. A redirect word is expanded the same way.
 Known limits: PHI that a script builds, fetches or writes at run time is not in the command
 text or the file. Split strings, text encoded twice, gzip and hex dodge the patterns; one
-layer of percent escapes and base64 is decoded. Scripts reached through a variable set
-inside the command, cd, -m module, xargs, pipes or command substitution are
+layer of percent escapes and base64 is decoded. Scripts reached through `export`, `readonly`, `local`, `declare`, a variable that
+refers to another variable, cd, -m module, xargs, pipes or command substitution are
 not found; a path with an unresolved variable is skipped, not guessed. A glob past the
 caps is only partly read. The file can change after the scan.
 post-tool-result-scan-phi.py scans what the command prints.
@@ -68,6 +75,9 @@ INTERPRETER = re.compile(r"(?:python[0-9.]*|bash|sh|zsh|node|ruby|perl)")
 SHELL_INTERPRETER = re.compile(r"(?:bash|sh|zsh)")
 SOURCE_WORDS = frozenset({"source", "."})
 ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+PLAIN_ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=([^$`()]+)")
+MAX_VARIABLE_VALUES = 4
+VARIABLE_REF = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 # Wrapper commands, each with the flags that take a separate value word.
 WRAPPER_VALUE_FLAGS: dict[str, frozenset[str]] = {
     "sudo": frozenset({"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-R", "-T"}),
@@ -100,6 +110,7 @@ RUBY_RULE = (re.compile(r"-[A-Za-z]{0,%d}e" % FLAG_LETTERS_MAX), frozenset({
 PERL_RULE = (re.compile(r"-[A-Za-z]{0,%d}[eE]" % FLAG_LETTERS_MAX), frozenset({
     "-I", "-M", "-m", "-C", "-x"}))
 OPERATOR = re.compile(r"[();<>|&]+")
+OPERATOR_CHARS = re.compile(r"[();<>|&]+")
 INPUT_REDIRECT = "<"
 GLOB_CHARS = frozenset("*?[")
 MAX_GLOB_MATCHES = 10
@@ -107,10 +118,16 @@ MAX_GLOB_FILE_BYTES = 1024 * 1024
 UV_SCRIPT_SUFFIX = ".py"
 
 
-def _tokenize(text: str) -> list[str]:
-    """Shell style words and operators. Raises ValueError on an unbalanced quote."""
+def _tokenize(text: str, comments: bool = False) -> list[str]:
+    """Shell style words and operators. Raises ValueError on an unbalanced quote.
+
+    A `#` does not start a comment unless `comments` is set: the command is joined onto one
+    line, so a comment would hide every later line (TG-14).
+    """
     lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    if not comments:
+        lexer.commenters = ""
     return list(lexer)
 
 
@@ -130,7 +147,10 @@ def _tokens_with_line_fallback(command: str) -> list[str]:
         try:
             tokens.extend(_tokenize(line))
         except ValueError:
-            tokens.extend(line.split())
+            try:  # an apostrophe in a trailing comment: read the line with comments dropped
+                tokens.extend(_tokenize(line, comments=True))
+            except ValueError:
+                tokens.extend(OPERATOR_CHARS.sub(r" \g<0> ", line).split())
         tokens.append(";")
     return tokens
 
@@ -234,21 +254,51 @@ def script_in_segment(segment: list[str]) -> str | None:
     return head if "/" in head else None
 
 
-def resolve_raw_path(raw: str, cwd: str) -> list[str]:
+def plain_assignment(segment: list[str]) -> tuple[str, str] | None:
+    """(name, value) when the segment is one `NAME=value` word, ignoring a trailing comment,
+    with no `$`, backtick or parenthesis in the value, else None."""
+    words = list(itertools.takewhile(lambda word: not word.startswith("#"), segment))
+    match = PLAIN_ASSIGNMENT.fullmatch(words[0]) if len(words) == 1 else None
+    return (match.group(1), match.group(2)) if match else None
+
+
+def expand_assigned(raw: str, assigned: dict[str, list[str]]) -> list[str]:
     """
-    Absolute paths one command word stands for. `~` and variables set in the hook's own
+    The word with each `$NAME` and `${NAME}` that a plain assignment set replaced by each value
+    it was given anywhere in the command, at most MAX_VARIABLE_VALUES words. Other variables
+    stay as they are. The shell may run any of them (a subshell, `&&`, a later reassignment),
+    so every one is read.
+    """
+    words = [raw]
+    for match in list(VARIABLE_REF.finditer(raw)):
+        name = match.group(1) or match.group(2)
+        values = assigned.get(name)
+        if values:
+            words = [w.replace(match.group(0), value, 1) for w in words for value in values]
+            words = words[:MAX_VARIABLE_VALUES]
+    return words
+
+
+def resolve_raw_path(raw: str, cwd: str, assigned: dict[str, list[str]] | None = None) -> list[str]:
+    """
+    Absolute paths one command word stands for. `~`, variables set by a plain assignment
+    anywhere in the command, and variables set in the hook's own
     environment are expanded. A word with an unresolved variable names no file. A glob
     expands under the working directory, at most MAX_GLOB_MATCHES regular files, each no
     larger than MAX_GLOB_FILE_BYTES.
     """
-    expanded = os.path.expandvars(os.path.expanduser(raw))
-    if "$" in expanded or "`" in expanded:
-        return []
-    path = os.path.join(cwd, expanded)
-    if not GLOB_CHARS.intersection(expanded):
-        return [path]
-    matches = itertools.islice(sorted(glob.iglob(path)), MAX_GLOB_MATCHES)
-    return [m for m in matches if _is_small_regular_file(m)]
+    found: list[str] = []
+    for word in expand_assigned(raw, assigned or {}):
+        expanded = os.path.expandvars(os.path.expanduser(word))
+        if "$" in expanded or "`" in expanded:
+            continue
+        path = os.path.join(cwd, expanded)
+        if not GLOB_CHARS.intersection(expanded):
+            found.append(path)
+            continue
+        matches = itertools.islice(sorted(glob.iglob(path)), MAX_GLOB_MATCHES)
+        found.extend(m for m in matches if _is_small_regular_file(m))
+    return found
 
 
 def _is_small_regular_file(path: str) -> bool:
@@ -268,10 +318,15 @@ def script_paths(command: str, cwd: str) -> list[str]:
     if len(command) > MAX_PARSE_CHARS:
         return []
     segments, redirects = split_command(command)
+    assigned: dict[str, list[str]] = {}
+    for segment in segments:
+        assignment = plain_assignment(segment)
+        if assignment and assignment[1] not in assigned.setdefault(assignment[0], []):
+            assigned[assignment[0]].append(assignment[1])
     raws = [script_in_segment(segment) for segment in segments] + redirects
     found: list[str] = []
     for raw in raws:
-        for path in resolve_raw_path(raw, cwd) if raw else []:
+        for path in resolve_raw_path(raw, cwd, assigned) if raw else []:
             if path not in found:
                 found.append(path)
     return found[:MAX_SCRIPT_FILES]
