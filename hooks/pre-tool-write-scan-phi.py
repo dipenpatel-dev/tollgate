@@ -4,12 +4,14 @@ Trigger: PreToolUse - Write|Edit|NotebookEdit
 Scope: text content being written to disk by Write, Edit, and NotebookEdit tools
 Action: scan content for PHI with scan_levels (MRN, SSN, DOB, address, phone, names, context clues)
 TG-14: the target path (file_path, or notebook_path for NotebookEdit) is scanned too, as written and
-with / \\ _ and . turned into spaces. Findings from it are reported under "file path".
+with / \\ _ . + , ~ ( ) [ ] | and ; turned into spaces. Findings from it are reported under "file path".
 deny level: prints JSON with hookEventName + permissionDecision:deny + permissionDecisionReason, exit 0
 ask level: same shape with permissionDecision:ask, so Claude Code prompts the user
 warn level: the write goes through the normal permission flow; prints a systemMessage and
 additionalContext warning with no permissionDecision
 Messages carry rule labels only, never the matched text
+ChangeLog:
+  - TG-14: also scans the target path (file_path and notebook_path), reported as "file path".
 Fails closed: unreadable payload or any internal error denies the write (a broken PHI gate must not open)
 If filter: none - matcher already limits scope; PHI scan is fast
 """
@@ -22,6 +24,9 @@ import re
 import sys
 
 HOOK_EVENT = "PreToolUse"
+# Characters turned into spaces in the path copy, so a label and its value split by one of them
+# read as separate words. A hyphen is left alone: the shared rules already read it as a separator.
+PATH_SEPARATORS = re.compile(r"[/\\_.+,~()\[\]|;]")
 
 
 def deny(reason: str) -> None:
@@ -51,16 +56,15 @@ def extract_content(payload: dict) -> list[str]:
     return [t for t in texts if isinstance(t, str) and t]
 
 
-PATH_SEPARATORS = re.compile(r"[/\\_.]")
-
-
 def extract_path(payload: dict) -> list[str]:
     """The target path as written, then with separators turned into spaces. Empty when none."""
     inp = payload.get("tool_input") or {}
-    path = inp.get("notebook_path") if payload.get("tool_name") == "NotebookEdit" else inp.get("file_path")
-    if not isinstance(path, str) or not path:
-        return []
-    return [path, PATH_SEPARATORS.sub(" ", path)]
+    paths = [inp.get("file_path"), inp.get("notebook_path")]
+    texts: list[str] = []
+    for path in paths:
+        if isinstance(path, str) and path:
+            texts.extend([path, PATH_SEPARATORS.sub(" ", path)])
+    return texts
 
 
 def main() -> None:

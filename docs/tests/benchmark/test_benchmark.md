@@ -25,7 +25,7 @@ links: []
 
 ## Purpose
 
-These are the unit tests for the PHI benchmark itself, not for the hooks. They check that the instrument is sound: the list of 60 records is well formed {src:tests/benchmark/bench_core.py:53}, every record builds the same text each time, the invented people come from ranges that cannot belong to a real person, the scoring rules give the credit the README promises, the baseline check stops when the baseline and the case list disagree, and no file in the benchmark folder holds PHI shaped text. The file header says a low benchmark score never fails these tests {src:tests/benchmark/test_benchmark.py:9} {src:tests/benchmark/test_benchmark.py:10}.
+These are the unit tests for the PHI benchmark itself, not for the hooks. They check that the instrument is sound: the list of 61 records is well formed {src:tests/benchmark/bench_core.py:53}, every record builds the same text each time, the invented people come from ranges that cannot belong to a real person, the scoring rules give the credit the README promises, the baseline check stops when the baseline and the case list disagree, and no file in the benchmark folder holds PHI shaped text. The file header says a low benchmark score never fails these tests {src:tests/benchmark/test_benchmark.py:9} {src:tests/benchmark/test_benchmark.py:10}.
 
 ## Dependencies
 

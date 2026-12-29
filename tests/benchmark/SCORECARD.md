@@ -1,6 +1,6 @@
 # PHI benchmark scorecard
 
-Run on commit `5bd5974`, Python 3.12.7.
+Run on commit `bf9ad02`, Python 3.12.7.
 
 **Net score: 88.3 / 100** (recall credit 88.3 on 45 PHI records, times one minus the false alarm rate on 16 clean records).
 Stopped before Claude saw it (records that should be blocked): **21/32**.

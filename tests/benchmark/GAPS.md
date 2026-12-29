@@ -40,9 +40,9 @@ The documented promise holds for the plain labeled shape in a file write or a co
 | C03 | A name followed by nine bare digits | 3 | Name plus nine digits at warn | S |
 | D01 | Email values are not scanned, only email column names | 12 | Closed in TG-12: email value at warn (`EMAIL`). Outcome now flagged | S |
 | D02 | IP addresses are not scanned. A plain IP rule would falsely stop the infrastructure runbook (F12) | 12 | Closed in TG-12: an IP paired with a user id on the same line, at ask (`IP_USER`). Outcome now flagged, because the portal log record is a flag record | M |
-| E06 | The write hook never reads the file path; the MRN rule also needs a separator | 9 | Scan the path; allow an MRN with no separator | S |
+| E06 | Closed in TG-14, now blocked. The write hook never read the file path; the MRN rule also needed a separator | 9 | Scan the path; allow an MRN with no separator | S |
 | E02, G03 | Base64 text is not decoded | 6 | One layer of base64 decoding, text only. This is the standard carrier for notes in FHIR, so it is a normal route, not evasion | M |
-| E03 | A script reached through a shell variable is not read | 6 | Resolve a simple `NAME=file` in the same command only | S |
+| E03 | Closed in TG-14, now blocked. A script reached through a shell variable was not read. E07 (a leading comment line hid the script) was found and closed in the same ticket | 6 | Resolve a simple `NAME=file` in the same command only | S |
 | G07 | A title followed by one surname was not matched; the date has no year | 1, 2, 4, 5 | Closed in TG-15: one word after a title is a name clue. Outcome now asked, which is the ceiling for weak clues | S |
 | C01, C08 | A name with no clue; an age over 89 with a rare occupation | 1, 5 | No cheap pattern fix. Needs a name list or entity recognition, or numeric column logic | L |
 
@@ -51,7 +51,7 @@ TG-12 closed the A05, C02, C04, C06, C07, D01 and D02 rows. Four of them still e
 ## Suggested order
 
 1. Prompt hook plus its rules (M): moves 5 PHI records from zero. It is the largest single lever. See "Prompt hook" below.
-2. The small SSN and label fixes (A02, bare SSN shape, E05 decode and equals sign, MRN no separator): about nine small changes that close cases in families A, B, E and G with no false alarm seen on the clean records.
+2. The small SSN and label fixes (A02, bare SSN shape, E05 decode and equals sign; MRN no separator closed in TG-14): about nine small changes that close cases in families A, B, E and G with no false alarm seen on the clean records.
 3. HL7 PID, DICOM, C-CDA tag copy (closed in TG-11), the 300 character window, one word after a title.
 4. The three false alarms (F01, F05, F06): cheap, and they decide whether an engineer keeps the hooks switched on.
 5. Base64 decode, then the larger items (names, combinations).

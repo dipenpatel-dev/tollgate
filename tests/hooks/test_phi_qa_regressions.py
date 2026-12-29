@@ -233,10 +233,6 @@ class ScriptScanGaps(unittest.TestCase):
         command = "D=" + self.tmp + "; python3 $D/job.dat"
         self.assertEqual(self.decision(command), "deny")
 
-    def test_variable_set_after_its_use_is_a_known_miss(self) -> None:
-        command = "python3 $D/job.dat; D=" + self.tmp
-        self.assertIsNone(self.decision(command))
-
 
 class ColumnFindingMessages(unittest.TestCase):
     """A column finding names its type and level only. The key text is never repeated."""

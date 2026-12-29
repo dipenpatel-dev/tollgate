@@ -84,6 +84,19 @@ class MrnWithoutSeparator(unittest.TestCase):
     def test_short_digit_run_passes(self) -> None:
         self.assertNotIn("MRN", self.labels(MRN_LABEL + "1234"))
 
+    def test_letters_or_underscores_between_label_and_digits_still_pass(self) -> None:
+        lower = MRN_LABEL.lower()
+        for text in (f"{lower}_export_20240101.csv", f"{MRN_LABEL}_BATCH_{MRN_VALUE}",
+                     f"{MRN_LABEL}A{MRN_VALUE}", f"table {lower}_20240115"):
+            self.assertNotIn("MRN", self.labels(text), text)
+
+    def test_digit_run_longer_than_ten_passes(self) -> None:
+        self.assertNotIn("MRN", self.labels(MRN_LABEL + "1" * 14))
+
+    def test_known_false_alarm_label_glued_to_a_date_in_a_file_name(self) -> None:
+        # Documented in docs/hooks.md: the word MRN glued to eight digits is flagged.
+        self.assertIn("MRN", self.labels(f"report_{MRN_LABEL}20241231.csv"))
+
 
 class WritePathScan(unittest.TestCase):
     def test_path_with_identifier_is_denied_for_every_write_tool(self) -> None:
@@ -100,6 +113,16 @@ class WritePathScan(unittest.TestCase):
 
     def test_clean_path_and_content_pass(self) -> None:
         self.assertIsNone(run_hook(WRITE_HOOK, write_payload("Write", "/srv/exports/monthly_report.csv")))
+
+    def test_more_separators_between_label_and_digits(self) -> None:
+        for sep in ("+", ",", "~", "(", "[", "|", ";"):
+            path = f"/p/{MRN_LABEL}{sep}{MRN_VALUE}.txt"
+            self.assertEqual(decision(run_hook(WRITE_HOOK, write_payload("Write", path))), "deny", sep)
+
+    def test_notebook_edit_with_file_path_key_is_scanned(self) -> None:
+        payload = {"tool_name": "NotebookEdit",
+                   "tool_input": {"file_path": f"/x/{MRN_LABEL}{MRN_VALUE}.ipynb", "new_source": "x = 1"}}
+        self.assertEqual(decision(run_hook(WRITE_HOOK, payload)), "deny")
 
     def test_path_only_payload_is_scanned(self) -> None:
         payload = {"tool_name": "Write", "tool_input": {"file_path": f"/x/{MRN_LABEL}{MRN_VALUE}.csv"}}
@@ -122,11 +145,26 @@ class BashScriptLookup(unittest.TestCase):
         self.assertEqual(self.paths("S=run.py; python3 $S"), ["/w/run.py"])
         self.assertEqual(self.paths("S=run.py\npython3 ${S}"), ["/w/run.py"])
 
-    def test_last_assignment_wins(self) -> None:
-        self.assertEqual(self.paths("S=a.py; S=b.py; python3 $S"), ["/w/b.py"])
+    def test_every_assigned_value_is_read(self) -> None:
+        self.assertEqual(self.paths("S=a.py; S=b.py; python3 $S"), ["/w/a.py", "/w/b.py"])
 
-    def test_assignment_after_use_is_not_applied(self) -> None:
-        self.assertEqual(self.paths("python3 $S; S=a.py"), [])
+    def test_decoy_assignment_in_a_subshell_or_condition_does_not_hide_the_real_one(self) -> None:
+        self.assertEqual(self.paths("F=a.py; (F=clean.py); python3 $F"), ["/w/a.py", "/w/clean.py"])
+        self.assertEqual(self.paths("F=a.py; false && F=c.py; python3 $F"), ["/w/a.py", "/w/c.py"])
+
+    def test_assignment_after_use_is_read_too(self) -> None:
+        # The shell would use an empty value, but over reading is the safe direction for a scanner.
+        self.assertEqual(self.paths("python3 $S; S=a.py"), ["/w/a.py"])
+
+    def test_values_per_word_are_capped(self) -> None:
+        command = "; ".join(f"S=f{n}.py" for n in range(9)) + "; python3 $S"
+        self.assertLessEqual(len(self.paths(command)), self.hook["MAX_VARIABLE_VALUES"])
+
+    def test_redirect_word_resolves_too(self) -> None:
+        self.assertEqual(self.paths("D=in.dat; cat < $D"), ["/w/in.dat"])
+
+    def test_empty_value_is_not_used(self) -> None:
+        self.assertEqual(self.paths("S=; python3 $S"), [])
 
     def test_value_with_substitution_is_not_used(self) -> None:
         self.assertEqual(self.paths("S=$HOME_UNSET/x.py; python3 $S"), [])
@@ -140,6 +178,23 @@ class BashScriptLookup(unittest.TestCase):
 
     def test_comment_with_apostrophe_does_not_hide_script(self) -> None:
         self.assertEqual(self.paths("# don't forget\npython3 run.py"), ["/w/run.py"])
+
+    def test_assignment_with_a_trailing_comment_still_counts(self) -> None:
+        self.assertEqual(self.paths("S=run.py # c\npython3 $S"), ["/w/run.py"])
+        self.assertEqual(self.paths("S=run.py # it's\npython3 $S"), ["/w/run.py"])
+
+    def test_assignment_on_a_line_with_an_unbalanced_quote_still_counts(self) -> None:
+        self.assertEqual(self.paths("echo it's; S=run.py; python3 $S"), ["/w/run.py"])
+
+    def test_decoy_assignment_in_a_heredoc_pipe_or_quotes_does_not_hide_the_real_one(self) -> None:
+        for command in ("S=bad.py\ncat <<EOF\nS=ok.py\nEOF\npython3 $S",
+                        "S=bad.py; S=ok.py | cat; python3 $S",
+                        "S=bad.py; S=ok.py & python3 $S",
+                        'S=bad.py; "S=ok.py"; python3 $S'):
+            self.assertIn("/w/bad.py", self.paths(command), command)
+
+    def test_apostrophe_in_trailing_comment_keeps_a_quoted_script_path(self) -> None:
+        self.assertEqual(self.paths("python3 'my script.py' # don't\necho done"), ["/w/my script.py"])
 
     def test_inline_comment_after_script(self) -> None:
         self.assertEqual(self.paths("python3 run.py # then stop"), ["/w/run.py"])

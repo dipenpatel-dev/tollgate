@@ -12,6 +12,7 @@ scores: []
 covers: ["hooks/phi_patterns.py", "hooks/pre-tool-bash-scan-phi.py", "hooks/pre-tool-write-scan-phi.py", "hooks/post-tool-result-scan-phi.py"]
 tags: [phi, regression, bash-scan]
 links: []
+update_needed: 2026-12-28
 ---
 
 ## Purpose
@@ -36,7 +37,7 @@ Eight test classes, each guarding one fixed bug.
 - `HeredocWithApostrophe`: the Bash hook still denies a script file that holds a record number when the here document body is plain, has an apostrophe, or has an unbalanced double quote. {src:tests/hooks/test_phi_qa_regressions.py:120}
 - `ScriptScanGaps`: the Bash hook still reads and denies a script file named behind interpreter options that take a value, wrapper commands with flags (`timeout`, `env`, `sudo`, `nice`, `uv run`), `ruby` and `perl`, an input redirect, a glob, or an environment variable path. {src:tests/hooks/test_phi_qa_regressions.py:149}
   - No decision (quiet) for inline code that names no file, for a here document, for a glob with no match, for a glob over more than 12 files where the match sits in the last file, and for an unset variable. {src:tests/hooks/test_phi_qa_regressions.py:218}
-  - A variable set inside the same command is asserted as a known miss: the hook gives no decision. {src:tests/hooks/test_phi_qa_regressions.py:231}
+  - A plain variable set inside the same command is now resolved (TG-14): the hook denies. {src:tests/hooks/test_phi_qa_regressions.py:231}
 - `ColumnFindingMessages`: a column finding is labeled by type and level only. The label test checks that the `COLUMN_LABEL` text is present and the key is absent. The decision message, the Write hook output and the post hook output each show `COLUMN (deny)` and never repeat the key text. {src:tests/hooks/test_phi_qa_regressions.py:243-246} {src:tests/hooks/test_phi_qa_regressions.py:252} {src:tests/hooks/test_phi_qa_regressions.py:259} {src:tests/hooks/test_phi_qa_regressions.py:266}
 
 A failure in the first five classes means a detection rule stopped matching a shape it used to match, or began denying a harmless label. A failure in `HeredocWithApostrophe` or `ScriptScanGaps` means a Bash command can now hide a script file from the scan. A failure in `ColumnFindingMessages` means a hook message leaks a matched key name.
