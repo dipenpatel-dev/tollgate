@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
 from connectors import registry
+from connectors.comms.jira_connector import JiraApiError
 from connectors.secret_store import SecretStoreError
 from connectors.tracker.adapters import RunContext, adapter_names, get_adapter, load_builtin
 from connectors.tracker.routes import (
@@ -207,8 +208,6 @@ def main(
     except (RouteError, VaultTicketError) as error:
         out(f"stopped | {error}")
         return EXIT_CONFIG
-    except Exception as error:
-        if type(error).__name__ == "JiraApiError":
-            out(f"stopped | {error}")
-            return EXIT_TRACKER
-        raise
+    except JiraApiError as error:
+        out(f"stopped | {error}")
+        return EXIT_TRACKER

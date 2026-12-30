@@ -85,7 +85,7 @@ class TestLocalCreate(TrackerCase):
     def test_a_bad_work_word_is_refused_and_writes_nothing(self) -> None:
         argv = create_argv("TG")
         argv[argv.index("--priority") + 1] = "P2 x"
-        self.assertEqual(self.run_cli(argv), 1)
+        self.assertEqual(self.run_cli(argv), 2)
         self.assertTrue(self.lines[0].startswith("stopped | "))
         self.assertEqual(self.folder_names(), [])
 

@@ -20,10 +20,14 @@ import argparse
 import base64
 import json
 import pathlib
+import re
 import sys
+import time
+import http.client
+import urllib.error
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from connectors.registry import register, ensure, run_cli  # noqa: E402
+from connectors.registry import register, ensure, run_cli, RedirectRefused, HostRefused  # noqa: E402
 from connectors.comms import comms_common as cc  # noqa: E402
 
 NAME = "jira"
@@ -36,6 +40,13 @@ PAGE_SIZE = 50
 MAX_PAGES = 10
 MAX_TOTAL = 500
 TIMEOUT = 15
+ISSUE_PATH = "/rest/api/2/issue"
+WRITE_PACE_SECONDS = 0.3
+API_TIMEOUT = 30
+CLEAN_LIMIT = 60
+REFUSED_LIMIT = 300
+TRANSITION_NAMES_SHOWN = 10
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 DRY_RUN_FIXTURE = [
     {"key": "FIXTURE-1", "summary": "Dry run fixture one", "status": "In Progress",
@@ -66,9 +77,26 @@ def project_issue(raw):
             "assignee": parts["assignee"].get("displayName", "")}
 
 
+class JiraApiError(RuntimeError):
+    """A Jira call failed. The text holds the method, the path and a status, never the key or a reply body."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def _clean(text, limit=CLEAN_LIMIT):
+    """Remove control characters and cap the length of a remote name before it goes into a message."""
+    return CONTROL_CHARACTERS.sub("", str(text))[:limit]
+
+
 class JiraClient:
+    live = False
+
     def __init__(self, address, key, http):
         self.address, self.key, self.http = address.rstrip("/"), key, http
+        self.planned = []
+        self._last_call = None
 
     def _auth(self):
         if ":" in self.key:
@@ -112,6 +140,108 @@ class JiraClient:
             if not isinstance(token, str) or not token:
                 return [], cc.LogResult.FAILED, cc.LogReason.SCHEMA_INVALID
         return issues, cc.LogResult.DEGRADED, cc.LogReason.API_OK
+
+
+    # ---- write side (TG-20). Not live means: record the plan, send nothing. ----
+
+    def _pace(self):
+        if self._last_call is None:
+            return
+        wait = WRITE_PACE_SECONDS - (time.monotonic() - self._last_call)
+        if wait > 0:
+            time.sleep(wait)
+
+    def _send(self, method, path, body=None):
+        """One call. A bodyless call sends no body. Every failure becomes JiraApiError."""
+        label = "%s %s" % (method, path.split("?")[0])
+        data = json.dumps(body) if body is not None else None
+        headers = {"Authorization": self._auth(), "Content-Type": "application/json",
+                   "Accept": "application/json"}
+        self._pace()
+        try:
+            resp = self.http.request(method, self.address + path, headers=headers,
+                                     data=data, timeout=API_TIMEOUT)
+        except urllib.error.HTTPError as err:
+            raise JiraApiError("%s -> %s" % (label, err.code), err.code) from None
+        except (RedirectRefused, HostRefused) as err:
+            raise JiraApiError("%s -> refused: %s" % (label, _clean(err, REFUSED_LIMIT))) from None
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException, ValueError):
+            raise JiraApiError("%s -> no answer" % label) from None
+        finally:
+            self._last_call = time.monotonic()
+        return self._reply(label, resp)
+
+    @staticmethod
+    def _reply(label, resp):
+        status = resp.get("status", 200) if isinstance(resp, dict) else 200
+        if not isinstance(status, int) or isinstance(status, bool):
+            raise JiraApiError("%s -> unreadable reply" % label)
+        if status >= 400:
+            raise JiraApiError("%s -> %s" % (label, status), status)
+        raw = resp.get("body") if isinstance(resp, dict) else None
+        if raw in (None, "", b""):
+            return {}
+        try:
+            parsed = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+        except ValueError:
+            parsed = None
+        if not isinstance(parsed, dict):
+            raise JiraApiError("%s -> unreadable reply" % label)
+        return parsed
+
+    def get_issue(self, key):
+        """The summary, status name and description of one issue, or None on a 404."""
+        try:
+            data = self._send("GET", "%s/%s?fields=summary,status,description" % (ISSUE_PATH, key))
+        except JiraApiError as err:
+            if err.status == 404:
+                return None
+            raise
+        fields = data.get("fields")
+        if not isinstance(fields, dict):
+            raise JiraApiError("GET %s/%s -> unreadable reply" % (ISSUE_PATH, key))
+        status = fields.get("status")
+        return {"key": data.get("key", key), "summary": fields.get("summary") or "",
+                "status": status.get("name", "") if isinstance(status, dict) else "",
+                "description": fields.get("description")}
+
+    def create_issue(self, project, summary, issue_type, description, priority):
+        if not self.live:
+            self.planned.append("create issue in %s" % project)
+            return "%s-0" % project
+        fields = {"project": {"key": project}, "summary": summary,
+                  "issuetype": {"name": issue_type}, "description": description}
+        if priority:
+            fields["priority"] = {"name": priority}
+        key = self._send("POST", ISSUE_PATH, {"fields": fields}).get("key")
+        if not isinstance(key, str):
+            raise JiraApiError("POST %s -> unreadable reply" % ISSUE_PATH)
+        return key
+
+    def update_issue(self, key, fields):
+        if not self.live:
+            self.planned.append("update %s: %s" % (key, ", ".join(sorted(fields))))
+            return
+        self._send("PUT", "%s/%s" % (ISSUE_PATH, key), {"fields": fields})
+
+    def post_comment(self, key, body):
+        if not self.live:
+            self.planned.append("comment on %s: %d characters" % (key, len(body)))
+            return
+        self._send("POST", "%s/%s/comment" % (ISSUE_PATH, key), {"body": body})
+
+    def move(self, key, target):
+        if not self.live:
+            self.planned.append("move %s to %s" % (key, target))
+            return
+        found = self._send("GET", "%s/%s/transitions" % (ISSUE_PATH, key)).get("transitions")
+        found = found if isinstance(found, list) else []
+        names = [(t.get("to") or {}).get("name", "") for t in found if isinstance(t, dict)]
+        hit = [t for t, name in zip(found, names) if str(name).lower() == target.lower()]
+        if not hit:
+            raise JiraApiError("%s has no transition to %s; available: %s" % (
+                key, _clean(target), ", ".join(_clean(n) for n in names[:TRANSITION_NAMES_SHOWN])))
+        self._send("POST", "%s/%s/transitions" % (ISSUE_PATH, key), {"transition": {"id": hit[0].get("id")}})
 
 
 register(NAME, lambda address, key, http: JiraClient(address, key, http))

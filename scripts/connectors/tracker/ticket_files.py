@@ -71,7 +71,7 @@ def format_key(prefix: str, number: int, width: int) -> str:
 
 
 def highest_local_number(prefix: str, tickets_root: Path) -> int:
-    pattern = re.compile(rf"^{re.escape(prefix)}-(\d+)$", re.IGNORECASE)
+    pattern = re.compile(rf"^{re.escape(prefix)}-([0-9]+)$", re.IGNORECASE | re.ASCII)
     highest = 0
     for child in iter_ticket_folders(tickets_root):
         match = pattern.match(child.name)
@@ -90,7 +90,7 @@ def _children(tickets_root: Path) -> list[Path]:
 def new_ticket_folder(key: str, tickets_root: Path) -> Path:
     """Where a new ticket folder goes: its prefix folder, else flat beside flat tickets, else a new prefix folder."""
     prefix = key.split("-", 1)[0].upper()
-    flat = re.compile(rf"^{re.escape(prefix)}-\d+$", re.IGNORECASE)
+    flat = re.compile(rf"^{re.escape(prefix)}-[0-9]+$", re.IGNORECASE | re.ASCII)
     children = _children(tickets_root)
     for child in children:
         if child.name.isalpha() and child.name.upper() == prefix:

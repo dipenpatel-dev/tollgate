@@ -51,7 +51,11 @@ def local_create(ctx: RunContext) -> int:
     if not PREFIX_ONLY.fullmatch(prefix) or len(args.title) > TITLE_LIMIT:
         ctx.out("stopped | prefix must be letters and the title at most 255 characters")
         return EXIT_STOPPED
-    parse_state_text(_render(args, f"{prefix}-0"), f"{prefix}-0")
+    try:
+        parse_state_text(_render(args, f"{prefix}-0"), f"{prefix}-0")
+    except VaultTicketError as error:
+        ctx.out(f"stopped | {error}")
+        return EXIT_STOPPED
     number = highest_local_number(prefix, ctx.tickets_root) + 1
     key = format_key(prefix, number, ctx.route.number_width)
     try:

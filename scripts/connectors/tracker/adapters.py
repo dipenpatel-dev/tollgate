@@ -16,7 +16,11 @@ from typing import Callable, Mapping
 
 from connectors.tracker.routes import Route, RouteError
 
-BUILTIN_MODULES = ("connectors.tracker.local_adapter", "connectors.tracker.plane_adapter")
+BUILTIN_MODULES = (
+    "connectors.tracker.local_adapter",
+    "connectors.tracker.plane_adapter",
+    "connectors.tracker.jira_adapter",
+)
 
 
 @dataclass(frozen=True)
