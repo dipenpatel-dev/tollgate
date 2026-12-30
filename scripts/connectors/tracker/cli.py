@@ -34,6 +34,7 @@ from connectors.tracker.routes import (
     routes_path,
     save_routes,
 )
+from connectors.tracker.sync_ledger import LedgerError
 from connectors.tracker.ticket_files import VaultTicketError
 from core.paths import NotSetUp, get_path
 
@@ -204,6 +205,9 @@ def main(
         return stop.code if isinstance(stop.code, int) else 0
     except (NotSetUp, SecretStoreError) as error:
         sys.stderr.write(str(error) + "\n")
+        return EXIT_STOPPED
+    except LedgerError as error:
+        out(f"stopped | {error}")
         return EXIT_STOPPED
     except (RouteError, VaultTicketError) as error:
         out(f"stopped | {error}")
