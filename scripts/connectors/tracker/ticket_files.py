@@ -26,7 +26,11 @@ PLACEHOLDER_PATTERN = re.compile(r"\{([a-z_]+)\}")
 STATUS_SPLIT_PATTERN = re.compile(r"\s+[\(\-]")
 SAFE_WORD_PATTERN = re.compile(r"[A-Za-z0-9_\-]+")
 TICKET_ID_PATTERN = re.compile(r"([A-Za-z]+)-([0-9]+)")
-CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
+NONCHARACTERS = "\ufdd0-\ufdef" + "".join(chr(p * 0x10000 + 0xFFFE) + chr(p * 0x10000 + 0xFFFF) for p in range(17))
+JOINERS = "\u200c\u200d"
+ESCAPED_CHARACTERS = re.compile("[" + CONTROL_CHARACTERS.pattern[1:-1] + JOINERS + NONCHARACTERS + "]")
+ROUTE_HIDDEN = re.compile("[" + CONTROL_CHARACTERS.pattern[1:-1] + JOINERS + "]")
 PLAIN_NON_TEXT = re.compile(r"^(?:[-+]?\d+(?:\.\d+)?|true|false|null|~)$", re.IGNORECASE)
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):(?:\s+(.*))?$")
 SAFE_TEXT_LIMIT = 80
@@ -87,12 +91,20 @@ def _children(tickets_root: Path) -> list[Path]:
         return []
 
 
+def check_tickets_target(prefix: str, tickets_root: Path) -> None:
+    """Refuse a tickets folder or a prefix folder that is a symbolic link. Reads only."""
+    if tickets_root.is_symlink():
+        raise VaultTicketError("the tickets folder is a symbolic link")
+    for child in _children(tickets_root):
+        if child.name.isalpha() and child.name.upper() == prefix and child.is_symlink():
+            raise VaultTicketError(f"the {prefix} folder is a symbolic link")
+
+
 def new_ticket_folder(key: str, tickets_root: Path) -> Path:
     """Where a new ticket folder goes: its prefix folder, else flat beside flat tickets, else a new prefix folder."""
     prefix = key.split("-", 1)[0].upper()
     flat = re.compile(rf"^{re.escape(prefix)}-[0-9]+$", re.IGNORECASE | re.ASCII)
-    if tickets_root.is_symlink():
-        raise VaultTicketError("the tickets folder is a symbolic link")
+    check_tickets_target(prefix, tickets_root)
     children = _children(tickets_root)
     for child in children:
         if child.name.isalpha() and child.name.upper() == prefix:
@@ -234,7 +246,16 @@ def json_text(value: str) -> str:
         value.encode("utf-8")
     except UnicodeEncodeError:
         raise VaultTicketError("text holds characters that cannot be stored") from None
-    return CONTROL_CHARACTERS.sub(lambda match: f"\\u{ord(match.group()):04x}", json.dumps(value, ensure_ascii=False))
+    return ESCAPED_CHARACTERS.sub(_escape, json.dumps(value, ensure_ascii=False))
+
+
+def _escape(match: re.Match[str]) -> str:
+    """A JSON escape for one character; a character above U+FFFF becomes a surrogate pair."""
+    code = ord(match.group())
+    if code > 0xFFFF:
+        code -= 0x10000
+        return f"\\u{0xD800 + (code >> 10):04x}\\u{0xDC00 + (code & 0x3FF):04x}"
+    return f"\\u{code:04x}"
 
 
 def render_initial_state(

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Collection, Mapping, Sequence
 
-from connectors.tracker.ticket_files import CONTROL_CHARACTERS
+from connectors.tracker.ticket_files import ROUTE_HIDDEN
 from core.paths import get_path
 
 WORK_TYPES = ("feature", "fix", "research")
@@ -61,7 +61,7 @@ def _text_map(value: object, label: str, name: str) -> dict[str, str]:
 def _text_problem(pairs: Mapping[str, str]) -> bool:
     """True when a name or a value is empty or holds a control or direction character."""
     return any(
-        not key.strip() or not item.strip() or CONTROL_CHARACTERS.search(key) or CONTROL_CHARACTERS.search(item)
+        not key.strip() or not item.strip() or ROUTE_HIDDEN.search(key) or ROUTE_HIDDEN.search(item)
         for key, item in pairs.items()
     )
 

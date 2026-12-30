@@ -23,6 +23,7 @@ from connectors.tracker.outbound_scan import UNAVAILABLE, scan_outbound
 from connectors.tracker.sync_ledger import LedgerError, SyncLedger, ledger_path, save_ledger
 from connectors.tracker.ticket_files import (
     VaultTicketError,
+    check_tickets_target,
     new_ticket_folder,
     parse_state_text,
     render_initial_state,
@@ -52,7 +53,7 @@ def _render(args: argparse.Namespace, key: str, template: str, today: str) -> st
     )
 
 
-def _check_inputs(args: argparse.Namespace, template: str, today: str) -> str | None:
+def _check_inputs(args: argparse.Namespace, template: str, today: str, tickets_root: Path) -> str | None:
     """A reason to stop, or None. The state text must render and read back with a placeholder key."""
     if title_is_empty(args.title):
         return EMPTY_TITLE_REASON
@@ -63,6 +64,10 @@ def _check_inputs(args: argparse.Namespace, template: str, today: str) -> str | 
         parse_state_text(_render(args, check_key, template, today), check_key)
     except VaultTicketError as error:
         return str(error)
+    try:
+        check_tickets_target(args.prefix.upper(), tickets_root)
+    except VaultTicketError as error:
+        return f"{error}; nothing sent"
     return None
 
 
@@ -111,7 +116,7 @@ def run_create(ctx: RunContext, client: Any = None, template: str | None = None,
     client = client or jira_client(ctx.env)
     text = template if template is not None else TEMPLATE_PATH.read_text(encoding="utf-8")
     day = today or date.today().isoformat()
-    reason = _check_inputs(args, text, day)
+    reason = _check_inputs(args, text, day, ctx.tickets_root)
     if reason is not None:
         ctx.out(f"stopped | {reason}")
         return EXIT_STOPPED

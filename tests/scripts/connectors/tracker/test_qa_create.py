@@ -125,6 +125,36 @@ class TestFailureLines(CreateCase):
         self.assertTrue(ledger_path(self.state / "tracker", "HL-5").exists())
 
 
+class TestPreflightBeforeTheIssueIsMade(CreateCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.outside = self.base / "outside-dir"
+        self.outside.mkdir()
+
+    def test_a_tickets_folder_that_is_a_link_stops_before_any_call(self) -> None:
+        self.tickets.symlink_to(self.outside)
+        self.assertEqual(self.run_cli(create_argv("HL", "--live")), 2)
+        self.assertEqual(self.lines, ["stopped | the tickets folder is a symbolic link; nothing sent"])
+        self.assertEqual(self.site.calls, [])
+        self.assertEqual(list(self.outside.iterdir()), [])
+
+    def test_a_prefix_folder_that_is_a_link_stops_before_any_call(self) -> None:
+        self.tickets.mkdir()
+        (self.tickets / "HL").symlink_to(self.outside)
+        self.assertEqual(self.run_cli(create_argv("HL", "--live")), 2)
+        self.assertEqual(self.lines, ["stopped | the HL folder is a symbolic link; nothing sent"])
+        self.assertEqual(self.site.calls, [])
+        self.assertEqual(list(self.outside.iterdir()), [])
+
+    def test_a_vault_under_a_linked_parent_still_works(self) -> None:
+        link = self.base / "vault-link"
+        link.symlink_to(self.vault)
+        self.env["TOLLGATE_KNOWLEDGE"] = str(link)
+        self.assertEqual(self.run_cli(create_argv("HL", "--live")), 0)
+        self.assertTrue((self.tickets / "HL" / "HL-5" / "HL-5-state.md").exists())
+        self.assertEqual(len(self.site.calls), 1)
+
+
 class TestEmptyTitle(CreateCase):
     def argv_with_title(self, title: str, *extra: str) -> list[str]:
         argv = create_argv("HL", *extra)
@@ -193,6 +223,13 @@ class TestHelp(TrackerCase):
         (self.state / "config").mkdir()
         (self.state / "config" / "tracker-routes.json").write_text("not json", encoding="utf-8")
         self.assertEqual(self.help_text(["create", "--help"])[0], 0)
+
+    def test_route_options_cannot_be_abbreviated(self) -> None:
+        for argv in (["route", "add", "HL", "local", "--stat", "A=B"], ["route", "add", "HL", "local", "--issue", "fix=B"],
+                     ["route", "add", "HL", "local", "--number", "2"]):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(self.run_cli(argv), 2, argv)
+        self.assertFalse((self.state / "config" / "tracker-routes.json").exists())
 
     def test_a_missing_verb_still_stops_with_a_line(self) -> None:
         self.assertEqual(self.run_cli([]), 2)

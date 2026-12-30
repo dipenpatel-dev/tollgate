@@ -14,6 +14,7 @@ from unittest import mock
 
 import importlib
 
+from connectors.comms import jira_connector as jira
 from connectors.tracker import ticket_files
 from connectors.tracker.ticket_files import VaultTicketError, parse_state_text, render_initial_state, safe_text
 from jira_test_support import JiraSyncCase, TEMPLATE
@@ -68,6 +69,62 @@ class TestOutputCleaners(unittest.TestCase):
     def test_safe_text_strips_direction_and_line_separator_characters(self) -> None:
         for char in HIDDEN:
             self.assertEqual(safe_text(f"a{char}b"), "ab", hex(ord(char)))
+
+
+FAMILY = chr(0x1F468) + chr(0x200D) + chr(0x1F469) + chr(0x200D) + chr(0x1F467)
+PERSIAN = "می" + chr(0x200C) + "خواهم"
+NONCHARACTERS = [chr(c) for c in (0xFFFE, 0xFFFF, 0xFDD0, 0xFDEF, 0x1FFFE, 0x1FFFF, 0x10FFFE, 0x10FFFF)]
+
+
+class TestJoinersAreKept(unittest.TestCase):
+    def test_the_cleaners_keep_zero_width_joiners(self) -> None:
+        for text in (FAMILY, PERSIAN):
+            self.assertEqual(safe_text(text), text)
+            self.assertEqual(jira._clean(text), text)
+
+    def test_the_cleaners_still_strip_the_other_hidden_characters(self) -> None:
+        for code in (0x200B, 0x200E, 0x200F, 0x2028, 0x202E, 0x2066, 0x2069, 0xFEFF):
+            self.assertEqual(safe_text(f"a{chr(code)}b"), "ab", hex(code))
+            self.assertEqual(jira._clean(f"a{chr(code)}b"), "ab", hex(code))
+
+    def test_a_title_with_joiners_round_trips_through_the_state_file(self) -> None:
+        for title in (FAMILY, PERSIAN, FAMILY + " " + PERSIAN):
+            text = render(title)
+            self.assertEqual(parse_state_text(text, "HL-5-state.md").title, title)
+            self.assertNotIn(chr(0x200D), text)
+            self.assertNotIn(chr(0x200C), text)
+
+    def test_route_names_with_joiners_stay_refused(self) -> None:
+        from connectors.tracker.routes import Route, RouteError, check_route
+        for name in (FAMILY, PERSIAN):
+            with self.assertRaises(RouteError):
+                check_route(Route("HL", "local", {"A": name}, {}, 1), ["local"], "x")
+
+
+class TestNoncharacters(unittest.TestCase):
+    def test_noncharacters_are_escaped_and_read_back_exactly(self) -> None:
+        for char in NONCHARACTERS:
+            title = "a" + char + "b"
+            text = render(title, scope=title, repo=title)
+            self.assertNotIn(char, text, hex(ord(char)))
+            state = parse_state_text(text, "HL-5-state.md")
+            self.assertEqual((state.title, state.front["scope"], state.front["repo"]), (title, title, title))
+
+    def test_every_noncharacter_in_one_title_round_trips(self) -> None:
+        title = "".join(NONCHARACTERS)
+        self.assertEqual(parse_state_text(render(title), "HL-5-state.md").title, title)
+
+    def test_the_frontmatter_parses_with_a_strict_yaml_reader_when_one_is_installed(self) -> None:
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        for char in NONCHARACTERS + [chr(0x200D), chr(0x200C)]:
+            front = render("a" + char + "b").split("---\n")[1]
+            parsed = yaml.safe_load(front)
+            self.assertIsInstance(parsed["title"], str)
+            if ord(char) <= 0xFFFF:
+                self.assertEqual(parsed["title"], "a" + char + "b", hex(ord(char)))
 
 
 class OutsideCase(JiraSyncCase):

@@ -78,7 +78,7 @@ def find_prefix(verb: str, argv: list[str]) -> str | None:
 
 def _main_parser() -> argparse.ArgumentParser:
     return argparse.ArgumentParser(
-        prog="tracker", usage="tracker {create,sync,drift,route} ...",
+        prog="tracker", allow_abbrev=False, usage="tracker {create,sync,drift,route} ...",
         description="Create, sync and check tickets; route sets which tracker owns each prefix. "
                     "Run tracker VERB --help for the options of one verb.")
 
@@ -128,16 +128,16 @@ def _one_drift(
 
 
 def _route_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="tracker route")
+    parser = argparse.ArgumentParser(prog="tracker route", allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
-    actions.add_parser("list")
-    add = actions.add_parser("add")
+    actions.add_parser("list", allow_abbrev=False)
+    add = actions.add_parser("add", allow_abbrev=False)
     add.add_argument("prefix")
     add.add_argument("tracker")
     add.add_argument("--status", action="append", default=[])
     add.add_argument("--issue-type", action="append", default=[], dest="issue_type")
     add.add_argument("--number-width", type=int, default=None, dest="number_width")
-    actions.add_parser("remove").add_argument("prefix")
+    actions.add_parser("remove", allow_abbrev=False).add_argument("prefix")
     return parser
 
 
