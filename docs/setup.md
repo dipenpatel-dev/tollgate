@@ -322,7 +322,7 @@ Here is the complete picture with `dipen` as the base and `tollgate` as the stem
 ~/Developer/dipen/
 │
 ├── tollgate-dotfiles/               git tracked
-│   ├── commands/                    the 30 commands, shipped as tg-*.md
+│   ├── commands/                    the 31 commands, shipped as tg-*.md
 │   ├── hooks/                       Claude Code hooks and git hooks
 │   ├── scripts/                     path loader, search, sync, connectors, cron
 │   ├── installer/                   settings merge and manifest tools
@@ -430,7 +430,7 @@ And what Claude Code reads at runtime:
     ├── tg-close.md                  /tg-close
     ├── tg-setup.md                  /tg-setup
     ├── tg-draft.md                  /tg-draft
-    └── ...                          30 tg-*.md files in all
+    └── ...                          31 tg-*.md files in all
 ```
 
 ---

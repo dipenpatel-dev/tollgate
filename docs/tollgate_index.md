@@ -42,6 +42,7 @@ One entry per documented source file (page path under `docs/` mirrors the source
 - [commands/tg-terraform.md](commands/terraform.md) - Turns manual cloud setup into versioned infrastructure code, and applies nothing until you approve the plan .
 - [commands/tg-think-calibrate.md](commands/think-calibrate.md) - A weekly 5 to 10 minute check on how far ahead you reason, with one challenge to carry into the next week .
 - [commands/tg-ticket.md](commands/ticket.md) - Use it first on any ticket. It reads everything available, classifies the ticket and tells you which command runs next. It never runs the later steps
+- [commands/tg-tracker.md](commands/tracker.md) - Sets which tracker owns each ticket prefix: disk, Jira or Plane. It only edits the routes file and sends nothing to any tracker.
 - [commands/tg-weekly.md](commands/weekly.md) - It summarizes what moved last Monday to Friday, grouped by client, in three layers: a signal list, a plain-language version for the client, and like
 - [commands/tg-whiteboard.md](commands/whiteboard.md) - It tests a new idea and gives a verdict: BUILD, PARK or DROP. Use it before an idea enters your backlog. It is not for client tickets; those go to
 - [hooks/claim_patterns.py](hooks/claim_patterns.md) - The shared pattern module for the citation check.

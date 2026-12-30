@@ -96,3 +96,5 @@ python3 scripts/connectors/connect.py on NAME --address https://HOST --allow-hos
 
 **After updating from an earlier version:** if you use self-hosted Jira, Plane or a custom Databricks host, run the `--allow-host` step once for each. Until you do, the connector refuses the host and no key is sent.
 
+
+The tracker connector, which routes each ticket prefix to local files, Plane or Jira, is described in `docs/scripts/connectors-tracker.md`.

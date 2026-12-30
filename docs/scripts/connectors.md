@@ -1,6 +1,6 @@
 # Connector framework scripts
 
-Connectors are off until used. These scripts hold the shared parts. The connectors that sit on them are described in `docs/scripts/connectors-plane.md`, `docs/scripts/connectors-comms.md` and `docs/scripts/connectors-data.md`. To write one, read `docs/connectors.md`.
+Connectors are off until used. These scripts hold the shared parts. The connectors that sit on them are described in `docs/scripts/connectors-plane.md`, `docs/scripts/connectors-comms.md`, `docs/scripts/connectors-data.md` and `docs/scripts/connectors-tracker.md`. To write one, read `docs/connectors.md`.
 
 | File | What it does |
 |------|--------------|
