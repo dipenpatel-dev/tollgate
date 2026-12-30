@@ -29,6 +29,8 @@ from tracker_test_support import TrackerCase, create_argv
 ADDRESS = "https://api.example.invalid"
 ISSUE = ADDRESS + "/rest/api/2/issue"
 SEARCH_WORDS = ("search", "jql")
+CHECK_JIRA = "; check Jira for a new issue before running create again"
+KEPT_NEXT = "; issue HL-5 kept; next: fix the cause, then sync HL-5 --live"
 
 
 class Site:
@@ -152,20 +154,20 @@ class TestCreateLive(JiraCreateCase):
         for error in errors:
             self.site.error = error
             self.assertEqual(self.run_cli(create_argv("HL", "--live")), 3, repr(error))
-            self.assertEqual(self.lines, ["stopped | POST /rest/api/2/issue -> no answer"])
+            self.assertEqual(self.lines, ["stopped | POST /rest/api/2/issue -> no answer" + CHECK_JIRA])
             self.assertEqual(self.folder_names(), [])
 
     def test_a_reply_with_a_text_status_exits_three(self) -> None:
         self.site.error = None
         self.site.request = lambda method, url, **kw: {"status": "x", "body": "{}"}
         self.assertEqual(self.run_cli(create_argv("HL", "--live")), 3)
-        self.assertEqual(self.lines, ["stopped | POST /rest/api/2/issue -> unreadable reply"])
+        self.assertEqual(self.lines, ["stopped | POST /rest/api/2/issue -> unreadable reply" + CHECK_JIRA])
         self.assertEqual(self.folder_names(), [])
 
     def test_a_folder_that_exists_stops_and_keeps_the_issue_named(self) -> None:
         self.make_ticket_dir("HL", "HL-5")
         self.assertEqual(self.run_cli(create_argv("HL", "--live")), 2)
-        self.assertEqual(self.lines, ["stopped | folder for HL-5 exists; issue HL-5 kept"])
+        self.assertEqual(self.lines, ["stopped | folder for HL-5 exists" + KEPT_NEXT])
         self.assertEqual(load_ledger(ledger_path(self.state / "tracker", "HL-5")).description_sha, None)
         self.assertEqual(len(self.site.writes()), 1)
         self.assertEqual(list((self.tickets / "HL" / "HL-5").iterdir()), [])

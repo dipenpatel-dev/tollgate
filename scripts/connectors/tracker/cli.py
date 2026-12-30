@@ -20,6 +20,7 @@ from connectors import registry
 from connectors.comms.jira_connector import JiraApiError
 from connectors.secret_store import SecretStoreError
 from connectors.tracker.adapters import RunContext, adapter_names, get_adapter, load_builtin
+from connectors.tracker.args import build_create_parser, build_drift_parser, build_sync_parser
 from connectors.tracker.routes import (
     LOCAL_TRACKER,
     MAX_NUMBER_WIDTH,
@@ -27,6 +28,7 @@ from connectors.tracker.routes import (
     PREFIX_PATTERN,
     RouteError,
     Route,
+    check_route,
     load_routes,
     merge_route,
     parse_pairs,
@@ -49,6 +51,8 @@ STATE_PATH_KEY = "state"
 STATE_SUBFOLDER = "tracker"
 KEY_TOKEN = re.compile(r"^[A-Za-z]+-[0-9]+$")
 PLANE_TRACKER = "plane"
+HELP_FLAGS = ("-h", "--help")
+PARSERS = {"create": build_create_parser, "sync": build_sync_parser, "drift": build_drift_parser}
 SETUP_NOTE = "note | {name} needs its own setup: python3 $TOLLGATE_HOME/scripts/connectors/connect.py on {name}"
 
 
@@ -72,10 +76,19 @@ def find_prefix(verb: str, argv: list[str]) -> str | None:
     return found.upper() if found else None
 
 
+def _main_parser() -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(
+        prog="tracker", usage="tracker {create,sync,drift,route} ...",
+        description="Create, sync and check tickets; route sets which tracker owns each prefix. "
+                    "Run tracker VERB --help for the options of one verb.")
+
+
 def _run_ticket_verb(
     verb: str, argv: list[str], env: Mapping[str, str] | None, out: Callable[[str], None],
     routes_file: Path | None, roots: tuple[Path | None, Path | None],
 ) -> int:
+    if any(token in HELP_FLAGS for token in argv):
+        PARSERS[verb](f"tracker {verb}").parse_args(["--help"])
     environment = env if env is not None else os.environ
     tickets_root = roots[0] if roots[0] is not None else get_path(TICKETS_PATH_KEY, env)
     state_root = roots[1] if roots[1] is not None else get_path(STATE_PATH_KEY, env) / STATE_SUBFOLDER
@@ -141,14 +154,23 @@ def _route_add(
     issue_types = parse_pairs(args.issue_type, "--issue-type", str.lower)
     new = merge_route(routes.get(prefix), prefix, args.tracker, statuses, issue_types, args.number_width)
     get_adapter(new.tracker)
+    check_route(new, adapter_names(), path.name)
     routes[prefix] = new
-    save_routes(path, routes)
+    _write_routes(path, routes)
     out(f"route | {prefix} | {new.tracker}")
     if new.tracker != LOCAL_TRACKER and not _is_on(new.tracker, env):
         out(SETUP_NOTE.format(name=new.tracker))
     if new.tracker == PLANE_TRACKER:
         out("note | add the prefix to the Plane settings file")
     return EXIT_OK
+
+
+def _write_routes(path: Path, routes: dict[str, Route]) -> None:
+    """Save the routes file. A folder or file that cannot be written is a config stop, not a traceback."""
+    try:
+        save_routes(path, routes)
+    except OSError:
+        raise RouteError(f"{path.name}: cannot be written") from None
 
 
 def _is_on(name: str, env: Mapping[str, str] | None) -> bool:
@@ -171,7 +193,7 @@ def _run_route(
         if routes.pop(prefix, None) is None:
             out(f"route | {prefix} | not listed")
         else:
-            save_routes(path, routes)
+            _write_routes(path, routes)
             out(f"route | {prefix} | removed")
         return EXIT_OK
     if not routes:
@@ -193,11 +215,13 @@ def main(
     """Run one command. The keyword arguments let tests point at temporary folders."""
     load_builtin()
     items = list(argv)
-    if not items or items[0] not in VERBS:
+    if not items or (items[0] not in VERBS and items[0] not in HELP_FLAGS):
         out("stopped | verb must be one of create, sync, drift, route")
         return EXIT_STOPPED
     verb, rest = items[0], items[1:]
     try:
+        if verb in HELP_FLAGS:
+            _main_parser().parse_args(["--help"])
         if verb == "route":
             return _run_route(rest, env, out, routes_file)
         return _run_ticket_verb(verb, rest, env, out, routes_file, (tickets_root, state_root))

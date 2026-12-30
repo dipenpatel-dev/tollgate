@@ -182,7 +182,7 @@ class TestStatus(JiraSyncCase):
         self.run_cli(SYNC)
         self.assertEqual(self.site.issue["status"], "In Progress")
         self.assertEqual(self.site.comments, ["Status: BACKLOG to IN_DEV (board: In Progress) (generated)"])
-        self.assertEqual(self.lines, ["synced | HL-5 | description=updated status=moved comment=none cut=no first_sync=no"])
+        self.assertEqual(self.lines, ["synced | HL-5 | description=updated status=moved comment=posted cut=no first_sync=no"])
 
     def test_a_blocked_word_adds_the_current_state_section(self) -> None:
         path = self.make_ticket(status="IN_DEV")

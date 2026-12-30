@@ -15,8 +15,9 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from connectors.comms.jira_connector import JiraApiError
 from connectors.tracker.adapters import RunContext, prefix_matches
-from connectors.tracker.args import build_create_parser
+from connectors.tracker.args import EMPTY_TITLE_REASON, build_create_parser, title_is_empty
 from connectors.tracker.jira_fields import load_defaults, summary_for
 from connectors.tracker.outbound_scan import UNAVAILABLE, scan_outbound
 from connectors.tracker.sync_ledger import LedgerError, SyncLedger, ledger_path, save_ledger
@@ -35,7 +36,13 @@ TITLE_LIMIT = 255
 PREFIX_ONLY = re.compile(r"[A-Z]+")
 EXIT_OK = 0
 EXIT_STOPPED = 2
+EXIT_TRACKER = 3
 KEY_SHOWN = 40
+KEY_DIGITS = 9
+UNSURE_ENDINGS = ("no answer", "unreadable reply")
+CHECK_JIRA = "; check Jira for a new issue before running create again"
+KEPT_NEXT = "; issue {key} kept; next: fix the cause, then sync {key} --live"
+FILES_REASON = "the ticket files cannot be written"
 
 
 def _render(args: argparse.Namespace, key: str, template: str, today: str) -> str:
@@ -47,6 +54,8 @@ def _render(args: argparse.Namespace, key: str, template: str, today: str) -> st
 
 def _check_inputs(args: argparse.Namespace, template: str, today: str) -> str | None:
     """A reason to stop, or None. The state text must render and read back with a placeholder key."""
+    if title_is_empty(args.title):
+        return EMPTY_TITLE_REASON
     if not PREFIX_ONLY.fullmatch(args.prefix.upper()) or len(args.title) > TITLE_LIMIT:
         return "prefix must be letters and the title at most 255 characters"
     check_key = f"{args.prefix.upper()}-0"
@@ -66,19 +75,27 @@ def _write_local(ctx: RunContext, args: argparse.Namespace, key: str, template: 
         write_new_ticket_folder(new_ticket_folder(key, ctx.tickets_root), _render(args, key, template, today), key)
     except (VaultTicketError, LedgerError) as error:
         return str(error)
+    except OSError:
+        return FILES_REASON
     return None
 
 
 def _create_live(ctx: RunContext, client: Any, args: argparse.Namespace, fields: dict[str, Any]) -> int:
     prefix = args.prefix.upper()
-    key = client.create_issue(prefix, summary_for(args.title), fields["issue_type"], STUB_DESCRIPTION,
-                              fields["priority"])
-    if not re.fullmatch(rf"{prefix}-[0-9]+", key, re.ASCII):
+    try:
+        key = client.create_issue(prefix, summary_for(args.title), fields["issue_type"], STUB_DESCRIPTION,
+                                  fields["priority"])
+    except JiraApiError as error:
+        if not str(error).endswith(UNSURE_ENDINGS):
+            raise
+        ctx.out(f"stopped | {error}{CHECK_JIRA}")
+        return EXIT_TRACKER
+    if not re.fullmatch(rf"{prefix}-[0-9]{{1,{KEY_DIGITS}}}", key, re.ASCII):
         ctx.out(f"stopped | Jira returned an unexpected key; no folder written; issue {safe_text(key, KEY_SHOWN)} kept")
         return EXIT_STOPPED
     reason = _write_local(ctx, args, key, fields["template"], fields["today"])
     if reason is not None:
-        ctx.out(f"stopped | {reason}; issue {key} kept")
+        ctx.out(f"stopped | {reason}" + KEPT_NEXT.format(key=key))
         return EXIT_STOPPED
     ctx.out(f"created | {key} | jira; next: sync {key} --live")
     return EXIT_OK

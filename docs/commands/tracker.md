@@ -8,7 +8,7 @@ The command name is fixed: `/tg-tracker`.
 
 1. Runs `tracker.py route list` and shows the routes. `no routes: every prefix is local` means nothing is routed yet.
 2. Asks which prefixes you have, where each one's tickets live, and whether a board uses other status or issue type names.
-3. Runs `tracker.py route add` for each prefix. It passes `--status` and `--issue-type` only for names you gave it.
+3. Runs `tracker.py route add` for each prefix. It passes `--status` and `--issue-type` only for names you gave it. It puts every value you typed (the prefix, each status name and each issue type name) in single quotes. If a value holds a single quote, a dollar sign, a backtick, a semicolon, a pipe, an ampersand, a less than or greater than sign, a backslash or a line break, it refuses that value and asks you for another one.
 4. For Jira or Plane, prints the `connect.py on NAME` line for you to run in your own terminal.
 5. Runs `route list` again and shows the result.
 

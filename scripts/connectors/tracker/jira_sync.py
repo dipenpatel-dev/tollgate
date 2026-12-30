@@ -34,7 +34,9 @@ from connectors.tracker.ticket_files import (
     VaultTicketError,
     find_folder,
     normalize_status_word,
+    read_optional,
     read_state,
+    read_vault_text,
     safe_text,
     session_log_files,
 )
@@ -119,7 +121,7 @@ def _same_status(sync: _Sync, board: str) -> bool:
     return str(sync.issue["status"]).lower() == board.lower()
 
 
-def _move_with_comment(sync: _Sync, word: str, board: str) -> str | None:
+def _move_with_comment(sync: _Sync, word: str, board: str, result: _Result) -> str | None:
     """A later status change: scan, move, then post one comment unless its key was already used."""
     ledger = sync.ledger
     body = wiki(_status_text(sync, str(ledger.status_word), word, board))
@@ -132,6 +134,7 @@ def _move_with_comment(sync: _Sync, word: str, board: str) -> str | None:
     if key not in ledger.posted_keys:
         sync.client.post_comment(sync.key, body)
         ledger.posted_keys.append(key)
+        result.comment = "posted" if sync.live else "would-post"
     return None
 
 
@@ -150,17 +153,13 @@ def _sync_status(sync: _Sync, result: _Result) -> str | None:
         if moved:
             sync.client.move(sync.key, board)
     else:
-        stop = _move_with_comment(sync, word, board)
+        stop = _move_with_comment(sync, word, board, result)
         if stop is not None:
             return stop
     ledger.status_word = word
     _save(sync)
     result.status = ("moved" if sync.live else "would-move") if moved else "same"
     return None
-
-
-def _read_optional(path: Path) -> str | None:
-    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def _extras(sync: _Sync) -> tuple[str, str | None]:
@@ -170,7 +169,7 @@ def _extras(sync: _Sync) -> tuple[str, str | None]:
     names = [f"{sync.key}-spec.md", f"{sync.key}-design.md"]
     if sync.extras == "dev":
         names = [f"{sync.key}-edge-case-validation.md"]
-    texts = [_read_optional(sync.folder / name) for name in names]
+    texts = [read_optional(sync.folder, name) for name in names]
     notes = [f"(extras: {name} not found)" for name, text in zip(names, texts) if text is None]
     present = [text or "" for text in texts]
     built = ""
@@ -186,7 +185,7 @@ def _new_session_text(folder: Path, key: str, offsets: dict[str, int]) -> tuple[
     parts: list[str] = []
     new_offsets: dict[str, int] = {}
     for path in session_log_files(folder, key):
-        text = path.read_text(encoding="utf-8")
+        text = read_vault_text(folder, path)
         new_offsets[path.name] = len(text)
         fresh = text[offsets.get(path.name, 0):]
         if fresh.strip():
@@ -239,7 +238,7 @@ def _sync_comment(sync: _Sync, result: _Result) -> str | None:
 def _first_ledger(folder: Path, key: str, from_start: bool) -> SyncLedger:
     offsets: dict[str, int] = {}
     if not from_start:
-        offsets = {p.name: len(p.read_text(encoding="utf-8")) for p in session_log_files(folder, key)}
+        offsets = {p.name: len(read_vault_text(folder, p)) for p in session_log_files(folder, key)}
     return SyncLedger(key, key, None, None, offsets, [])
 
 
@@ -258,21 +257,25 @@ def _run_steps(sync: _Sync, result: _Result) -> str | None:
 
 
 def run_sync(ctx: RunContext, client: Any = None) -> int:
-    from connectors.tracker.jira_adapter import jira_client
-
     args = build_sync_parser("tracker sync").parse_args(list(ctx.argv))
     key = args.ticket_id
     if not re.fullmatch(rf"{re.escape(ctx.route.prefix)}-[0-9]+", key, re.ASCII):
         ctx.out("stopped | not a ticket id for this route")
         return EXIT_STOPPED
     try:
-        folder = find_folder(key, ctx.tickets_root)
-        if folder is None:
-            raise VaultTicketError(f"no vault folder for {key}")
-        state = read_state(folder, key)
+        return _run_checked(ctx, client, args, key)
     except VaultTicketError as error:
         ctx.out(f"stopped | {error}")
         return EXIT_STOPPED
+
+
+def _run_checked(ctx: RunContext, client: Any, args: Any, key: str) -> int:
+    from connectors.tracker.jira_adapter import jira_client
+
+    folder = find_folder(key, ctx.tickets_root)
+    if folder is None:
+        raise VaultTicketError(f"no vault folder for {key}")
+    state = read_state(folder, key)
     client = client or jira_client(ctx.env)
     client.live = args.live
     file = ledger_path(ctx.state_root, key)

@@ -26,7 +26,7 @@ PLACEHOLDER_PATTERN = re.compile(r"\{([a-z_]+)\}")
 STATUS_SPLIT_PATTERN = re.compile(r"\s+[\(\-]")
 SAFE_WORD_PATTERN = re.compile(r"[A-Za-z0-9_\-]+")
 TICKET_ID_PATTERN = re.compile(r"([A-Za-z]+)-([0-9]+)")
-CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
 PLAIN_NON_TEXT = re.compile(r"^(?:[-+]?\d+(?:\.\d+)?|true|false|null|~)$", re.IGNORECASE)
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):(?:\s+(.*))?$")
 SAFE_TEXT_LIMIT = 80
@@ -82,7 +82,7 @@ def highest_local_number(prefix: str, tickets_root: Path) -> int:
 
 def _children(tickets_root: Path) -> list[Path]:
     try:
-        return sorted(child for child in tickets_root.iterdir() if child.is_dir())
+        return sorted(child for child in tickets_root.iterdir() if child.is_dir() or child.is_symlink())
     except OSError:
         return []
 
@@ -91,9 +91,13 @@ def new_ticket_folder(key: str, tickets_root: Path) -> Path:
     """Where a new ticket folder goes: its prefix folder, else flat beside flat tickets, else a new prefix folder."""
     prefix = key.split("-", 1)[0].upper()
     flat = re.compile(rf"^{re.escape(prefix)}-[0-9]+$", re.IGNORECASE | re.ASCII)
+    if tickets_root.is_symlink():
+        raise VaultTicketError("the tickets folder is a symbolic link")
     children = _children(tickets_root)
     for child in children:
         if child.name.isalpha() and child.name.upper() == prefix:
+            if child.is_symlink():
+                raise VaultTicketError(f"the {prefix} folder is a symbolic link")
             return child / key
     if any(flat.match(child.name) for child in children):
         return tickets_root / key
@@ -101,7 +105,39 @@ def new_ticket_folder(key: str, tickets_root: Path) -> Path:
 
 
 def find_folder(key: str, tickets_root: Path) -> Path | None:
-    return ticket_folder(key, tickets_root)
+    found = ticket_folder(key, tickets_root)
+    if found is not None and found.is_symlink():
+        raise VaultTicketError(f"folder for {key} is a symbolic link")
+    return found
+
+
+def is_plain_file(folder: Path, path: Path) -> bool:
+    """True for a file that is not a symbolic link and whose real path sits inside the ticket folder."""
+    if path.is_symlink():
+        return False
+    try:
+        path.resolve().relative_to(folder.resolve())
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+def read_vault_text(folder: Path, path: Path) -> str:
+    """Read one ticket file as UTF-8. Any problem is a VaultTicketError that names the file, never its content."""
+    if not is_plain_file(folder, path):
+        raise VaultTicketError(f"{path.name} cannot be read")
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise VaultTicketError(f"{path.name} cannot be read") from None
+
+
+def read_optional(folder: Path, name: str) -> str | None:
+    """An optional ticket file, or None when it is missing or is a symbolic link (skipped, never read)."""
+    path = folder / name
+    if not path.is_file() or not is_plain_file(folder, path):
+        return None
+    return read_vault_text(folder, path)
 
 
 def _scalar(raw: str) -> str | None:
@@ -143,11 +179,14 @@ def _gate_rules() -> object:
     sync_folder = str(Path(__file__).resolve().parents[2] / "sync")
     if sync_folder not in sys.path:
         sys.path.insert(0, sync_folder)
-    scan = importlib.import_module("vault_write_scan")
-    hooks = str(scan.hooks_dir())
-    if hooks not in sys.path:
-        sys.path.insert(0, hooks)
-    return importlib.import_module("gate_rules")
+    try:
+        scan = importlib.import_module("vault_write_scan")
+        hooks = str(scan.hooks_dir())
+        if hooks not in sys.path:
+            sys.path.insert(0, hooks)
+        return importlib.import_module("gate_rules")
+    except ImportError:
+        raise VaultTicketError("hooks not found; set TOLLGATE_HOME") from None
 
 
 def _status_of(front: Mapping[str, str | None], body_text: str, name: str) -> str:
@@ -181,12 +220,21 @@ def parse_state_text(text: str, name: str) -> TicketState:
 def read_state(folder: Path, key: str) -> TicketState:
     path = folder / f"{key}{STATE_FILE_SUFFIX}"
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
+        text = read_vault_text(folder, path)
+    except VaultTicketError:
         raise VaultTicketError(f"state file {path.name} cannot be read") from None
     state = parse_state_text(text, path.name)
     return TicketState(state.ticket_id, state.title, state.status_word, state.front,
                        state.body_text, state.raw_text, path)
+
+
+def json_text(value: str) -> str:
+    """A JSON string with real UTF-8 characters. Control, line separator and direction characters stay escaped."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise VaultTicketError("text holds characters that cannot be stored") from None
+    return CONTROL_CHARACTERS.sub(lambda match: f"\\u{ord(match.group()):04x}", json.dumps(value, ensure_ascii=False))
 
 
 def render_initial_state(
@@ -196,8 +244,8 @@ def render_initial_state(
         if not SAFE_WORD_PATTERN.fullmatch(value):
             raise VaultTicketError(f"{label} holds characters that cannot be stored")
     values: Mapping[str, str] = {
-        "ticket_id": key, "title": json.dumps(title), "priority": priority,
-        "scope": json.dumps(scope), "repo": json.dumps(repo), "work_type": work_type, "today": today,
+        "ticket_id": key, "title": json_text(title), "priority": priority,
+        "scope": json_text(scope), "repo": json_text(repo), "work_type": work_type, "today": today,
     }
 
     def fill(match: re.Match[str]) -> str:
@@ -234,4 +282,5 @@ def write_new_ticket_folder(folder: Path, state_text: str, key: str) -> Path:
 def session_log_files(folder: Path, key: str) -> list[Path]:
     if not folder.is_dir():
         return []
-    return sorted(folder.glob(f"{key}{SESSION_FILE_INFIX}*.md"), key=lambda path: path.name)
+    found = folder.glob(f"{key}{SESSION_FILE_INFIX}*.md")
+    return sorted((path for path in found if is_plain_file(folder, path)), key=lambda path: path.name)

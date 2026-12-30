@@ -12,8 +12,15 @@ from __future__ import annotations
 import argparse
 
 from connectors.tracker.routes import WORK_TYPES
+from connectors.tracker.ticket_files import CONTROL_CHARACTERS
 
 EXTRAS_CHOICES = ("spec", "dev")
+EMPTY_TITLE_REASON = "title is empty"
+
+
+def title_is_empty(title: str) -> bool:
+    """True for a title with no visible character."""
+    return not CONTROL_CHARACTERS.sub("", title).strip()
 
 
 def build_create_parser(prog: str) -> argparse.ArgumentParser:

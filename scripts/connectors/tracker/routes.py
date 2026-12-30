@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Collection, Mapping, Sequence
 
+from connectors.tracker.ticket_files import CONTROL_CHARACTERS
 from core.paths import get_path
 
 WORK_TYPES = ("feature", "fix", "research")
@@ -57,6 +58,29 @@ def _text_map(value: object, label: str, name: str) -> dict[str, str]:
     return dict(value)
 
 
+def _text_problem(pairs: Mapping[str, str]) -> bool:
+    """True when a name or a value is empty or holds a control or direction character."""
+    return any(
+        not key.strip() or not item.strip() or CONTROL_CHARACTERS.search(key) or CONTROL_CHARACTERS.search(item)
+        for key, item in pairs.items()
+    )
+
+
+def check_route(route: Route, known: Collection[str], name: str) -> None:
+    """The checks a route must pass to be saved or loaded. The same function runs before a save and on a load."""
+    if not PREFIX_PATTERN.fullmatch(route.prefix):
+        raise RouteError(f"{name}: a prefix is not capital letters")
+    if route.tracker not in known:
+        raise RouteError(f"{name}: route {route.prefix} names a tracker that is not registered")
+    if any(key not in WORK_TYPES for key in route.issue_types):
+        raise RouteError(f"{name}: route {route.prefix} has an issue type key outside the work types")
+    if _text_problem(route.statuses) or _text_problem(route.issue_types):
+        raise RouteError(f"{name}: route {route.prefix} has an empty name or value, or a control character")
+    width = route.number_width
+    if isinstance(width, bool) or not MIN_NUMBER_WIDTH <= width <= MAX_NUMBER_WIDTH:
+        raise RouteError(f"{name}: route {route.prefix} number_width is not 1 to 6")
+
+
 def _read_route(prefix: str, raw: object, known: Collection[str], name: str) -> Route:
     if not PREFIX_PATTERN.fullmatch(prefix):
         raise RouteError(f"{name}: a prefix is not capital letters")
@@ -70,12 +94,12 @@ def _read_route(prefix: str, raw: object, known: Collection[str], name: str) -> 
         raise RouteError(f"{name}: route {prefix} names a tracker that is not registered")
     statuses = _text_map(raw.get("statuses", {}), "statuses", name)
     issue_types = _text_map(raw.get("issue_types", {}), "issue_types", name)
-    if any(key not in WORK_TYPES for key in issue_types):
-        raise RouteError(f"{name}: route {prefix} has an issue type key outside the work types")
     width = raw.get("number_width", MIN_NUMBER_WIDTH)
-    if isinstance(width, bool) or not isinstance(width, int) or not MIN_NUMBER_WIDTH <= width <= MAX_NUMBER_WIDTH:
+    if isinstance(width, bool) or not isinstance(width, int):
         raise RouteError(f"{name}: route {prefix} number_width is not 1 to 6")
-    return Route(prefix, tracker, statuses, issue_types, width)
+    route = Route(prefix, tracker, statuses, issue_types, width)
+    check_route(route, known, name)
+    return route
 
 
 def load_routes(path: Path, known: Collection[str]) -> dict[str, Route]:

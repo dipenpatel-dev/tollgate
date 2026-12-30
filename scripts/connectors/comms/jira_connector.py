@@ -46,7 +46,8 @@ API_TIMEOUT = 30
 CLEAN_LIMIT = 60
 REFUSED_LIMIT = 300
 TRANSITION_NAMES_SHOWN = 10
-CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+CONTROL_CHARACTERS = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
 
 DRY_RUN_FIXTURE = [
     {"key": "FIXTURE-1", "summary": "Dry run fixture one", "status": "In Progress",
@@ -183,7 +184,7 @@ class JiraClient:
             return {}
         try:
             parsed = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
-        except ValueError:
+        except (ValueError, RecursionError):
             parsed = None
         if not isinstance(parsed, dict):
             raise JiraApiError("%s -> unreadable reply" % label)

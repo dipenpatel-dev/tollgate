@@ -15,7 +15,13 @@ from datetime import date
 from pathlib import Path
 
 from connectors.tracker.adapters import Adapter, RunContext, key_prefix, prefix_matches, register_adapter
-from connectors.tracker.args import build_create_parser, build_drift_parser, build_sync_parser
+from connectors.tracker.args import (
+    EMPTY_TITLE_REASON,
+    build_create_parser,
+    build_drift_parser,
+    build_sync_parser,
+    title_is_empty,
+)
 from connectors.tracker.ticket_files import (
     VaultFolderExistsError,
     VaultTicketError,
@@ -47,6 +53,9 @@ def local_create(ctx: RunContext) -> int:
     args = build_create_parser("tracker create").parse_args(list(ctx.argv))
     prefix = args.prefix.upper()
     if not prefix_matches(ctx, [prefix]):
+        return EXIT_STOPPED
+    if title_is_empty(args.title):
+        ctx.out(f"stopped | {EMPTY_TITLE_REASON}")
         return EXIT_STOPPED
     if not PREFIX_ONLY.fullmatch(prefix) or len(args.title) > TITLE_LIMIT:
         ctx.out("stopped | prefix must be letters and the title at most 255 characters")

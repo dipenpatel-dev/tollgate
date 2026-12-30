@@ -14,7 +14,13 @@ from typing import Callable
 
 from connectors.plane import cli as plane_cli
 from connectors.tracker.adapters import Adapter, RunContext, key_prefix, prefix_matches, register_adapter
-from connectors.tracker.args import build_create_parser, build_drift_parser, build_sync_parser
+from connectors.tracker.args import (
+    EMPTY_TITLE_REASON,
+    build_create_parser,
+    build_drift_parser,
+    build_sync_parser,
+    title_is_empty,
+)
 
 ADAPTER_NAME = "plane"
 LIVE_FLAG = "--live"
@@ -62,9 +68,16 @@ def _prefixes(verb: str, argv: list[str]) -> list[str]:
     return [key_prefix(key) for key in build_drift_parser("tracker drift").parse_args(argv).ticket_ids]
 
 
+def _empty_title(argv: list[str]) -> bool:
+    return title_is_empty(build_create_parser("tracker create").parse_args(argv).title)
+
+
 def _write_verb(verb: str) -> Callable[[RunContext], int]:
     def run(ctx: RunContext) -> int:
         if not prefix_matches(ctx, _prefixes(verb, list(ctx.argv))):
+            return EXIT_STOPPED
+        if verb == "create" and _empty_title(list(ctx.argv)):
+            ctx.out(f"stopped | {EMPTY_TITLE_REASON}")
             return EXIT_STOPPED
         live = LIVE_FLAG in ctx.argv
         args = [item for item in ctx.argv if item != LIVE_FLAG]
