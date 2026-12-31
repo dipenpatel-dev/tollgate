@@ -89,7 +89,7 @@ tollgate-knowledge/                   your Obsidian vault ($TOLLGATE_KNOWLEDGE)
 │                                    and env are kept, only Tollgate's entries are replaced
 │                                    settings.local.json (machine specific) is in .gitignore
 │
-├── commands/                     ← the 30 commands, shipped with their final names
+├── commands/                     ← the 31 commands, shipped with their final names
 │   │                                install.sh copies these to ~/.claude/commands/
 │   │                                under the same name, with your name and company filled in,
 │   │                                and every $TOLLGATE_HOME/ script call rewritten to the
@@ -107,6 +107,7 @@ tollgate-knowledge/                   your Obsidian vault ($TOLLGATE_KNOWLEDGE)
 │   ├── tg-start.md               ← /tg-start        open a session, vault state, blockers
 │   ├── tg-close.md               ← /tg-close        session log, memory, prints the vault commit text
 │   ├── tg-draft.md               ← /tg-draft        write any message going to another person
+│   ├── tg-tracker.md             ← /tg-tracker      choose the tracker for each ticket prefix
 │   ├── tg-weekly.md              ← /tg-weekly       client call prep, talking points
 │   ├── tg-status.md              ← /tg-status       current state for a client or ticket
 │   ├── tg-learn.md               ← /tg-learn        structured learning sessions
@@ -293,7 +294,7 @@ Two requirements apply to the code folders above. The hooks and the settings mer
 │   ├── tg-start.md
 │   ├── tg-close.md
 │   ├── tg-draft.md
-│   ├── ...                       ← 30 tg-*.md files in all
+│   ├── ...                       ← 31 tg-*.md files in all
 │   └── my-own-command.md         ← your own command files are never touched
 │
 └── projects/

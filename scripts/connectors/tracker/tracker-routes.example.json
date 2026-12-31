@@ -1,0 +1,20 @@
+{
+  "routes": {
+    "HL": {
+      "tracker": "jira",
+      "statuses": {
+        "DEV_COMPLETE": "In Review"
+      },
+      "issue_types": {
+        "fix": "Defect"
+      },
+      "number_width": 1
+    },
+    "TG": {
+      "tracker": "local",
+      "statuses": {},
+      "issue_types": {},
+      "number_width": 1
+    }
+  }
+}
