@@ -75,9 +75,9 @@ The core goal. Every team member runs the same `/tg-ticket`, `/tg-spec`, `/tg-ar
 
 ## Priority 2: Vault Backup Without Running Git for You
 
-**Current state:** The vault git setting (`vault_git`: `none`, `local` or `remote`) decides what `/tg-close`, `/tg-dev` and `/tg-qa` print at the end of a run. With `local` they print the `git add` and `git commit` lines, with `remote` they add a `git push` line, and with `none` they only list the files written. They never run the lines: you do. A separate scheduled job, `scripts/cron/backup_vault.sh`, makes an encrypted copy of the vault outside any session. {src:commands/tg-close.md:272}
+**Current state:** The vault git setting (`vault_git`: `none`, `local` or `remote`) decides what the commands do at the end of a run. `/tg-dev` and `/tg-qa` print the `git add` and `git commit` lines (and a `git push` line for `remote`) and never run them: you do. `/tg-close` is the one exception. Its last step is the tool `tg-close-tool vault_commit`, which commits explicit vault paths itself: `none` lists the files, `local` commits, `remote` commits and pushes only under a stored `auto` push rule, otherwise it prints the push line. A separate scheduled job, `scripts/cron/backup_vault.sh`, makes an encrypted copy of the vault outside any session. {src:commands/tg-close.md:46}
 
-**Open question:** Whether a command should ever run the vault commit or push itself. It does not today, on purpose: a command that commits your notes would act on your vault without your yes. If this changes, it needs a guard so a failed push (network down, merge conflict from another device) cannot block a session close, and it would be an explicit opt-in on top of the `vault_git` setting.
+**Open question:** Whether `/tg-dev` and `/tg-qa` should also run the vault commit. They do not today. For `/tg-close` the owner decided otherwise (TG-21, decision 9): the close commits the vault itself, which overrides technical rule 24 for that one commit only. It is guarded: one fixed tool, the vault repo only, explicit paths, a secret and PHI scan first, no push without a stored rule, and a failed push cannot block the close. Every other commit still asks first.
 
 ---
 

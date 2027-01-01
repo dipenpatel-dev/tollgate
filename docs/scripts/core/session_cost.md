@@ -38,7 +38,7 @@ links: []
 - Claude Code session logs, one `.jsonl` file per session under `<config>/projects/<slug>/` {src:scripts/core/session_cost.py:43} {src:scripts/core/session_cost.py:70}.
 
 **Used by.**
-- Product code (command files that tell the model to run it): the start command runs it with `--mode start` {src:commands/tg-start.md:174}; the close command runs it with `--mode=close` {src:commands/tg-close.md:67}, reads its stdout {src:commands/tg-close.md:71} and puts it in the session log text {src:commands/tg-close.md:88}. No Python file imports it.
+- Product code (command files that tell the model to run it): the start command runs it with `--mode start` {src:commands/tg-start.md:174}; the close command runs it with `--mode close` through the wrapper `tg-close-tool cost_line` {src:commands/tg-close.md:21}, which prints the one cost line, and the close puts it in the session log entry {src:commands/tg-close.md:24}. No Python file imports it.
 - Tests: {src:tests/scripts/core/test_bootstrap.py:177} {src:tests/scripts/core/test_bootstrap.py:192} {src:tests/scripts/core/test_bootstrap.py:200} {src:tests/scripts/core/test_paths.py:227} {src:tests/commands/test_commands.py:479}.
 
 ## Behavior
@@ -94,15 +94,15 @@ flowchart TD
 ## Notes
 
 **Code and description disagree.**
-- The close command says any non-zero exit means the pricing constants are not set {src:commands/tg-close.md:73}. The script also exits non-zero for a missing sessions folder or `CLAUDE_CONFIG_DIR` {src:scripts/core/session_cost.py:42} {src:scripts/core/session_cost.py:65-68}, no session files {src:scripts/core/session_cost.py:76}, no session id {src:scripts/core/session_cost.py:100}, an unset vault {src:scripts/core/session_cost.py:50}, a missing `--tasks` {src:scripts/core/session_cost.py:318}, and an uncaught JSON error on a bad log line {src:scripts/core/session_cost.py:96}. The pricing guard can fire only when all four prices are 0.0 {src:scripts/core/session_cost.py:248-256}; with the current values it cannot.
+- The wrapper `scripts/close/cost_line.py` turns any non-zero exit into the line `Cost: not tracked`. The script also exits non-zero for a missing sessions folder or `CLAUDE_CONFIG_DIR` {src:scripts/core/session_cost.py:42} {src:scripts/core/session_cost.py:65-68}, no session files {src:scripts/core/session_cost.py:76}, no session id {src:scripts/core/session_cost.py:100}, an unset vault {src:scripts/core/session_cost.py:50}, a missing `--tasks` {src:scripts/core/session_cost.py:318}, and an uncaught JSON error on a bad log line {src:scripts/core/session_cost.py:96}. The pricing guard can fire only when all four prices are 0.0 {src:scripts/core/session_cost.py:248-256}; with the current values it cannot.
 - The comment on the prices says to edit them when the model changes {src:scripts/core/session_cost.py:24-25}. The code applies one flat rate to the whole session {src:scripts/core/session_cost.py:212-218}, so a session that used more than one model, or a model with different prices, is priced at those four rates.
-- No file in the repo sets `CLAUDE_CONFIG_DIR` (searched 2026-11-20, excluding `docs/` and `tests/`; `setup_cron.py` only passes it through). The commands call the script without `--sessions-dir` {src:commands/tg-close.md:67-68} {src:commands/tg-start.md:174}, so they work only when the shell already has that variable. [uncertain: whether Claude Code exports it.]
+- No file in the repo sets `CLAUDE_CONFIG_DIR` (searched 2026-11-20, excluding `docs/` and `tests/`; `setup_cron.py` only passes it through). The commands call the script without `--sessions-dir` {src:commands/tg-close.md:21} {src:commands/tg-start.md:174}, so they work only when the shell already has that variable. [uncertain: whether Claude Code exports it.]
 - The `date:` header field is empty {src:scripts/core/session_cost.py:6}.
 
 **Inputs with no check on their value.**
 - `--session-file` is opened as given {src:scripts/core/session_cost.py:91} {src:scripts/core/session_cost.py:141}.
 - `--sessions-dir` and `CLAUDE_CONFIG_DIR` are joined with the slug and listed with no check {src:scripts/core/session_cost.py:40} {src:scripts/core/session_cost.py:63}. The slug itself is made only of letters, digits and dashes, so it cannot escape the folder {src:scripts/core/session_cost.py:55}.
-- `--tasks` goes unchecked into the ledger {src:scripts/core/session_cost.py:242} and into the printed summary {src:scripts/core/session_cost.py:192}, which the close command puts in the session log text {src:commands/tg-close.md:88}. A newline in the text would split the one-line summary.
+- `--tasks` goes unchecked into the ledger {src:scripts/core/session_cost.py:242} and into the printed summary {src:scripts/core/session_cost.py:192}, which the close command puts in the session log entry {src:commands/tg-close.md:24}. A newline in the text would split the one-line summary.
 - No network address or shell command is built here.
 
 **Shared file writes.** The ledger is the only write. `append_ledger` opens it in append mode and writes one line {src:scripts/core/session_cost.py:117-118}. That is not atomic in the sense of a temp file and rename, and nothing locks it. Close reads the ledger first {src:scripts/core/session_cost.py:262} and appends later {src:scripts/core/session_cost.py:282}, so two close runs for one session at the same moment could both append a closed entry. A corrupt line in the ledger stops every later run, because `load_ledger` has no error handling {src:scripts/core/session_cost.py:111}.

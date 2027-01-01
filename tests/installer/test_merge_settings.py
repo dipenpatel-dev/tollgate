@@ -5,6 +5,7 @@ Date:
 Scope: unit tests for installer/merge_settings.py (merge rules, backup, restore)
 Ticket: none
 ChangeLog:
+  - TG-21: a SessionStart event merges, a second run changes nothing, uninstall removes it.
   - TG-3: the owner approval deny rules survive a merge into a user file.
   - TG-5: tests for --backup-dir (backups go to the folder, restore reads it first, then beside the file).
   - Tests for the "$$" literal escape, the two tg-search permission rules (absolute and literal), manifest
@@ -46,6 +47,25 @@ class MergeRules(unittest.TestCase):
             self.assertIn(rule, deny)
         self.assertEqual(deny, merge_settings.merge(merged, template, {})["permissions"]["deny"])
 
+    def test_close_rule_ask_entries_merge_stay_owned_and_uninstall(self) -> None:
+        template = json.load(open(os.path.join(REPO, "settings.json"), encoding="utf-8"))
+        ask = template["permissions"]["ask"]
+        self.assertEqual(len(ask), 6)
+        for rule in ask:
+            self.assertIn("close_rules", rule)
+        env = {"$TOLLGATE_HOME": "/abs/code"}
+        user = {"permissions": {"ask": ["Bash(rm:*)"]}}
+        merged, owned = merge_settings.merge_full(user, merge_settings.substitute(template, env), env)
+        got = merged["permissions"]["ask"]
+        self.assertEqual(got[0], "Bash(rm:*)")
+        self.assertIn("Bash(/abs/code/scripts/close/tg-close-tool close_rules root set:*)", got)
+        self.assertIn("Bash($TOLLGATE_HOME/scripts/close/tg-close-tool close_rules set-vault:*)", got)
+        self.assertEqual(owned["permissions"]["ask"], got[1:])
+        again = merge_settings.merge(merged, merge_settings.substitute(template, env), env)
+        self.assertEqual(again["permissions"]["ask"], got)
+        stripped = merge_settings.strip_owned(merged, owned)
+        self.assertEqual(stripped["permissions"]["ask"], ["Bash(rm:*)"])
+
     def test_user_interpreter_hook_is_not_mistaken_for_ours(self) -> None:
         user = {"hooks": {"PreToolUse": [{"hooks": [cmd("/home/me/mine.py", "python3")]}]}}
         out = merge_settings.merge(user, TEMPLATE, {})
@@ -85,6 +105,58 @@ class MergeRules(unittest.TestCase):
         out = merge_settings.merge(user, template, {})
         self.assertEqual(len(out["hooks"]["Stop"]), 2)
         self.assertEqual(merge_settings.merge(out, template, {}), out)
+
+
+class SessionStartEvent(unittest.TestCase):
+    """TG-21: the SessionStart hook entry needs no installer code, only this proof."""
+
+    HOOK = "$CLAUDE_DOTFILES/hooks/session-start-record.py"
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.target = os.path.join(self.tmp.name, "settings.json")
+        self.manifest = os.path.join(self.tmp.name, "manifest.json")
+        self.template = os.path.join(self.tmp.name, "template.json")
+        group = {"matcher": "startup|resume|clear", "hooks": [{**cmd(self.HOOK), "timeout": 10}]}
+        with open(self.template, "w") as fh:
+            json.dump({"hooks": {"SessionStart": [group]}}, fh)
+
+    def run_merge(self) -> int:
+        return merge_settings.main(["merge_settings.py", "--manifest", self.manifest, self.template, self.target,
+                                    "/repo", "/vault", "/scripts", "/code"])
+
+    def read(self) -> dict:
+        with open(self.target) as fh:
+            return json.load(fh)
+
+    def test_merge_second_run_and_uninstall(self) -> None:
+        with open(self.target, "w") as fh:
+            json.dump({"hooks": {"SessionStart": [{"hooks": [cmd("/home/me/mine.sh")]}]}}, fh)
+        self.assertEqual(self.run_merge(), 0)
+        groups = self.read()["hooks"]["SessionStart"]
+        commands = [h["command"] for g in groups for h in g["hooks"]]
+        self.assertIn('"/repo/hooks/session-start-record.py"', commands)
+        self.assertIn('"/home/me/mine.sh"', commands)
+        ours = [g for g in groups if g.get("matcher") == "startup|resume|clear"]
+        self.assertEqual(len(ours), 1)
+        self.assertEqual(ours[0]["hooks"][0]["timeout"], 10)
+        before = os.stat(self.target).st_mtime_ns
+        self.assertEqual(self.run_merge(), 0)
+        self.assertEqual(os.stat(self.target).st_mtime_ns, before)
+        self.assertEqual(merge_settings.main(["merge_settings.py", "--uninstall", "--manifest", self.manifest,
+                                              self.target]), 0)
+        left = [h["command"] for g in self.read().get("hooks", {}).get("SessionStart", []) for h in g["hooks"]]
+        self.assertEqual(left, ['"/home/me/mine.sh"'])
+
+    def test_repo_template_carries_the_entry_without_on_failure(self) -> None:
+        with open(os.path.join(REPO, "settings.json"), encoding="utf-8") as fh:
+            groups = json.load(fh)["hooks"]["SessionStart"]
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]["matcher"], "startup|resume|clear")
+        hook = groups[0]["hooks"][0]
+        self.assertEqual(hook["command"], '"%s"' % self.HOOK)
+        self.assertNotIn("onFailure", hook)
 
 
 class CommandLine(unittest.TestCase):

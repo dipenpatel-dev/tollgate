@@ -58,6 +58,9 @@ jobs:
       - name: Tracker connector tests
         run: bash tests/scripts/connectors/tracker/run.sh
 
+      - name: Close script tests
+        run: bash tests/scripts/close/run.sh
+
       - name: PHI benchmark check against baseline
         # Fails if any case scores worse than tests/benchmark/baseline.json, or the baseline is out of step with the cases.
         run: python3 tests/benchmark/run_benchmark.py --check

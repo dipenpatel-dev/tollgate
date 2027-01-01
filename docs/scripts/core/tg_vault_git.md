@@ -39,7 +39,7 @@ links: []
 - The system program `git`, called only during detection {src:scripts/core/paths.py:153}.
 
 **Used by.** Searched 2026-11-19 across the whole repo except `.git`, `docs/`, virtual environments and caches, for `tg_vault_git`.
-- Product code: three command files tell the model to run it: `commands/tg-close.md` {src:commands/tg-close.md:272}, `commands/tg-dev.md` {src:commands/tg-dev.md:468} and again {src:commands/tg-dev.md:523}, and `commands/tg-qa.md` {src:commands/tg-qa.md:691}.
+- Product code: two command files tell the model to run it: `commands/tg-dev.md` {src:commands/tg-dev.md:468} and again {src:commands/tg-dev.md:523}, and `commands/tg-qa.md` {src:commands/tg-qa.md:691}. The close command no longer runs it: its commit tool `tg-close-tool vault_commit` reads the mode itself {src:commands/tg-close.md:46}.
 - The installer `install.sh` does not call it. It names only the `vault_git` setting and reimplements the lookup in shell {src:install.sh:956}.
 - Tests: `tests/scripts/core/test_vault_git.py` {src:tests/scripts/core/test_vault_git.py:23}, `tests/installer/test_vault_git.sh` {src:tests/installer/test_vault_git.sh:88} and `tests/commands/test_commands.py` {src:tests/commands/test_commands.py:506}.
 
@@ -56,7 +56,7 @@ How `vault_git_mode` picks the value:
 4. Detection: no `.git` inside the vault means `none` {src:scripts/core/paths.py:150-151}. Otherwise it runs `git -C <vault> remote` with a 20 second limit {src:scripts/core/paths.py:153-154}. Any remote name printed means `remote` {src:scripts/core/paths.py:157-158}. No remote, a failing git, a missing git program or a timeout all mean `local` {src:scripts/core/paths.py:155-156} {src:scripts/core/paths.py:159}.
 5. The vault folder comes from a `vault` line in the paths file, else from `TOLLGATE_KNOWLEDGE` {src:scripts/core/paths.py:126-131}. If neither exists, `NotSetUp` is raised with a message starting "not set up" {src:scripts/core/paths.py:99-100}. This can only happen when detection is needed, because a saved mode returns before the vault is looked up {src:scripts/core/paths.py:169-170}.
 
-The script never runs a vault git command that changes anything. The only git call is the read-only `git remote` above {src:scripts/core/paths.py:153}. The command files then print the add, commit and push lines for the user and tell the model not to run them {src:commands/tg-close.md:274} {src:commands/tg-close.md:277}.
+The script never runs a vault git command that changes anything. The only git call is the read-only `git remote` above {src:scripts/core/paths.py:153}. The dev and qa command files then print the add, commit and push lines for the user and tell the model not to run them. The close command is the one exception: its commit tool commits explicit vault paths itself {src:commands/tg-close.md:46}.
 
 ## Diagram: module level (L2, required)
 

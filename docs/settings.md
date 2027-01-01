@@ -35,8 +35,8 @@ Fields on each hook entry:
 | `matcher` | Tool names the group applies to, as a `\|` list. Without it, or with an empty one, the group applies to every call of that event {src:settings.json:38} {src:settings.json:238} |
 | `type` | Always `command` here {src:settings.json:7} |
 | `command` | The script, quoted, with `$CLAUDE_DOTFILES` replaced by the repo path at install {src:settings.json:8} |
-| `timeout` | Seconds before the hook is cancelled. Set on four entries only {src:settings.json:9} |
-| `onFailure` | `block` on 25 of the 29 entries. The call is blocked when the hook cannot run, instead of going ahead {src:settings.json:31} |
+| `timeout` | Seconds before the hook is cancelled. Set on five entries only {src:settings.json:9} |
+| `onFailure` | `block` on 25 of the 30 entries. The call is blocked when the hook cannot run, instead of going ahead {src:settings.json:31} |
 
 Hook entries, in file order. A group with more than one script is shown as one row per script:
 
@@ -71,8 +71,9 @@ Hook entries, in file order. A group with more than one script is shown as one r
 | PostToolUse | empty (every tool) | `scrub_secrets.py` {src:settings.json:242} | none | block |
 | PostToolUse | `Write\|Edit` | `vault_doc_standard_check.sh` {src:settings.json:252} | none | none |
 | PreCompact | none | `pre-compact-checkpoint-warn.sh` {src:settings.json:262} | none | none |
+| SessionStart | `startup\|resume\|clear` | `session-start-record.py` {src:settings.json:269} | 10 | none |
 
-That is 29 entries across five events (2 UserPromptSubmit, 1 UserPromptExpansion, 20 PreToolUse, 5 PostToolUse, 1 PreCompact). {src:settings.json:3} No matcher names `MultiEdit`, which is not a current tool name. {src:tests/hooks/check_hook_inventory.py:20}
+That is 30 entries across six events (2 UserPromptSubmit, 1 UserPromptExpansion, 20 PreToolUse, 5 PostToolUse, 1 PreCompact, 1 SessionStart). {src:settings.json:3} No matcher names `MultiEdit`, which is not a current tool name. {src:tests/hooks/check_hook_inventory.py:20}
 
 What the entries added since the first release do, from the header of each hook file:
 
@@ -91,6 +92,7 @@ What the entries added since the first release do, from the header of each hook 
 | `pre-tool-bash-guard-gate-override.py` | Denies a Bash command that writes a `*-gate-override.md` file. The owner creates those from a terminal; reading one stays allowed. {src:hooks/pre-tool-bash-guard-gate-override.py:13} Since v1 the name is also caught when it is split by quotes {src:hooks/pre-tool-bash-guard-gate-override.py:62}, or built with a variable, command substitution, braces or a glob that could match `override.md`, and when an inline `python -c`, `node -e` or `perl -e` body mentions gate or override and writes {src:hooks/pre-tool-bash-guard-gate-override.py:75} {src:hooks/pre-tool-bash-guard-gate-override.py:86} {src:hooks/pre-tool-bash-guard-gate-override.py:94} |
 | `pre-tool-write-guard-path.sh` | Also blocks a write to a `*-gate-override.md` file, next to its job of guarding `$TOLLGATE_CODE_DIR`. {src:hooks/pre-tool-write-guard-path.sh:4} It also blocks a write, by the model, to Tollgate's own files: asks `hooks/lib/protected_paths.py`, and a crash or missing helper blocks too {src:hooks/pre-tool-write-guard-path.sh:59} {src:hooks/pre-tool-write-guard-path.sh:60} |
 | `pre-tool-bash-guard-code-dir.py` | The Bash side of the same list. It now always runs the protected files check, with `$TOLLGATE_CODE_DIR` added only when that variable is set. Without the helper module it exits 2 and blocks {src:hooks/pre-tool-bash-guard-code-dir.py:261} {src:hooks/pre-tool-bash-guard-code-dir.py:263} {src:hooks/pre-tool-bash-guard-code-dir.py:46-49} It splits the command at `;`, `&`, `|`, a newline, a carriage return, a backtick, `$(` and `)` before it checks each part, so a write placed after any of these is caught {src:hooks/pre-tool-bash-guard-code-dir.py:91-116} {src:hooks/pre-tool-bash-guard-code-dir.py:248-249} |
+| `session-start-record.py` | Silent SessionStart hook. Records the session start, the dead link baseline and the cost start line, and puts the session id in `TG_SESSION_ID` for later Bash calls. It prints nothing. {src:hooks/session-start-record.py:1} See [session-start-record](hooks/session-start-record.md). |
 | `pre-prompt-expansion-check-gates.py` on `Skill` | The same gate as the typed command, for a skill the model calls itself. {src:settings.json:128} |
 
 The protected list (`hooks/lib/protected_paths.py`, a helper that is not a hook entry and so not in the table above) names `~/.claude/settings.json`, `.zshrc`, `.bashrc`, `.bash_profile` and `.profile` in the home folder {src:hooks/lib/protected_paths.py:36}, the whole Tollgate code folder (so its `settings.json` and `hooks/` too) {src:hooks/lib/protected_paths.py:39} and the state folder named by `TOLLGATE_STATE_DIR` {src:hooks/lib/protected_paths.py:40}. Files below `<state>/memory` stay writable {src:hooks/lib/protected_paths.py:41}. The files and folders of the older layout stay on the list too, see [install](install.md), Moved from {src:hooks/lib/protected_paths.py:36-38}. It also protects the files named by the variables `TOLLGATE_CONNECTORS`, `TOLLGATE_PATHS` and `TOLLGATE_CONFIG` when they are set {src:hooks/lib/protected_paths.py:35} {src:hooks/lib/protected_paths.py:69-70}. Reads are not blocked. See [structure](structure.md). The template `settings.json` itself did not change in v1.
@@ -111,6 +113,8 @@ The `permissions.allow` list pre approves these calls: {src:settings.json:269}
 | `Read($TOLLGATE_KNOWLEDGE/**)`, `Read($TOLLGATE_SCRIPTS/**)`, `Read($CLAUDE_DOTFILES/**)` | Read files in the vault, scripts and repo folders {src:settings.json:288} |
 
 The search rule replaces the old per script rules: there is no rule that names an interpreter and a script path any more. See [tg-search](scripts/search/tg-search.md). The second form of the search rule is written `$$TOLLGATE_HOME` in the template, because `$$` stays a single literal `$` in the merge. It is kept because the merge tests expect it; it can be removed together with those tests. {src:settings.json:285} {src:installer/merge_settings.py:78}
+
+The `permissions.ask` list holds six entries, the absolute and the literal `$TOLLGATE_HOME` form of `tg-close-tool close_rules set`, `close_rules set-vault` and `close_rules root set`. The close dispatcher is allowed as a whole, but these three change standing permissions (an `auto` rule posts or pushes without asking later) or set a folder the close may delete from, so Claude Code asks the user each time; ask beats allow. The merge unions, records and uninstalls the `ask` list the same way as `allow` (`LIST_PERMISSION_KEYS` in `installer/merge_settings.py` already holds it, so no merge code changed). `tests/installer/test_merge_settings.py` pins this.
 
 `permissions.additionalDirectories` is an empty list. {src:settings.json:292} In the merge, the permission lists are unioned with the user's own lists, keeping order. {src:installer/merge_settings.py:72}
 

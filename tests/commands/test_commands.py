@@ -465,7 +465,8 @@ class TestFixedPrefix(unittest.TestCase):
         self.assertEqual(bad, [])
 
     def test_close_does_not_run_commit_or_push(self):
-        # Commit text may be printed in a plain fence; a ```bash fence is a command to run.
+        # TG-21: the close's own vault commit is the dispatcher vault_commit tool. No runnable fence
+        # may hold a direct git add, commit or push line, and the dispatcher is the only commit step.
         text = text_of("tg-close")
         in_fence, kind, runs = False, "", []
         for line in text.splitlines():
@@ -477,7 +478,8 @@ class TestFixedPrefix(unittest.TestCase):
                 runs.append(line)
         self.assertEqual(runs, [])
         self.assertNotIn("PREFIX_UPPER", text)
-        self.assertIn("$TOLLGATE_HOME/scripts/core/session_cost.py", text)
+        self.assertEqual(len(re.findall(r"tg-close-tool vault_commit", text)), 1)
+        self.assertIn("$TOLLGATE_HOME/scripts/close/tg-close-tool", text)
 
 
 class TestVaultGitStep(unittest.TestCase):
@@ -503,15 +505,21 @@ class TestVaultGitStep(unittest.TestCase):
                 yield kind, line
 
     def test_commands_look_up_the_mode(self):
-        for name in ("tg-close", "tg-dev", "tg-qa"):
+        for name in ("tg-dev", "tg-qa"):
             self.assertIn("$TOLLGATE_HOME/scripts/core/tg_vault_git", self.read(name), name)
+        # TG-21: the close's commit tool reads the mode itself; the command does not look it up.
+        self.assertIn("tg-close-tool vault_commit", self.read("tg-close"))
 
     def test_all_three_modes_are_described(self):
-        for name in ("tg-close", "tg-dev", "tg-qa"):
+        for name in ("tg-dev", "tg-qa"):
             text = self.read(name)
             for phrase in ("`none`: skip git", "`local`: print the add and commit lines",
                            "`remote`: print the add, commit and push lines", "Never run them"):
                 self.assertIn(phrase, text, name + ": " + phrase)
+        # TG-21: the close describes the three modes of its own commit tool.
+        close = self.read("tg-close")
+        for phrase in ("`none` lists the files", "`local` commits", "`remote` commits and pushes only under a stored `auto` push rule"):
+            self.assertIn(phrase, close, "tg-close: " + phrase)
 
     def test_no_runnable_vault_git_step(self):
         for name in ("tg-close", "tg-dev", "tg-qa"):
@@ -521,12 +529,16 @@ class TestVaultGitStep(unittest.TestCase):
             self.assertEqual(runs, [], name)
 
     def test_vault_lines_only_in_printed_blocks(self):
-        for name in ("tg-close", "tg-dev", "tg-qa"):
+        for name in ("tg-dev", "tg-qa"):
             text = self.read(name)
             for kind, line in self.fences(text):
                 if self.VAULT_GIT.search(line):
                     self.assertEqual(kind, "text", name + ": " + line)
             self.assertIn("git -C {vault} push", text, name)
+        # TG-21: the close holds no direct vault git line at all. Its one commit is the dispatcher tool.
+        close = self.read("tg-close")
+        self.assertIsNone(self.VAULT_GIT.search(close))
+        self.assertIsNone(self.VAULT_READ.search(close))
 
     def test_dev_and_qa_never_commit_the_vault(self):
         for name in ("tg-dev", "tg-qa"):

@@ -107,6 +107,32 @@ class NoLiteralPaths(unittest.TestCase):
                         offenders.append("hooks/%s:%d %s" % (path.name, number, line.strip()))
         self.assertEqual(offenders, [], "\n".join(offenders))
 
+    def test_close_scripts_and_start_hook_hold_no_folder_name(self):
+        """TG-21: the close scripts and the session start hook take folder names from the loader."""
+        targets = []
+        close_dir = REPO / "scripts" / "close"
+        if close_dir.is_dir():
+            targets.extend(sorted(p for p in close_dir.rglob("*") if p.is_file()))
+        hook = REPO / "hooks" / "session-start-record.py"
+        if hook.is_file():
+            targets.append(hook)
+        offenders = []
+        for path in targets:
+            if "__pycache__" in path.parts:
+                continue
+            for number, kind, hit in scan_text(path.read_text()):
+                offenders.append("%s:%d %s %r" % (path.relative_to(REPO).as_posix(), number, kind, hit))
+        self.assertEqual(offenders, [], "\n".join(offenders))
+
+    def test_scan_covers_the_close_folder_and_the_trajectories_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / "scripts"
+            (root / "close").mkdir(parents=True)
+            (root / "close" / "x.py").write_text("d = '07" + "-trajectories'\n")
+            found = scan_tree(root)
+            self.assertEqual(len(found), 1)
+            self.assertIn("folder string", found[0])
+
     def test_loader_files_exist(self):
         for rel in ALLOWLIST:
             self.assertTrue((REPO / rel).is_file(), rel)
