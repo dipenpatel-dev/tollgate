@@ -105,7 +105,7 @@ tollgate-knowledge/                   your Obsidian vault ($TOLLGATE_KNOWLEDGE)
 │   ├── tg-qa.md                  ← /tg-qa
 │   │
 │   ├── tg-start.md               ← /tg-start        open a session, vault state, blockers
-│   ├── tg-close.md               ← /tg-close        session log, memory, prints the vault commit text
+│   ├── tg-close.md               ← /tg-close        session log, memory, commits the vault by path
 │   ├── tg-draft.md               ← /tg-draft        write any message going to another person
 │   ├── tg-tracker.md             ← /tg-tracker      choose the tracker for each ticket prefix
 │   ├── tg-weekly.md              ← /tg-weekly       client call prep, talking points
@@ -400,7 +400,7 @@ tollgate-knowledge/
 
 The folder names above come from one table in `scripts/core/paths.py`. A line of the same name in the paths file changes a name, and commands pick it up because they look each folder up when they run.
 
-**The vault git setting.** `vault_git: none | local | remote` is a line in `<state>/config/paths.yaml`. `/tg-close` reads it with `scripts/core/tg_vault_git` and prints the `git add` and `git commit` lines for `local`, plus a `git push` line for `remote`, and only a list of files for `none`. It never runs them: you do. Commits on a code branch in `/tg-dev` are separate and unchanged.
+**The vault git setting.** `vault_git: none | local | remote` is a line in `<state>/config/paths.yaml`. `/tg-dev` and `/tg-qa` read it with `scripts/core/tg_vault_git` and print the `git add` and `git commit` lines for `local`, plus a `git push` line for `remote`, and only a list of files for `none`. They never run them: you do. `/tg-close` is the exception: its tool `scripts/close/vault_commit.py` reads the same setting and commits explicit vault paths itself (decision 9 of TG-21 overrides technical rule 24 for this one commit). With `remote` it pushes only under a stored `auto` push rule. Commits on a code branch in `/tg-dev` are separate and unchanged.
 
 ---
 

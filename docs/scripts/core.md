@@ -25,6 +25,7 @@ The vault layout comes from one table, `LAYOUT`, in `paths.py`. Every script, ho
 | `education` | `04-education` inside the vault {src:scripts/core/paths.py:37} |
 | `conversations` | `05-conversations` inside the vault {src:scripts/core/paths.py:38} |
 | `chat_threads` | `06-chat-threads` inside the vault {src:scripts/core/paths.py:39} |
+| `trajectories` | `07-trajectories` inside the vault (TG-21) |
 | `reference` | `08-reference` inside the vault {src:scripts/core/paths.py:40} |
 | `output` | `output` inside the vault {src:scripts/core/paths.py:41-42} |
 | `meetings` | `meetings` inside the vault {src:scripts/core/paths.py:50} |

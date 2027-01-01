@@ -20,7 +20,7 @@ No script writes a folder name, a home path or a host name. Every folder comes f
 - Shell: `"$TOLLGATE_HOME/scripts/core/tg_path" vault`. It prints the folder. If it cannot find one it exits 1 and prints `not set up` on stderr {src:scripts/core/tg_path:4} {src:scripts/core/tg_path:25} {src:scripts/core/tg_path:26}.
 - Tickets live in the `tickets` folder, one level down under a prefix folder and then the key {src:scripts/core/paths.py:35}. Find a ticket folder with `ticket_folder(key)` or walk them with `iter_ticket_folders()` from `core.paths`, never by joining the key onto the tickets folder {src:scripts/core/paths.py:237} {src:scripts/core/paths.py:240} {src:scripts/core/paths.py:265}.
 
-Names: `vault`, `landing`, `system_map`, `tickets`, `knowledge`, `education`, `conversations`, `chat_threads`, `reference`, `memory`, `output`, `meetings`, `references`, `state`, `cache`, `logs`, `index`, `repos`, `standards` (no default) {src:scripts/core/paths.py:32} {src:scripts/core/paths.py:50} {src:scripts/core/paths.py:56} {src:scripts/core/paths.py:114}. Details in `docs/scripts/core.md`.
+Names: `vault`, `landing`, `system_map`, `tickets`, `knowledge`, `education`, `conversations`, `chat_threads`, `trajectories`, `reference`, `memory`, `output`, `meetings`, `references`, `state`, `cache`, `logs`, `index`, `repos`, `standards` (no default) {src:scripts/core/paths.py:32} {src:scripts/core/paths.py:50} {src:scripts/core/paths.py:56} {src:scripts/core/paths.py:114}. Details in `docs/scripts/core.md`.
 
 ## Setup
 

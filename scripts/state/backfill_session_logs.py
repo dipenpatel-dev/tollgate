@@ -19,7 +19,9 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core.paths import get_path, NotSetUp, folder_name, iter_ticket_folders  # noqa: E402
+from status_words import ACCEPTED_TERMINAL  # noqa: E402
 
 
 SYSTEM_MAP_DIR = folder_name("system_map")
@@ -34,7 +36,7 @@ SESSION_GLOB = "*-session-*.md"
 SPECS_SUBPATH = (KNOWLEDGE_DIR + "/specs")
 RETIRE_SCRIPT = Path(__file__).resolve().parent / "retire_session_logs.py"
 DEFAULT_OUTCOME = "Retired by batch backfill (backfill_session_logs.py)."
-TERMINAL_STATUSES = {"SHIPPED", "CLOSED", "ABANDONED"}
+TERMINAL_STATUSES = set(ACCEPTED_TERMINAL)
 
 
 @dataclass

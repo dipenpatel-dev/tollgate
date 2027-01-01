@@ -263,6 +263,18 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_DOTFILES/hooks/session-start-record.py\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {
@@ -285,9 +297,19 @@
       "Bash($$TOLLGATE_HOME/scripts/search/tg-search:*)",
       "Bash($TOLLGATE_HOME/scripts/core/tg_path:*)",
       "Bash($TOLLGATE_HOME/scripts/core/tg_ticket_dir:*)",
+      "Bash($TOLLGATE_HOME/scripts/close/tg-close-tool:*)",
+      "Bash($$TOLLGATE_HOME/scripts/close/tg-close-tool:*)",
       "Read($TOLLGATE_KNOWLEDGE/**)",
       "Read($TOLLGATE_SCRIPTS/**)",
       "Read($CLAUDE_DOTFILES/**)"
+    ],
+    "ask": [
+      "Bash($TOLLGATE_HOME/scripts/close/tg-close-tool close_rules set:*)",
+      "Bash($TOLLGATE_HOME/scripts/close/tg-close-tool close_rules set-vault:*)",
+      "Bash($TOLLGATE_HOME/scripts/close/tg-close-tool close_rules root set:*)",
+      "Bash($$TOLLGATE_HOME/scripts/close/tg-close-tool close_rules set:*)",
+      "Bash($$TOLLGATE_HOME/scripts/close/tg-close-tool close_rules set-vault:*)",
+      "Bash($$TOLLGATE_HOME/scripts/close/tg-close-tool close_rules root set:*)"
     ],
     "deny": [
       "Bash(sudo:*)",

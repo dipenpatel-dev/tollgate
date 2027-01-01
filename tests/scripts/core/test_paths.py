@@ -233,6 +233,94 @@ class LoaderLayout(unittest.TestCase):
         self.assertIn(paths.LAYOUT["knowledge"] + "/decisions", out)
 
 
+class LoaderTrajectoriesAndRoots(unittest.TestCase):
+    def test_trajectories_key_sits_between_chat_threads_and_reference(self):
+        keys = list(paths.LAYOUT)
+        self.assertEqual(keys.index("trajectories"), keys.index("chat_threads") + 1)
+        self.assertEqual(keys.index("reference"), keys.index("trajectories") + 1)
+        self.assertIn(paths.LAYOUT["trajectories"], paths.layout_dirs())
+
+    def test_tg_path_trajectories_prints_the_default_and_the_cli_dirs_lists_it(self):
+        with throwaway_home() as (home, env):
+            env.pop("TOLLGATE_PATHS")
+            proc = run_cli(env, "trajectories")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout.strip(),
+                             os.path.join(env["TOLLGATE_KNOWLEDGE"], paths.LAYOUT["trajectories"]))
+        out = subprocess.run([sys.executable, str(REPO / "scripts" / "core" / "paths.py"), "dirs"],
+                             capture_output=True, text=True, check=True).stdout.split()
+        self.assertIn(paths.folder_name("trajectories", {}), out)
+
+    def test_a_paths_file_line_wins_for_trajectories(self):
+        with throwaway_home() as (home, env):
+            target = os.path.join(home, "elsewhere")
+            pathlib.Path(env["TOLLGATE_PATHS"]).write_text("trajectories: %s\n" % target)
+            with with_env(env):
+                self.assertEqual(paths.get_path("trajectories"), pathlib.Path(target))
+                self.assertEqual(paths.folder_name("trajectories"), "elsewhere")
+
+    def test_roots_raise_not_set_up_without_a_line_and_follow_a_line(self):
+        with throwaway_home() as (home, env):
+            with with_env(env):
+                with self.assertRaises(paths.NotSetUp) as ctx:
+                    paths.worktree_root()
+                self.assertEqual(str(ctx.exception), "not set up: no worktrees line in the paths file")
+                with self.assertRaises(paths.NotSetUp) as ctx:
+                    paths.scratch_root()
+                self.assertEqual(str(ctx.exception), "not set up: no scratch line in the paths file")
+            pathlib.Path(env["TOLLGATE_PATHS"]).write_text(
+                "worktrees: %s/wt\nscratch: %s/sc\n" % (home, home))
+            with with_env(env):
+                self.assertEqual(paths.worktree_root(), pathlib.Path(home) / "wt")
+                self.assertEqual(paths.scratch_root(), pathlib.Path(home) / "sc")
+
+    def test_roots_without_a_paths_variable_raise_not_set_up(self):
+        with self.assertRaises(paths.NotSetUp):
+            paths.worktree_root({})
+        with self.assertRaises(paths.NotSetUp):
+            paths.set_file_line("worktrees", "/", {})
+
+    def test_set_file_line_rewrites_one_line_and_keeps_the_rest(self):
+        with throwaway_home() as (home, env):
+            folder = os.path.join(home, "wt")
+            other = os.path.join(home, "wt2")
+            os.makedirs(folder)
+            os.makedirs(other)
+            file = pathlib.Path(env["TOLLGATE_PATHS"])
+            file.write_text("# keep\ntickets: %s/t\nworktrees: %s\nscratch: %s\n" % (home, other, other))
+            paths.set_file_line("worktrees", folder, env)
+            self.assertEqual(file.read_text(),
+                             "# keep\ntickets: %s/t\nworktrees: %s\nscratch: %s\n" % (home, folder, other))
+            paths.set_file_line("worktrees", folder, env)
+            self.assertEqual(file.read_text().count("worktrees:"), 1)
+
+    def test_set_file_line_appends_when_the_line_is_missing_or_the_file_is_new(self):
+        with throwaway_home() as (home, env):
+            folder = os.path.join(home, "sc")
+            os.makedirs(folder)
+            file = pathlib.Path(env["TOLLGATE_PATHS"])
+            file.write_text("tickets: %s/t\n" % home)
+            paths.set_file_line("scratch", folder, env)
+            self.assertEqual(file.read_text(), "tickets: %s/t\nscratch: %s\n" % (home, folder))
+            file.unlink()
+            paths.set_file_line("scratch", folder, env)
+            self.assertEqual(file.read_text(), "scratch: %s\n" % folder)
+            self.assertEqual(sorted(p.name for p in file.parent.iterdir() if "tmp" in p.name), [])
+
+    def test_set_file_line_refuses_other_names_and_bad_values(self):
+        with throwaway_home() as (home, env):
+            file = pathlib.Path(env["TOLLGATE_PATHS"])
+            file.write_text("tickets: %s/t\n" % home)
+            before = file.read_text()
+            with self.assertRaises(ValueError) as ctx:
+                paths.set_file_line("tickets", home, env)
+            self.assertEqual(str(ctx.exception), "not an allowed path name")
+            for bad in ("", "   ", "relative/dir", os.path.join(home, "missing"), home + "\nvault: /x"):
+                with self.assertRaises(ValueError):
+                    paths.set_file_line("worktrees", bad, env)
+            self.assertEqual(file.read_text(), before)
+
+
 class LoaderNotSetUp(unittest.TestCase):
     def test_vault_unset_raises(self):
         with throwaway_home() as (home, env):

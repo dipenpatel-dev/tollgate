@@ -3,8 +3,9 @@ module_name: paths.py
 description: Path loader. Resolves logical folder names to real paths from the paths file and environment.
 author: Dipen Patel (dipenpatel-dev)
 date:
-version: 1.3.0
+version: 1.4.0
 change_log:
+  1.4.0: TG-21. trajectories layout key; worktree_root(), scratch_root() and set_file_line() for the close.
   1.3.0: TG-5. State, cache, logs, index and memory all live under TOLLGATE_STATE_DIR; no ~/.tollgate default. memory leaves the vault layout.
   1.2.0: TG-4. claude_config_file() and install_manifest_file() for the setup status script.
   1.1.0: vault_git_mode() reads the vault_git setting (none, local, remote) and detects it when the line is missing or bad.
@@ -39,6 +40,7 @@ LAYOUT = {
     "education": "04-education",
     "conversations": "05-conversations",
     "chat_threads": "06-chat-threads",
+    "trajectories": "07-trajectories",
     "reference": "08-reference",
     "output": "output",
 }
@@ -150,6 +152,60 @@ def file_value(name: str, env=None):
     """
     explicit = _read_file(env)
     return _expand(explicit[name]) if name in explicit else None
+
+
+FILE_ONLY_NAMES = ("worktrees", "scratch")
+
+
+def _file_only_root(name: str, env=None) -> pathlib.Path:
+    value = file_value(name, env)
+    if value is None:
+        raise NotSetUp("not set up: no %s line in the paths file" % name)
+    return value
+
+
+def worktree_root(env=None) -> pathlib.Path:
+    """Folder that holds ticket worktrees. Raises NotSetUp when the paths file has no `worktrees` line."""
+    return _file_only_root("worktrees", env)
+
+
+def scratch_root(env=None) -> pathlib.Path:
+    """Folder that holds scratch work. Raises NotSetUp when the paths file has no `scratch` line."""
+    return _file_only_root("scratch", env)
+
+
+def set_file_line(name: str, value: str, env=None) -> None:
+    """Set one `name: value` line of the paths file, keeping every other line.
+
+    Only the names in FILE_ONLY_NAMES are allowed. The value must be an absolute, existing folder.
+    Raises NotSetUp when TOLLGATE_PATHS is not set, ValueError for a bad name or value.
+    """
+    if name not in FILE_ONLY_NAMES:
+        raise ValueError("not an allowed path name")
+    if not isinstance(value, str) or not value.strip() or "\n" in value or "\r" in value:
+        raise ValueError("not a usable folder value")
+    folder = pathlib.Path(value.strip())
+    if not folder.is_absolute() or not folder.is_dir():
+        raise ValueError("not an absolute existing folder")
+    location = (env if env is not None else os.environ).get(_ENV_PATHS, "").strip()
+    if not location:
+        raise NotSetUp("not set up: " + _ENV_PATHS + " is not set")
+    file = _expand(location)
+    try:
+        lines = file.read_text().splitlines()
+    except OSError:
+        lines = []
+    new_line = "%s: %s" % (name, folder)
+    for index, raw in enumerate(lines):
+        stripped = raw.strip()
+        if not stripped.startswith("#") and stripped.partition(":")[0].strip() == name and ":" in stripped:
+            lines[index] = new_line
+            break
+    else:
+        lines.append(new_line)
+    temp = file.with_name(file.name + ".tmp-%d" % os.getpid())
+    temp.write_text("\n".join(lines) + "\n")
+    os.replace(str(temp), str(file))
 
 
 VAULT_GIT_MODES = ("none", "local", "remote")

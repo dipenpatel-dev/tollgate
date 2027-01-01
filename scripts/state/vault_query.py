@@ -15,15 +15,17 @@ import datetime
 from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core.paths import get_path, NotSetUp, ticket_folder, iter_ticket_folders  # noqa: E402
+from status_words import ACCEPTED_TERMINAL, TERMINAL_WORDS  # noqa: E402
 
 
 INTERNAL_ENUM: frozenset[str] = frozenset({
     "BACKLOG", "OPEN", "PARKED", "SPEC_APPROVED", "DESIGN_COMPLETE",
     "DEV_COMPLETE", "SUPPORT_COMPLETE", "QA_BLOCKED", "QA_APPROVED",
-    "SHIPPED", "SUPERSEDED", "CANCELLED",
+    "SHIPPED", "CLOSED", "ABANDONED", "SUPERSEDED", "CANCELLED",
 })
-TERMINAL_SET: frozenset[str] = frozenset({"SHIPPED", "SUPERSEDED", "CANCELLED"})
+TERMINAL_SET: frozenset[str] = ACCEPTED_TERMINAL
 ACTIVE_SET: frozenset[str] = frozenset({
     "OPEN", "SPEC_APPROVED", "DESIGN_COMPLETE",
     "DEV_COMPLETE", "SUPPORT_COMPLETE", "QA_BLOCKED", "QA_APPROVED",
@@ -31,8 +33,10 @@ ACTIVE_SET: frozenset[str] = frozenset({
 ENUM_DISPLAY_ORDER: list[str] = [
     "OPEN", "BACKLOG", "PARKED", "SPEC_APPROVED", "DESIGN_COMPLETE",
     "DEV_COMPLETE", "SUPPORT_COMPLETE", "QA_BLOCKED", "QA_APPROVED",
-    "SHIPPED", "SUPERSEDED", "CANCELLED",
+    "SHIPPED", "CLOSED", "ABANDONED", "SUPERSEDED", "CANCELLED",
 ]
+# Shown on the board only when a ticket holds them, so a board with none prints as it always did.
+SHOW_WHEN_USED: frozenset[str] = frozenset(TERMINAL_WORDS) - {"SHIPPED"}
 VAULT_CONFIG_FILENAME = "vault-config.yaml"
 BOARD_MAPPINGS_DIRNAME = "board-mappings"
 DEFAULT_STANDALONE = "T"
@@ -309,6 +313,8 @@ def cmd_board(
         if t["status"] in groups:
             groups[t["status"]].append(t["ticket_id"])
     for status in ENUM_DISPLAY_ORDER:
+        if status in SHOW_WHEN_USED and not groups[status]:
+            continue
         print(f"\n[{status}]")
         for tid in groups[status]:
             print(f"  {tid}")

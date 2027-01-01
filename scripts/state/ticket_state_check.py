@@ -28,6 +28,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "hooks"))
 from core.paths import get_path, NotSetUp, ticket_folder  # noqa: E402
 import gate_rules  # noqa: E402
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from status_words import ACCEPTED_TERMINAL  # noqa: E402
+
 # Every value a state file may hold (docs/gate-lines.md). The four named in the gate rules
 # come from that module; the others are written by the ticket, support, spec and qa commands.
 VALID_STATES = (
@@ -42,7 +45,7 @@ VALID_STATES = (
     gate_rules.STATE_DEV_COMPLETE,
     "QA_BLOCKED",
     "QA_APPROVED",
-)
+) + tuple(sorted(ACCEPTED_TERMINAL))
 # States from which each artifact must exist with its own accepted Status value.
 SPEC_STATES = (
     gate_rules.STATE_SPEC_APPROVED, "DESIGN_COMPLETE", gate_rules.STATE_DESIGN_APPROVED,
@@ -56,6 +59,8 @@ VALIDATION_STATES = (gate_rules.STATE_DEV_COMPLETE, "QA_BLOCKED", "QA_APPROVED")
 BLOCK_STATES = (gate_rules.STATE_IN_DEV, gate_rules.STATE_DEV_COMPLETE, "QA_BLOCKED", "QA_APPROVED")
 BLOCK_KEY = "last_block_applied"
 BLOCK_VALUE = re.compile(r"^(none|B-\d{2})$")
+TERMINAL_KEY = "terminal_status"
+NO_VALUES = ("", "null", "~")
 KEY_PATTERN = re.compile(r"^[A-Za-z]+-\d+$")
 
 EXIT_OK, EXIT_PROBLEM, EXIT_SETUP = 0, 1, 2
@@ -94,6 +99,28 @@ def _last_block(text):
     return None
 
 
+def _front_value(text, key):
+    """Return the value of a top level front matter key, or None when there is no front matter or key."""
+    lines = gate_rules.split_lines(text)
+    if not lines or lines[0].strip() != "---":
+        return None
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return None
+        match = re.match(r"^%s\s*:\s*(.*)$" % re.escape(key), line)
+        if match:
+            return match.group(1).split("#")[0].strip().strip("\"'")
+    return None
+
+
+def _check_terminal(findings, text, word):
+    value = _front_value(text, TERMINAL_KEY)
+    if value is None or value.lower() in NO_VALUES:
+        findings.append(("error", "MISSING_TERMINAL", "the Status word is terminal but terminal_status is empty"))
+    elif value.split()[0] != word:
+        findings.append(("error", "TERMINAL_MISMATCH", "terminal_status does not start with the Status word"))
+
+
 def _check_artifact(findings, folder, key, suffix, allowed, label):
     path = folder / "{}-{}".format(key, suffix)
     data = _read(path)
@@ -127,6 +154,9 @@ def check_ticket(folder, key):
     if not first.startswith(gate_rules.STATUS_PREFIX) and not first.startswith("## Skill Handoff"):
         findings.append(("warn", "STATUS_NOT_FIRST", "the Status line is not the first line of content"))
     state = status.value
+    if state in ACCEPTED_TERMINAL:
+        _check_terminal(findings, text, state)
+        return findings
     if state in BLOCK_STATES:
         block = _last_block(text)
         if block is None:

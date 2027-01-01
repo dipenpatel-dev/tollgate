@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# File: tg-close-tool
+# Author: Dipen Patel (dipenpatel-dev)
+# Date:
+# Scope: One fixed command for the close tools, so one permission rule covers them all.
+# Usage: tg-close-tool <tool> [args...]
+#   The tool must be on the fixed list below, must match ^[a-z_]+$, must not start with an underscore,
+#   and must be a file named <tool>.py or <tool>.sh in this folder. Anything else exits 2.
+#   Arguments and stdin go to the tool unchanged; its exit code is the exit code of tg-close-tool.
+#   Python: $TOLLGATE_PYTHON if it is set and executable, else the venv that scripts/core/setup_venv.sh
+#   builds (<state folder>/venv/bin/python3) if it exists, else python3.
+# ChangeLog:
+#   Created (TG-21, B-03).
+
+set -u
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# The fixed allow list. A new close tool is added here and nowhere else.
+ALLOWED=" session_record close_rules health_baseline close_evidence state_close close_scan capture_turns trajectory_sweep session_log vault_commit worktree_sweep scratch_cleanup cost_line tracker_close final_state close_outcome retire "
+
+usage() {
+    echo "usage: tg-close-tool <tool> [args...]" >&2
+}
+
+refuse() {
+    echo "tg-close-tool: refused: $1" >&2
+    usage
+    exit 2
+}
+
+TOOL="${1:-}"
+[ -n "$TOOL" ] || { usage; exit 2; }
+case "$TOOL" in
+    *[!a-z_]*) refuse "bad tool name" ;;
+    _*)        refuse "bad tool name" ;;
+esac
+case "$ALLOWED" in
+    *" $TOOL "*) ;;
+    *) refuse "unknown tool" ;;
+esac
+shift
+
+if [ -f "$HERE/$TOOL.py" ]; then
+    SCRIPT="$HERE/$TOOL.py"; KIND="py"
+elif [ -f "$HERE/$TOOL.sh" ]; then
+    SCRIPT="$HERE/$TOOL.sh"; KIND="sh"
+else
+    refuse "no such tool file"
+fi
+
+if [ "$KIND" = "sh" ]; then
+    exec bash "$SCRIPT" "$@"
+fi
+
+PY=""
+if [ -n "${TOLLGATE_PYTHON:-}" ] && [ -x "${TOLLGATE_PYTHON}" ]; then
+    PY="$TOLLGATE_PYTHON"
+else
+    STATE="$("$HERE/../core/tg_path" state 2>/dev/null)" || STATE=""
+    if [ -n "$STATE" ] && [ -x "$STATE/venv/bin/python3" ]; then
+        PY="$STATE/venv/bin/python3"
+    fi
+fi
+[ -n "$PY" ] || PY="python3"
+
+exec "$PY" "$SCRIPT" "$@"

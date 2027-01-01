@@ -2,7 +2,7 @@
 
 Created by Dipen Patel.
 
-Claude Code hooks are shell or Python scripts that fire at defined points in the agent loop. Tollgate wires 26 hook scripts across five events in `settings.json` (UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse and PreCompact), plus six shared modules (`hooks/state_file_io.py` for atomic, locked writes to state files, `hooks/phi_patterns.py` for PHI detection and payload text extraction, `hooks/sql_summary.py` for the Databricks approval summary, `hooks/read_guard_common.py` for the read before write guard, `hooks/gate_rules.py` for the chain skill gate checks, `hooks/approvals_check.py` for the owner approval check that `tg-arch` and `tg-dev` need), one helper in the `hooks/lib/` folder (`hooks/lib/protected_paths.py`, the list of Tollgate's own files that the write and Bash guards keep the model from writing; see section 4) and two git hooks that are not Claude Code hooks (`hooks/git-pre-push`, `hooks/pre-commit-secrets`; see section 15). `python3 tests/hooks/check_hook_inventory.py` fails if a hook file, `settings.json` and this page disagree. Each section below shows what the hook does and when it fires.
+Claude Code hooks are shell or Python scripts that fire at defined points in the agent loop. Tollgate wires 27 hook scripts across six events in `settings.json` (UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PreCompact and SessionStart), plus six shared modules (`hooks/state_file_io.py` for atomic, locked writes to state files, `hooks/phi_patterns.py` for PHI detection and payload text extraction, `hooks/sql_summary.py` for the Databricks approval summary, `hooks/read_guard_common.py` for the read before write guard, `hooks/gate_rules.py` for the chain skill gate checks, `hooks/approvals_check.py` for the owner approval check that `tg-arch` and `tg-dev` need), one helper in the `hooks/lib/` folder (`hooks/lib/protected_paths.py`, the list of Tollgate's own files that the write and Bash guards keep the model from writing; see section 4) and two git hooks that are not Claude Code hooks (`hooks/git-pre-push`, `hooks/pre-commit-secrets`; see section 15). `python3 tests/hooks/check_hook_inventory.py` fails if a hook file, `settings.json` and this page disagree. Each section below shows what the hook does and when it fires.
 
 The Python hooks need Python 3.12 or later; `install.sh` checks this by running `python3` before it changes anything. {src:install.sh:148}
 
@@ -707,6 +707,14 @@ Wired hooks:
 - `hooks/vault_doc_standard_check.sh`: PostToolUse on markdown files inside the vault. Adds a reminder when frontmatter is missing or incomplete. Never blocks. See `docs/hooks/vault_doc_standard_check.md`.
 
 Helpers (not wired): `hooks/lib/protected_paths.py` (the protected file list used by the write and Bash guards, section 4), `hooks/claim_patterns.py` (shared citation patterns), `hooks/scrub_secrets.sh` (wrapper), `hooks/secret_var_registry.txt` (placeholder variable names for the scrubber; replace with your own).
+
+## 18. session-start-record.py
+
+**Event:** SessionStart, matcher `startup|resume|clear`. Not `compact`, because a compaction is not a new session.
+
+Records three facts for the session and prints nothing, so the first prompt carries no extra context (the reason `/tg-start` is not needed). It writes one file per session id under `<state>/close/sessions/` (start time, folder, dead link count), adds the open cost line through `session_cost.run_start`, and appends `export TG_SESSION_ID='<id>'` to the file named by `CLAUDE_ENV_FILE`, so later Bash calls and the close scripts know the session id. The dead link count runs in a detached child so the hook returns fast. A session id that does not match `^[A-Za-z0-9_-]{1,64}$` is dropped and nothing is recorded. Record files older than 30 days are deleted.
+
+It is silent in every run: stdout and stderr point at `/dev/null` from the first statement, it never prints JSON, every step is wrapped so a failure skips only that step, and it ends with `os._exit(0)`. It has no `onFailure` entry on purpose. It is not a policy hook, and a failure must never stop a session. The test `tests/hooks/test_session_start_record.py` asserts empty output on every path. See `docs/hooks/session-start-record.md`.
 
 ## Testing
 

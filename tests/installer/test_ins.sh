@@ -222,7 +222,7 @@ H=$(new_world ins08)
 VAULT="$WORK/ins08/vault"
 run_install "$H" --non-interactive --name "Ada Tester" --vault "$VAULT" --initials at --ticket-prefix tk; rc=$?
 _got=$(cd "$VAULT" && find . -mindepth 1 -type d -not -path './.cursor*' | sed 's|^\./||' | sort | tr '\n' ' ')
-_want="00-landing 01-system-map 01-system-map/architecture 01-system-map/clients 01-system-map/data-model 01-system-map/pipelines 01-system-map/platform-learning 02-tickets 03-knowledge-base 03-knowledge-base/decisions 03-knowledge-base/learnings 03-knowledge-base/patterns 03-knowledge-base/whiteboard 04-education 05-conversations 06-chat-threads 08-reference output "
+_want="00-landing 01-system-map 01-system-map/architecture 01-system-map/clients 01-system-map/data-model 01-system-map/pipelines 01-system-map/platform-learning 02-tickets 03-knowledge-base 03-knowledge-base/decisions 03-knowledge-base/learnings 03-knowledge-base/patterns 03-knowledge-base/whiteboard 04-education 05-conversations 06-chat-threads 07-trajectories 08-reference output "
 check "INS-08 vault holds exactly the target folders (got: $_got)" "$([ "$_got" = "$_want" ] && echo true || echo false)"
 check "INS-08 old folders 07-workflows, 05-claude-conversations, 06-meetings-summaries are not created" \
     "$([ ! -e "$VAULT/07-workflows" ] && [ ! -e "$VAULT/05-claude-conversations" ] && [ ! -e "$VAULT/06-meetings-summaries" ] && echo true || echo false)"
