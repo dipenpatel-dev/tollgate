@@ -35,6 +35,10 @@ Run through `tg-close-tool scratch_cleanup`. It prints one line per folder in th
 3. Terminal: the state file front matter has a non empty `terminal_status`. A missing file counts as not terminal.
 4. Symlinks, plain files and anything whose real path is outside the scratch root are kept. Delete is `shutil.rmtree` on a real folder only, checked again just before. A failure on one folder prints `KEEP name (error)` and the run goes on.
 
+## Known limit
+
+The scratch root can be shared. A folder that a parallel session builds in it after this session started, and that the state file does not cite, meets all three delete conditions and is deleted. Accepted by the owner on 2026-12-31 because narrowing it needs a design change. Keep work that another session needs inside a folder the state file names.
+
 ## Tests
 
 `tests/scripts/close/test_scratch_cost.py`: the four folder case, cited by name and by full path, not terminal, unknown start, record from another folder, symlink, path escape, per folder error, birth time fallback, real folders with real file times (old folder with new files kept, old file in a new folder kept, new folder deleted), a removed current folder.

@@ -82,7 +82,7 @@ class VaultCommitCase(unittest.TestCase):
 
     def add_remote(self) -> str:
         bare = os.path.join(self.fake.top, "origin.git")
-        subprocess.run([shutil.which("git"), "init", "-q", "--bare", bare], check=True, capture_output=True)
+        subprocess.run([shutil.which("git"), "init", "-q", "--bare", "-b", "main", bare], check=True, capture_output=True)
         self.git("remote", "add", "origin", bare)
         self.git("push", "-q", "-u", "origin", "main")
         return bare

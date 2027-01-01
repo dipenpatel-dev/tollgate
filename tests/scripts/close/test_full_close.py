@@ -183,7 +183,7 @@ class FullClose(unittest.TestCase):
             self.real("config", key, value)
         self.real("add", "-A")
         self.real("commit", "-q", "-m", "seed")
-        subprocess.run([self.real_git, "init", "-q", "--bare", self.bare], check=True, capture_output=True)
+        subprocess.run([self.real_git, "init", "-q", "--bare", "-b", "main", self.bare], check=True, capture_output=True)
         self.real("remote", "add", "origin", self.bare)
         self.real("push", "-q", "-u", "origin", "main")
         self.seed_commits = self.commits()
